@@ -76,6 +76,7 @@
       appStore.profile.toJSON(),
       figures,
       heldOn,
+      originalDate,
       mode === 'edit' ? editEstimateDate(source.date, heldOn, takenDates, originalDate) : heldOn,
     ),
   )
