@@ -610,6 +610,20 @@ describe('a snapshot saved as the newest', () => {
     expect(recordedOn(saved, '2026-06-01')?.expenses).toContainEqual(ghost)
     expect(saved.expenses).toEqual(PROFILE.expenses)
   })
+
+  test('keeps the cash flows running now on a date that is still the latest', () => {
+    expect(editSourceOf(raised, SOURCE, '2026-07-01').incomes).toEqual([
+      { id: 'i1', amount: 5_000, frequency: 'monthly' },
+    ])
+  })
+
+  test('falls back to the recorded figures on a date before another snapshot', () => {
+    expect(editSourceOf(raised, SOURCE, '2025-12-01')).toBe(SOURCE)
+  })
+
+  test('an older snapshot moved past the latest keeps its own figures', () => {
+    expect(editSourceOf(raised, OLDER, '2026-09-01')).toBe(OLDER)
+  })
 })
 
 describe('buildSnapshotSections on a date the snapshot does not record', () => {
