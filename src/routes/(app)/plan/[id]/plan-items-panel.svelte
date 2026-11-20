@@ -9,7 +9,7 @@
     inflationAdjusted?: boolean
     hasInsufficientFunds?: boolean
     onClick?: () => void
-    // Told when the pointer or the focus enters and leaves the row.
+    // Told when the pointer enters and leaves the row.
     onHover?: (hovering: boolean) => void
   }
 
@@ -98,7 +98,12 @@
     <button
       {...props}
       type="button"
-      onclick={row.onClick}
+      onclick={() => {
+        // The dialog takes over: drop the hover, which would otherwise
+        // outlive it.
+        row.onHover?.(false)
+        row.onClick?.()
+      }}
       class={cn(rowClass, 'hover:bg-sidebar-accent', failing)}
     >
       {@render rowCells(row)}
@@ -167,12 +172,7 @@
             {@const failing = row.hasInsufficientFunds
               ? 'bg-destructive/10 text-destructive'
               : undefined}
-            <li
-              onmouseenter={() => row.onHover?.(true)}
-              onmouseleave={() => row.onHover?.(false)}
-              onfocusin={() => row.onHover?.(true)}
-              onfocusout={() => row.onHover?.(false)}
-            >
+            <li onmouseenter={() => row.onHover?.(true)} onmouseleave={() => row.onHover?.(false)}>
               <!-- A red row is one the "Missing funds" summary above names. -->
               {@render itemRow(row, failing, {})}
             </li>
