@@ -29,6 +29,7 @@
   import { DEMO_PLAN_ID } from '$lib/demo'
   import { missingFundsText } from '$lib/missing-funds'
   import { isPlanOutdated, snapshotFinancialData } from '$lib/plan-base'
+  import { activeYearsOfCashFlow } from '$lib/plan-item-years'
   import { followsInflation, projectPlan, yearOf } from '$lib/plan-projection'
   import { projectionBars } from '$lib/projection-bars'
   import routes from '$lib/routes'
@@ -289,6 +290,21 @@
     return readOnly ? () => (modelChangesOpen = true) : action
   }
 
+  // The cash flow under the pointer in the left sidebar: the chart keeps the
+  // colours of the years it is active in and desaturates the rest.
+  let hoveredCashFlowId = $state<string | undefined>(undefined)
+  const highlightedYears = $derived(
+    hoveredCashFlowId === undefined
+      ? undefined
+      : activeYearsOfCashFlow(projection, hoveredCashFlowId),
+  )
+  function hovering(id: string) {
+    return (isHovering: boolean) => {
+      if (isHovering) hoveredCashFlowId = id
+      else if (hoveredCashFlowId === id) hoveredCashFlowId = undefined
+    }
+  }
+
   const itemSections = $derived<PlanItemSection[]>([
     {
       id: 'cashFlows',
@@ -311,6 +327,7 @@
             inflationAdjusted: !t.transfer_all && followsInflation(t),
             hasInsufficientFunds: shortIds.has(t.id),
             onClick: editing(() => openTransferDialog(t)),
+            onHover: hovering(t.id),
           })),
         },
         {
@@ -324,6 +341,7 @@
             value: entered(`+${appStore.formatCurrencyCode(i.amount)}`, i),
             inflationAdjusted: followsInflation(i),
             onClick: editing(() => openEditDialog('income', i)),
+            onHover: hovering(i.id),
           })),
         },
         {
@@ -338,6 +356,7 @@
             inflationAdjusted: followsInflation(e),
             hasInsufficientFunds: shortIds.has(e.id),
             onClick: editing(() => openEditDialog('expense', e)),
+            onHover: hovering(e.id),
           })),
         },
       ],
@@ -585,6 +604,7 @@
             data={chartData}
             {selectedYear}
             {hoveredYear}
+            {highlightedYears}
             height={chartContainerHeight}
             width={chartContainerWidth}
             ariaLabel={$_('page.plan.chartAriaLabel')}

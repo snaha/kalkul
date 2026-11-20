@@ -9,6 +9,8 @@
     inflationAdjusted?: boolean
     hasInsufficientFunds?: boolean
     onClick?: () => void
+    // Told when the pointer or the focus enters and leaves the row.
+    onHover?: (hovering: boolean) => void
   }
 
   export interface PlanItemGroup {
@@ -165,7 +167,12 @@
             {@const failing = row.hasInsufficientFunds
               ? 'bg-destructive/10 text-destructive'
               : undefined}
-            <li>
+            <li
+              onmouseenter={() => row.onHover?.(true)}
+              onmouseleave={() => row.onHover?.(false)}
+              onfocusin={() => row.onHover?.(true)}
+              onfocusout={() => row.onHover?.(false)}
+            >
               <!-- A red row is one the "Missing funds" summary above names. -->
               {@render itemRow(row, failing, {})}
             </li>
