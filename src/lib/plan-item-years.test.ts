@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { snapshotFinancialData } from './plan-base'
 import { activeYearsOfCashFlow } from './plan-item-years'
-import { getYearlyPlanProjection } from './plan-projection'
+import { projectPlan } from './plan-projection'
 import type { Portfolio, Profile } from './schemas'
 
 // A plan from 2025 to 2030 with a salary that ends in 2027, a one-time
@@ -63,7 +63,7 @@ const plan = {
   ...data,
   base: data,
 } as Portfolio
-const projection = getYearlyPlanProjection(plan, profile)
+const projection = projectPlan(plan, profile).years
 
 describe('activeYearsOfCashFlow', () => {
   it('gives the years a recurring income runs in', () => {
