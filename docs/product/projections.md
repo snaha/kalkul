@@ -485,8 +485,9 @@ rather than papering over it.
 - The change badges compare a first year of a few months with the full year
   after it, so a steady salary reads as "Income +500%" in the second year of
   a plan that starts in November.
-- A recurring "Max" transfer sweeps its source every month it runs, whatever
-  its frequency.
+- A recurring "Max" transfer sweeps on its frequency: a monthly or weekly
+  one every month it runs, a yearly one once a year, in its first month that
+  year. Which month a yearly payment falls in is part of #490.
 - The Figma frames for both sidebars show a "Missing funds" message once the
   projection has stopped at its first error: a panel that replaces the
   sections on the right, a summary above the sections on the left. The engine
