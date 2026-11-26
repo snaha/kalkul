@@ -391,7 +391,6 @@ rather than papering over it.
    pay the loan. A salary starting in 2028 changes nothing. With two loans due
    300 and 100 and 200 in cash in the first year, they are paid 150 and 50
    and the projection is that one year.
-
 10. **A year's cash flow.** A salary of 60,000 a year, rent of 24,000, a house
     taxed 2,000 a year and a car loan repaid at 500 a month. Income reads
     +60,000; Expenses −24,000 (rent); Liability installments −6,000 (the car
@@ -409,7 +408,7 @@ rather than papering over it.
     With the ETF at 10% and a 15% tax rate, two years in the gain is
     1 − 1.1⁻² ≈ 17.4% of what is sold, so 1,026.73 leaves the ETF and
     "Sell tax" reads 26.73.
-11. **Inflation by the month.** A projection starts in November 2026 with 2%
+12. **Inflation by the month.** A projection starts in November 2026 with 2%
     inflation. A one-time transfer of 100 that adjusts for inflation costs 100
     in November 2026, 100.17 in December 2026, 100.33 in January 2027 and
     102.17 in December 2027; the dialog reads "Nominal value: 100 EUR", "100",
@@ -427,7 +426,8 @@ rather than papering over it.
 - The Figma frames for both sidebars show a "Missing funds" message once the
   projection has stopped at its first error: a panel that replaces the
   sections on the right, a summary above the sections on the left. The engine
-  does not stop at an error today; that is #67.
+  now stops at a loan it cannot pay, and the page says so above the chart; the
+  panel and the summary of the frames are not built (#67).
 
 ## Where this lives in the code
 
