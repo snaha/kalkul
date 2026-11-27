@@ -23,7 +23,7 @@
         "balance": 41000,
         "apy": 4.5,
         "entry_fee": 2,
-        "entry_fee_type": "forty-sixty"
+        "entry_fee_type": "percentage"
       },
       {
         "id": "inv-3",
@@ -211,7 +211,7 @@
           "balance": 41000,
           "apy": 4.5,
           "entry_fee": 2,
-          "entry_fee_type": "forty-sixty"
+          "entry_fee_type": "percentage"
         },
         {
           "id": "inv-3",
@@ -495,7 +495,7 @@
             "balance": 41000,
             "apy": 4.5,
             "entry_fee": 2,
-            "entry_fee_type": "forty-sixty"
+            "entry_fee_type": "percentage"
           },
           {
             "id": "inv-3",
@@ -681,7 +681,7 @@
           "balance": 41000,
           "apy": 4.5,
           "entry_fee": 2,
-          "entry_fee_type": "forty-sixty"
+          "entry_fee_type": "percentage"
         },
         {
           "id": "inv-3",
@@ -1069,7 +1069,7 @@
             "balance": 41000,
             "apy": 4.5,
             "entry_fee": 2,
-            "entry_fee_type": "forty-sixty"
+            "entry_fee_type": "percentage"
           },
           {
             "id": "inv-3",
