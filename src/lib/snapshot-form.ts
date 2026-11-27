@@ -8,6 +8,7 @@ import {
   recordsDebt,
   resolveSnapshots,
   withMissingEntries,
+  withSavedSnapshot,
 } from '$lib/snapshots'
 import { parseDateOnly } from '$lib/utils'
 
@@ -80,14 +81,17 @@ export interface SnapshotSection {
  *
  * `estimateOn` is the date the unrecorded figures are estimated for, when it
  * is not `date`: see `editEstimateDate`.
-   *
- * A figure `source` records as unknown opens at its calculated value.
+ *
+ * A figure `source` records as unknown opens at the value History calculates
+ * for it once `source` is saved on `date`. `originalDate` is the date an edited
+ * snapshot leaves.
  */
 export function buildSnapshotSections(
   profile: Profile,
   source: Snapshot,
   date: string,
   estimateOn = date,
+  originalDate?: string,
 ): SnapshotSection[] {
   const estimate = seedSnapshotOn(profile, estimateOn)
   // Where a cash flow `source` never recorded is read from: see the exception above.
@@ -103,7 +107,9 @@ export function buildSnapshotSections(
     const inEstimate = byId(estimated)
     return (id: string) => inSource.get(id) ?? inEstimate.get(id)
   }
-  const calculated = resolveSnapshots(profile).find((snapshot) => snapshot.date === source.date)
+  const calculated = resolveSnapshots(
+    withSavedSnapshot(profile, { ...source, date }, originalDate),
+  ).find((snapshot) => snapshot.date === date)
   const sourceInvestments = byId(source.investments)
   const investmentEntry = lookup(source.investments, estimate.investments)
   const calculatedEntry = lookup(calculated?.investments, estimate.investments)
