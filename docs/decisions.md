@@ -41,6 +41,21 @@ months are read (#456).
 purchase, sale or loan timed by age is still a whole-year event" in the
 2026-11-25 entry on ages.
 
+## 2026-11-27 An added asset's less-used fields are sections, not a switch
+
+**Context.** An imported asset or liability kept its less-used fields in
+collapsible sections, while one added in the plan revealed them all at once
+with a "Show advanced options" switch in the dialog's footer (#480, #482).
+
+**Decision.** The switch is gone. An investment, tangible asset or liability
+added in a projection has the same sections as an imported one, closed until
+opened or until they hold a value that is not the default. Financing details
+also holds the down payment and opens when Financed is picked. Supersedes the
+"full dialog with the switch" of the imported-items dialogs.
+
+**Why.** One way to reach the fields in every dialog, each group under its own
+title, and nothing the user set is hidden when the item is opened again.
+
 ## 2026-11-26 A projection taken now starts on the first of the next month
 
 **Context.** A new plan, the Current projection and "Now" in a plan's
