@@ -235,6 +235,18 @@ describe('getCurrentProfile with transfers', () => {
     expect(current.investments?.[0].balance).toBe(108_451)
   })
 
+  test('divides a flow and a transfer by their repeat count', () => {
+    // 15,000 and 1,800 every 3 months are the 5,000 and 600 a month above.
+    const quarterly: Profile = {
+      ...PROFILE,
+      incomes: [{ ...PROFILE.incomes![0], amount: 15_000, repeat_every: 3 }],
+      transfers: [{ ...CONTRIBUTION, amount: 1_800, repeat_every: 3 }],
+    }
+    const current = getCurrentProfile(quarterly, TODAY)
+    expect(current.cash_amount).toBe(22_175)
+    expect(current.investments?.[0].balance).toBe(108_451)
+  })
+
   test('leaves net worth where it was, since the money only changed hands', () => {
     const before = getCurrentProfile(PROFILE, TODAY)
     const after = getCurrentProfile(WITH_CONTRIBUTION, TODAY)

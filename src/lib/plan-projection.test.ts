@@ -601,6 +601,73 @@ describe('projectPlan', () => {
     expect(result[1].cash).toBeCloseTo(2000, 6)
   })
 
+  it('pays 300 every 3 months like 100 every month', () => {
+    const salary = (amount: number, repeat_every?: number) =>
+      project(
+        makePlan(),
+        makeProfile({
+          incomes: [
+            {
+              id: 'inc1',
+              name: 'Salary',
+              amount,
+              schedule: 'recurring',
+              frequency: 'monthly',
+              repeat_every,
+            },
+          ],
+        }),
+      )
+    const quarterly = salary(300, 3)
+    expect(quarterly[0].cash).toBeCloseTo(1200, 6)
+    expect(quarterly[1].cash).toBeCloseTo(2400, 6)
+    expect(quarterly[1].cash).toBeCloseTo(salary(100)[1].cash, 6)
+    expect(quarterly[1].cash).not.toBeCloseTo(salary(300)[1].cash, 6)
+  })
+
+  it('pays 3,000 every 3 years as 1,000 a year', () => {
+    const incomes: Income[] = [
+      {
+        id: 'inc1',
+        name: 'Bonus',
+        amount: 3000,
+        schedule: 'recurring',
+        frequency: 'yearly',
+        repeat_every: 3,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ incomes }))
+    expect(result[0].cash).toBeCloseTo(1000, 6)
+    expect(result[2].cash).toBeCloseTo(3000, 6)
+  })
+
+  it('moves 600 every 3 months as 2,400 a year', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 10_000,
+        investments: [{ id: 'i1', name: 'Fund', balance: 0, apy: 0 }],
+        transfers: [
+          {
+            id: 't1',
+            name: 'Save',
+            from_asset_id: 'cash',
+            to_asset_id: 'i1',
+            amount: 600,
+            schedule: 'recurring',
+            frequency: 'monthly',
+            repeat_every: 3,
+            start: 'immediately',
+            end: 'never',
+            change_over_time: 'none',
+          },
+        ],
+      }),
+    )
+    expect(result[0].investments).toBeCloseTo(2400, 6)
+    expect(result[0].cash).toBeCloseTo(7600, 6)
+  })
+
   it('grows real income with inflation when change_over_time = match_inflation', () => {
     const baseline = project(
       makePlan({ inflation_rate: 0 }),
@@ -3474,6 +3541,20 @@ describe('transferBreakdown', () => {
     })
   })
 
+  it.each([
+    ['yearly', 2, 3, 3000],
+    ['yearly', 3, 2, 2000],
+    ['monthly', 24, 3, 3000],
+    ['monthly', 5, 14, 14_400],
+  ] as const)(
+    'counts a transfer every %s × %i as %i occurrences',
+    (frequency, repeat_every, occurrences, withdrawn) => {
+      const result = breakdown({ ...recurring, frequency, repeat_every }, funded)
+      expect(result.occurrences).toBe(occurrences)
+      expect(result.withdrawn).toBeCloseTo(withdrawn, 6)
+    },
+  )
+
   it('counts a yearly transfer that runs for part of a year as one', () => {
     // September to December 2027 pays four twelfths of the yearly 1,200.
     expect(
@@ -3694,6 +3775,25 @@ describe('summarizeCashFlow', () => {
     expect(result.nominalTotal).toBeCloseTo(nominal, 6)
     expect(result.realTotal).toBe(72000)
   })
+
+  // Six plan years: the count is summed unrounded and rounded once.
+  it.each([
+    ['yearly', 2, 3, 3000],
+    ['yearly', 3, 2, 2000],
+    ['monthly', 24, 3, 3000],
+    ['monthly', 5, 14, 14_400],
+  ] as const)(
+    'counts a flow every %s × %i as %i occurrences',
+    (frequency, repeat_every, occurrences, total) => {
+      const summary = summarizeCashFlow(
+        { ...recurring, frequency, repeat_every },
+        makePlan(),
+        undefined,
+      )
+      expect(summary.occurrences).toBe(occurrences)
+      expect(summary.nominalTotal).toBeCloseTo(total, 6)
+    },
+  )
 
   it('counts yearly incomes once per plan year', () => {
     const income: Income = {

@@ -130,6 +130,16 @@ Liabilities), with no tabs and no search.
   the whole balance. An icon marks an amount that follows inflation.
   The amount field in the dialog carries the same unit: "EUR/m" for a
   recurring flow, following its frequency, and "EUR" for a one-time one.
+- A recurring flow repeats every so many months or years ("Repeat every",
+  `repeat_every` periods of `frequency`; an absent count is 1). Its unit
+  shows the count when it is not 1: 300 every 3 months reads "300 EUR/3m".
+  The projection does not yet pay it on that cadence: it spreads the yearly
+  total evenly over the months, so 300 every 3 months is paid as 100 a month
+  (#490). The dialog's occurrence count is the number of payments the flow
+  stands for, counted over the whole plan and rounded once: 1,500 every 3
+  years over 36 years is 12 occurrences and 18,000. A recurring "Max"
+  transfer stores the count and shows it in its label, but sweeps when it
+  did before; its cadence is #490 too.
 - An asset shows its name only. The entered value is just where the plan
   starts; the value in the selected year is in the right sidebar.
 - When the projection stops at an error, a "Missing funds" summary sits above
@@ -214,13 +224,13 @@ value rate or property tax, a planned sale, a pay-off date or compound interest,
 change over time) or an empty one that keeps the dialog from being saved (a financed asset with
 neither a term nor an installment). For an imported item:
 
-| Item           | Always shown                                                       | Section                                            | Not shown              |
-| -------------- | ------------------------------------------------------------------ | -------------------------------------------------- | ---------------------- |
-| Investment     | Initial balance, Annual return                                     | Fees                                               | Start                  |
-| Tangible asset | Initial value, Status, Outstanding balance when financed           | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
-| Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term | Pay-off & interest                                 | Start, Principal       |
-| Income/expense | Schedule, Frequency, Amount, Adjust for inflation, the totals box  | Timeline (Start, End, Change over time), recurring |                        |
-| Transfer       | From, To, Amount, switches, Type, Frequency, timing, breakdown     |                                                    |                        |
+| Item           | Always shown                                                         | Section                                            | Not shown              |
+| -------------- | -------------------------------------------------------------------- | -------------------------------------------------- | ---------------------- |
+| Investment     | Initial balance, Annual return                                       | Fees                                               | Start                  |
+| Tangible asset | Initial value, Status, Outstanding balance when financed             | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
+| Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term   | Pay-off & interest                                 | Start, Principal       |
+| Income/expense | Schedule, Repeat every, Amount, Adjust for inflation, the totals box | Timeline (Start, End, Change over time), recurring |                        |
+| Transfer       | From, To, Amount, switches, Type, Repeat every, timing, breakdown    |                                                    |                        |
 
 A dialog cannot be saved while a value it needs is missing: an amount for an income, expense or
 transfer, a value for a tangible asset, and a balance owed for a liability or a financed asset. A
