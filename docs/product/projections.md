@@ -172,7 +172,7 @@ chart's terms: real, deflated to the plan's first year.
   the loan behind a financed asset by the asset's.
 - Fees and taxes lists, in this order:
   - "<investment> fees": what an investment lost to fees in the year, its TER
-    and ongoing entry fee taken off its growth plus the upfront entry fee on
+    taken off its growth plus the entry fee on
     what was paid in and the exit fee on what was taken out, the planned buy
     and sell of the investment included. The TER is charged each month the
     balance grows, the first year's months included.
@@ -295,7 +295,7 @@ its last year: the last year always runs through December.
 Each month, in this order:
 
 1. Investments and tangible assets grow by a month: (1 + yearly rate)^(1/12).
-   An investment's rate is its APY net of TER and the ongoing entry fee; an
+   An investment's rate is its APY net of TER; an
    asset's is its value rate, or inflation when it has none. What a balance
    holds at the start of the month earns that month, so money moved in during
    a month earns from the next.
@@ -332,7 +332,7 @@ of its months.
 | Transfer breakdown   | `transferBreakdown`      | What the transfer moves over the projection, leg by leg                    |
 
 - A transfer has three costs. The source's exit fee and the estimated tax
-  come off what leaves the source; the destination's upfront entry fee comes
+  come off what leaves the source; the destination's entry fee comes
   off what is paid in. The tax is the rate times the gain share of what
   leaves, before the exit fee (#483); the gain share comes from the source's
   cost basis, below. Cash has no fees and no gain.
@@ -342,10 +342,11 @@ of its months.
 - An amount to withdraw is what leaves the source. The destination receives
   it less the three costs.
 - An amount to deposit is what the destination receives. The source gives up
-  the amount with the three costs on top: for an entry fee _n_, a percentage
-  exit fee _x_ and a tax of _t_ of what leaves, amount / (1 − _n_) /
-  (1 − _x_ − _t_); a fixed exit fee _F_ makes it (amount / (1 − _n_) + _F_) /
-  (1 − _t_).
+  the amount with the three costs on top: for a percentage entry fee _n_, a
+  percentage exit fee _x_ and a tax of _t_ of what leaves, amount / (1 − _n_)
+  / (1 − _x_ − _t_); a fixed exit fee _F_ makes it (amount / (1 − _n_) + _F_)
+  / (1 − _t_). A fixed entry fee _E_ goes on top of the amount in place of the
+  division by (1 − _n_): (amount + _E_) / (1 − _x_ − _t_).
 - A source that holds less than what has to leave it stops the projection
   there, for either kind of amount. To empty a source, use Max or enter its
   balance as an amount to withdraw.
@@ -384,7 +385,7 @@ the user:
 
 - A balance the plan opens with counts as paid in, since its purchase price
   is not known. So does an investment's balance on the month the plan buys it.
-- Money paid in, after any upfront entry fee, adds to the cost basis. Money
+- Money paid in, after any entry fee, adds to the cost basis. Money
   arriving from another investment counts as paid in at what arrives.
 - Growth adds to the balance and not to the cost basis: that is the gain.
 - A withdrawal takes out the same share of the cost basis as of the balance,
@@ -573,8 +574,13 @@ rather than papering over it.
     year, compounded monthly; the 1% it does not earn is listed as "ETF fees":
     97.79 in a first year from January and 101.71 in the second, and the cash
     flow is that much lower.
-    Paying 1,000 into an ETF with a 2% upfront entry fee lists "ETF fees" at
-    20 in that year. A transfer named "Sell" that deducts tax on what it takes
+    Paying 1,000 into an ETF with a 2% entry fee lists "ETF fees" at 20 in
+    that year, and so does a fixed entry fee of 20: an entry fee, like an exit
+    fee, is Fixed (an amount off the deposit, the default) or Percentage (a
+    share of the deposit), and never more than the deposit itself. A fixed
+    fee comes off the deposit of each month a transfer runs in: 1,000 a month
+    into a fund with a fixed entry fee of 20 pays in 980 a month, 11,760 a
+    year, and 1,200 a year pays in 100 − 20 = 80 a month. A transfer named "Sell" that deducts tax on what it takes
     out of an investment lists that tax as "Sell tax", and it comes off the
     cash flow. With an ETF that opens at 100,000 at 10% in January 2025 and a
     15% tax rate, a sale in January 2027 finds it grown 25 months:
@@ -636,7 +642,7 @@ rather than papering over it.
     projection does not stop and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
 
 18. **An amount to withdraw and an amount to deposit.** Fund has a 2% exit
-    fee and Other a 1% upfront entry fee, and neither grows. A one-time
+    fee and Other a 1% entry fee, and neither grows. A one-time
     transfer of 1,000 from Fund to Other as an amount to withdraw takes 1,000
     out of Fund, loses 20 to the exit fee and 9.80 to the entry fee, and pays
     970.20 into Other. As an amount to deposit it pays 1,000 into Other:
@@ -713,13 +719,13 @@ rather than papering over it.
   broker that withholds the tax) average cost taxes a withdrawal somewhat
   differently. A country setting could pick the method later,
   without a user-facing switch (#495).
-- A fixed exit fee is charged in every month a recurring transfer runs,
-  whatever its frequency, because the engine spreads a weekly or yearly amount
-  over the months. A yearly 1,200 out of a fund with a fixed exit fee of 50
-  reads "1 transfer" with 600 of exit fees over a year, while the
+- A fixed fee, entry or exit, is charged in every month a recurring transfer
+  runs, whatever its frequency, because the engine spreads a weekly or yearly
+  amount over the months. A yearly 1,200 out of a fund with a fixed exit fee
+  of 50 reads "1 transfer" with 600 of exit fees over a year, and into a fund
+  with a fixed entry fee of 20 it pays 240 of entry fees, while the
   carry-forward (`current-values.ts`) charges the fee once a year. Whether a
-  fixed fee is per payment or per month is the same question as the fixed
-  entry fee (#509).
+  fixed fee is due per payment or per month is not decided.
 - The Figma frames for the expense and transfer dialogs' alert (1612:39774,
   1612:42190, linked from #67) are gone from the file; those dialogs follow
   the cash and investment frames.

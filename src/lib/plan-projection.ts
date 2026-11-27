@@ -87,9 +87,8 @@ export interface YearlyProjection {
   propertyTaxByItem: YearlyProjectionItem[]
   installmentsByItem: YearlyProjectionItem[]
   totalInstallments: number
-  // What each investment loses to fees in the year: the TER and ongoing entry
-  // fee taken off its growth, plus the upfront entry fee on what is paid in and
-  // the exit fee on what is taken out, planned buys and sells included.
+  // What each investment loses to fees in the year: the TER taken off
+  // its growth, plus the entry fee on what is paid in and the exit fee on what is taken out, planned buys and sells included.
   investmentFeesByItem: YearlyProjectionItem[]
   // The tax each of the plan's own transfers deducts in the year.
   transferTaxByItem: YearlyProjectionItem[]
@@ -1038,7 +1037,7 @@ export interface TransferLegs {
   gain: Decimal
   /** The estimated tax on that gain. */
   tax: Decimal
-  /** The destination's upfront entry fee. */
+  /** The destination's entry fee. */
   entryFee: Decimal
   /** What reaches the destination. */
   deposited: Decimal
@@ -1048,7 +1047,7 @@ export interface TransferLegs {
  * The legs of a transfer of `amount` from `source`, of which `sourceGainShare`
  * is gain, to `destination` (each undefined for cash). An amount to withdraw is what
  * leaves: the exit fee and the estimated tax come off it on the way out, the
- * upfront entry fee on the way in. An amount to deposit is what arrives, so
+ * entry fee on the way in. An amount to deposit is what arrives, so
  * the same costs go on top of it; a "Max" sweep has nothing to add them to
  * and is always an amount to withdraw. The tax is on the gross gain share,
  * before the exit fee: a modelling choice, real brokers usually tax net
@@ -1070,9 +1069,15 @@ export function transferLegs(
   const taxShare = gainShare.mul(new Decimal(transfer.tax_rate ?? 0).div(100))
   let withdrawn = amount
   if (transfer.amount_basis === 'deposit' && !transfer.transfer_all) {
-    const entryShare = upfrontEntryFeeShare(destination)
+    // What has to reach the destination before its entry fee: a fixed fee
+    // goes on top, a percentage one is divided out.
+    const entryFee = new Decimal(destination?.entry_fee ?? 0)
+    const entryShare = destination?.entry_fee_type === 'percentage' ? entryFee.div(100) : DECIMAL_0
     if (entryShare.greaterThanOrEqualTo(1)) return undefined
-    const afterTax = amount.div(DECIMAL_1.minus(entryShare))
+    const afterTax =
+      destination?.entry_fee_type === 'percentage'
+        ? amount.div(DECIMAL_1.minus(entryShare))
+        : amount.plus(entryFee)
     const exitFee = new Decimal(source?.exit_fee ?? 0)
     if (source?.exit_fee_type === 'fixed') {
       // A balance that is all gain taxed at 100 % can deposit nothing.
@@ -1227,21 +1232,14 @@ function birthOf(dateString: string | undefined): Birth | undefined {
 }
 
 /**
- * Effective APY = APY − TER − ongoing portion of the entry fee. The ongoing
- * entry-fee component models the year-after-year drag (whole fee for
- * 'ongoing', 60% for 'forty-sixty', 0 for 'upfront'). Floored at −100% (a
- * total loss) so the yearly multiplier bottoms out at 0 — fees exceeding
- * 100 + APY would otherwise flip the multiplier negative and make the
- * balance oscillate in sign.
+ * Effective APY = APY − TER. Floored at −100% (a total loss) so the yearly
+ * multiplier bottoms out at 0 — a TER exceeding 100 + APY would otherwise
+ * flip the multiplier negative and make the balance oscillate in sign.
  */
 export function effectiveInvestmentApy(investment: ProfileInvestment): Decimal {
   const apy = new Decimal(investment.apy)
   const ter = new Decimal(investment.ter ?? 0)
-  const entryFee = new Decimal(investment.entry_fee ?? 0)
-  let ongoingDrag = DECIMAL_0
-  if (investment.entry_fee_type === 'ongoing') ongoingDrag = entryFee
-  else if (investment.entry_fee_type === 'forty-sixty') ongoingDrag = entryFee.mul(0.6)
-  return Decimal.max(apy.minus(ter).minus(ongoingDrag), DECIMAL_MINUS_100)
+  return Decimal.max(apy.minus(ter), DECIMAL_MINUS_100)
 }
 
 /**
@@ -1263,24 +1261,18 @@ function applyExitFee(investment: ProfileInvestment | undefined, amount: Decimal
 }
 
 /**
- * Entry fee on a deposit — for 'upfront' the whole fee comes out of the
- * inflow; 'forty-sixty' takes 40 % upfront and amortizes the rest through the
- * APY drag in `effectiveInvestmentApy`; 'ongoing' takes none here (all drag).
- * `undefined` (cash, or an id that is not an investment) is free to pay into.
+ * Entry fee on a deposit: the investment receives the deposit less the fee, a
+ * fixed currency amount or a percentage of the deposit. `undefined` (cash, or
+ * an id that is not an investment) is free to pay into.
  */
 function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
-  const share = upfrontEntryFeeShare(investment)
-  if (share.isZero()) return amount
-  return Decimal.max(amount.mul(DECIMAL_1.minus(share)), DECIMAL_0)
-}
-
-/** The share of a deposit the entry fee takes upfront (see `applyEntryFee`). */
-function upfrontEntryFeeShare(investment: ProfileInvestment | undefined): Decimal {
-  if (!investment || !investment.entry_fee) return DECIMAL_0
+  if (!investment || !investment.entry_fee) return amount
   const entryFee = new Decimal(investment.entry_fee)
-  if (investment.entry_fee_type === 'upfront') return entryFee.div(100)
-  if (investment.entry_fee_type === 'forty-sixty') return entryFee.mul(0.4).div(100)
-  return DECIMAL_0
+  if (investment.entry_fee_type === 'percentage') {
+    return Decimal.max(amount.mul(DECIMAL_1.minus(entryFee.div(100))), DECIMAL_0)
+  }
+  // Default to fixed (matches the form default and Figma).
+  return Decimal.max(amount.minus(entryFee), DECIMAL_0)
 }
 
 /**

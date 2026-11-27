@@ -279,11 +279,11 @@ describe('getCurrentProfile with transfers', () => {
     expect(current.investments?.[0].balance).toBe(104_199)
   })
 
-  test('charges the upfront entry fee on the way in', () => {
+  test('charges the entry fee on the way in', () => {
     const profile: Profile = {
       ...PROFILE,
       investments: [
-        { ...PROFILE.investments![0], entry_fee: 5, entry_fee_type: 'upfront' },
+        { ...PROFILE.investments![0], entry_fee: 5, entry_fee_type: 'percentage' },
         PROFILE.investments![1],
       ],
       transfers: [{ ...CONTRIBUTION, amount: 100 }],
@@ -291,6 +291,23 @@ describe('getCurrentProfile with transfers', () => {
     const current = getCurrentProfile(profile, TODAY)
     expect(current.cash_amount).toBe(25_165)
     expect(current.investments?.[0].balance).toBe(105_432)
+  })
+
+  test('charges a fixed entry fee once a year on the way in', () => {
+    const fixed: Profile = {
+      ...PROFILE,
+      investments: [
+        { ...PROFILE.investments![0], entry_fee: 20, entry_fee_type: 'fixed' },
+        PROFILE.investments![1],
+      ],
+      transfers: [{ ...CONTRIBUTION, amount: 100 }],
+    }
+    const free: Profile = { ...PROFILE, transfers: [{ ...CONTRIBUTION, amount: 100 }] }
+    const current = getCurrentProfile(fixed, TODAY)
+    // Cash pays the same 1,200 a year. The ETF gets 20 a year less of it, 10
+    // over the half year since the snapshot; a 5 % fee took 30 (105,432).
+    expect(current.cash_amount).toBe(getCurrentProfile(free, TODAY).cash_amount)
+    expect(current.investments?.[0].balance).toBe(105_452)
   })
 
   test('ignores a one-time transfer, which is an event rather than a rate', () => {
