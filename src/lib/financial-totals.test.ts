@@ -6,6 +6,7 @@ import {
   getAnnualExpensesTotal,
   getAnnualIncomeTotal,
   getCashTotal,
+  getFiNumber,
   getFiPercent,
   getFinancedAssetsDebtTotal,
   getInvestableNetWorth,
@@ -13,7 +14,6 @@ import {
   getLiabilitiesTotal,
   getNetWorth,
   getOverviewSegments,
-  getRunwayYears,
   getSavingsRate,
   getTangibleAssetsTotal,
   getTotalAssets,
@@ -191,73 +191,6 @@ describe('getNetWorth', () => {
       ],
     }
     expect(getNetWorth(profile)).toBe(-4_000)
-  })
-
-  // A planned holding is money the profile does not have yet (or no longer
-  // has): the schema says a future start buys the balance out of cash that
-  // year. Counting it today both overstates net worth and disagrees with the
-  // Current projection card beside it, which holds it at zero until then.
-  const AS_OF = new Date(2026, 5, 15)
-
-  test('leaves out a position that has not been bought yet', () => {
-    const profile: Profile = {
-      ...EMPTY_PROFILE,
-      cash_amount: 10_000,
-      investments: [
-        { id: 'i1', name: 'ETF', balance: 5_000, apy: 5 },
-        {
-          id: 'i2',
-          name: 'Future ETF',
-          balance: 100_000,
-          apy: 5,
-          start: 'at_specific_date',
-          start_year: 2035,
-        },
-      ],
-    }
-    expect(getNetWorth(profile, AS_OF)).toBe(15_000)
-  })
-
-  test('leaves out a position that has already been sold', () => {
-    const profile: Profile = {
-      ...EMPTY_PROFILE,
-      cash_amount: 10_000,
-      investments: [
-        {
-          id: 'i1',
-          name: 'Sold fund',
-          balance: 5_000,
-          apy: 5,
-          exit: 'at_specific_date',
-          exit_year: 2025,
-        },
-      ],
-    }
-    expect(getNetWorth(profile, AS_OF)).toBe(10_000)
-  })
-
-  test('leaves out a property not bought yet along with its financing', () => {
-    // Dropping the value but keeping the debt would read as a 200,000 hole.
-    const profile: Profile = {
-      ...EMPTY_PROFILE,
-      cash_amount: 10_000,
-      tangible_assets: [
-        {
-          id: 'a1',
-          name: 'Future flat',
-          value: 300_000,
-          status: 'financed',
-          outstanding_balance: 200_000,
-          installment_frequency: 'monthly',
-          annual_rate: 3,
-          installment_amount: 1_000,
-          remaining_term: 25,
-          purchase: 'at_specific_date',
-          purchase_year: 2035,
-        },
-      ],
-    }
-    expect(getNetWorth(profile, AS_OF)).toBe(10_000)
   })
 
   // The History chart plots recorded snapshots with `snapshotNetWorth` while
@@ -497,9 +430,9 @@ describe('getInvestableNetWorth', () => {
   })
 })
 
-describe('getFiPercent / getRunwayYears', () => {
+describe('getFiPercent', () => {
   // Worked example from docs/planning-reward-features.md:
-  // €40k/yr expenses, €620k investable → FI 62%, runway 15.5 yrs
+  // €40k/yr expenses, €620k investable → FI 62%
   const workedExample: Profile = {
     ...EMPTY_PROFILE,
     cash_amount: 620_000,
@@ -508,12 +441,23 @@ describe('getFiPercent / getRunwayYears', () => {
 
   test('matches the worked example', () => {
     expect(getFiPercent(workedExample)).toBeCloseTo(62, 6)
-    expect(getRunwayYears(workedExample)).toBeCloseTo(15.5, 6)
+  })
+
+  test('the FI number is the outflows over the withdrawal rate', () => {
+    expect(getFiNumber(workedExample)).toBe(1_000_000)
+    expect(getFiNumber(workedExample, 2)).toBe(2_000_000)
+    expect(getFiNumber(workedExample, 0)).toBeUndefined()
+    expect(getFiNumber(EMPTY_PROFILE)).toBeUndefined()
+  })
+
+  test('the withdrawal rate comes from the argument, then the profile, then 4%', () => {
+    expect(getFiPercent(workedExample, 2)).toBeCloseTo(31, 6)
+    expect(getFiPercent({ ...workedExample, fi_withdrawal_rate: 5 })).toBeCloseTo(77.5, 6)
+    expect(getFiPercent({ ...workedExample, fi_withdrawal_rate: 5 }, 4)).toBeCloseTo(62, 6)
   })
 
   test('return undefined without expenses', () => {
     expect(getFiPercent({ ...EMPTY_PROFILE, cash_amount: 100 })).toBeUndefined()
-    expect(getRunwayYears({ ...EMPTY_PROFILE, cash_amount: 100 })).toBeUndefined()
   })
 
   test('return undefined when expenses total zero', () => {
@@ -523,7 +467,6 @@ describe('getFiPercent / getRunwayYears', () => {
       expenses: [expense(0, 'monthly')],
     }
     expect(getFiPercent(profile)).toBeUndefined()
-    expect(getRunwayYears(profile)).toBeUndefined()
   })
 
   test('include loan installments in the outflow denominator', () => {
@@ -534,7 +477,6 @@ describe('getFiPercent / getRunwayYears', () => {
       tangible_assets: FINANCED_PROFILE.tangible_assets,
     }
     expect(getFiPercent(withMortgage)).toBeCloseTo((620_000 / (49_480 * 25)) * 100, 6)
-    expect(getRunwayYears(withMortgage)).toBeCloseTo(620_000 / 49_480, 6)
   })
 
   test('clamp to 0 when investable net worth is negative', () => {
@@ -544,7 +486,6 @@ describe('getFiPercent / getRunwayYears', () => {
     }
     expect(getInvestableNetWorth(profile)).toBeLessThan(0)
     expect(getFiPercent(profile)).toBe(0)
-    expect(getRunwayYears(profile)).toBe(0)
   })
 })
 

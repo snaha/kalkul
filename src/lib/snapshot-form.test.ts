@@ -7,9 +7,11 @@ import { parseDateOnly } from '$lib/utils'
 
 import {
   buildSnapshotSections,
+  editEstimateDate,
   openingDate,
   seedSnapshotOn,
   snapshotFromFields,
+  snapshotWithEdits,
 } from './snapshot-form'
 
 const PROFILE: Profile = {
@@ -143,11 +145,9 @@ describe('buildSnapshotSections', () => {
   })
 
   test('opens a cash flow the snapshot has no entry for at zero', () => {
-    // One meaning for an omission everywhere: nothing recorded. Snapshots
-    // stored before cash flows were recorded are filled in from the profile at
-    // the load boundary (`repairStoredData`), so they never reach the dialog
-    // empty. The frequency still comes from the profile — a field opening at
-    // zero has to carry some cadence in its suffix.
+    // One meaning for an omission everywhere: nothing recorded. The frequency
+    // still comes from the profile — a field opening at zero has to carry some
+    // cadence in its suffix.
     //
     // This holds on the newest snapshot's own date too, where the estimate runs
     // on the profile's flows: a salary entered since records nothing, and an
@@ -157,49 +157,6 @@ describe('buildSnapshotSections', () => {
     expect(
       fieldsOf(buildSnapshotSections(history, partial, '2026-06-01'), 'incomes')[0],
     ).toMatchObject({ value: 0, frequency: 'monthly' })
-  })
-
-  test('offers no field for a holding the profile does not have on the date', () => {
-    // The dialog writes every field it offers back into the snapshot, and the
-    // newest snapshot is overlaid onto the profile. A field for a position that
-    // starts in 2030 would therefore let an untouched Confirm zero it — a
-    // planned holding must never be confirmable away.
-    const planned: Profile = {
-      ...PROFILE,
-      investments: [
-        ...(PROFILE.investments ?? []),
-        {
-          id: 'inv9',
-          name: 'Future ETF',
-          balance: 50_000,
-          apy: 5,
-          start: 'at_specific_date',
-          start_year: 2030,
-          start_month: 1,
-        },
-      ],
-    }
-    const source = captureSnapshot(planned, '2026-06-01')
-    const sections = buildSnapshotSections(planned, source, '2026-06-01')
-    expect(fieldsOf(sections, 'investments').map((f) => f.itemId)).toEqual(['inv1'])
-  })
-
-  test('offers no field for an asset the profile has not bought on the date', () => {
-    const planned: Profile = {
-      ...PROFILE,
-      tangible_assets: [
-        {
-          ...(PROFILE.tangible_assets ?? [])[1],
-          purchase: 'at_specific_date',
-          purchase_year: 2030,
-          purchase_month: 1,
-        },
-      ],
-    }
-    const source = captureSnapshot(planned, '2026-06-01')
-    expect(
-      fieldsOf(buildSnapshotSections(planned, source, '2026-06-01'), 'tangible_assets'),
-    ).toEqual([])
   })
 
   test('offers no field for a one-time cash flow', () => {
@@ -328,6 +285,167 @@ describe('snapshotFromFields', () => {
   test('writes the edited amount and the carried frequency for a cash flow', () => {
     const result = snapshotFromFields(SOURCE, sections, { 'incomes:i1': 5_000 }, '2026-06-01')
     expect(result.incomes).toEqual([{ id: 'i1', amount: 5_000, frequency: 'monthly' }])
+  })
+
+  describe('on a snapshot whose cash flows were never recorded', () => {
+    const { incomes: _incomes, expenses: _expenses, ...unrecorded } = SOURCE
+    const history: Profile = { ...PROFILE, snapshots: [unrecorded] }
+    const ownDate = buildSnapshotSections(history, unrecorded, '2026-06-01')
+
+    test('keeps them unrecorded when only another section is edited', () => {
+      // Their fields open at zero, and saving those zeros would turn the
+      // History row's dash back into a financial independence figure measured
+      // against the loan payments alone.
+      const result = snapshotFromFields(unrecorded, ownDate, { cash: 25_000 }, '2026-06-01')
+      expect(result.cash_amount).toBe(25_000)
+      expect(result.incomes).toBeUndefined()
+      expect(result.expenses).toBeUndefined()
+    })
+
+    test('records a section once one of its fields is typed', () => {
+      const result = snapshotFromFields(unrecorded, ownDate, { 'expenses:e1': 1_200 }, '2026-06-01')
+      expect(result.expenses).toEqual([{ id: 'e1', amount: 1_200, frequency: 'monthly' }])
+      expect(result.incomes).toBeUndefined()
+    })
+
+    test('records the flows a copy past the newest snapshot opened at', () => {
+      // There the fields open at the flows running on the new date, which the
+      // dialog showed and the user confirmed.
+      const copy = buildSnapshotSections(history, unrecorded, '2026-09-01')
+      const result = snapshotFromFields(unrecorded, copy, {}, '2026-09-01')
+      expect(result.incomes).toEqual([{ id: 'i1', amount: 4_000, frequency: 'monthly' }])
+      expect(result.expenses).toEqual([{ id: 'e1', amount: 1_000, frequency: 'monthly' }])
+    })
+  })
+})
+
+describe('editEstimateDate', () => {
+  const taken = ['2026-01-01', '2026-03-01', '2026-06-01']
+
+  test('reads unrecorded figures as on its own date while it stays behind a later snapshot', () => {
+    expect(editEstimateDate('2026-03-01', '2026-03-01', taken, '2026-03-01')).toBe('2026-03-01')
+    expect(editEstimateDate('2026-03-01', '2026-02-01', taken, '2026-03-01')).toBe('2026-03-01')
+  })
+
+  test('reads them for the new date once it is moved onto or past the newest', () => {
+    expect(editEstimateDate('2026-03-01', '2026-07-01', taken, '2026-03-01')).toBe('2026-07-01')
+    expect(editEstimateDate('2026-06-01', '2026-06-01', taken, '2026-06-01')).toBe('2026-06-01')
+  })
+})
+
+describe('snapshotWithEdits', () => {
+  // An older snapshot that recorded only some of what the profile holds today:
+  // no Card liability and no Living expense yet.
+  const RECORDED: Snapshot = {
+    date: '2026-01-01',
+    cash_amount: 15_000,
+    investments: [{ id: 'inv1', balance: 70_000 }],
+    tangible_assets: [
+      { id: 't1', value: 11_000 },
+      {
+        id: 't2',
+        value: 195_000,
+        outstanding_balance: 104_000,
+        remaining_term: 21,
+        remaining_term_unit: 'years',
+      },
+    ],
+    incomes: [{ id: 'i1', amount: 3_800, frequency: 'monthly' }],
+  }
+  const later = captureSnapshot(PROFILE, '2026-06-01')
+  const profile: Profile = { ...PROFILE, snapshots: [RECORDED, later] }
+  const sections = buildSnapshotSections(profile, RECORDED, RECORDED.date)
+
+  test('leaves the snapshot exactly as it was when nothing is edited', () => {
+    expect(snapshotWithEdits(RECORDED, sections, {})).toEqual(RECORDED)
+  })
+
+  test('a cleared field is not an edit', () => {
+    expect(snapshotWithEdits(RECORDED, sections, { cash: undefined })).toEqual(RECORDED)
+  })
+
+  test('writes only the edited figure', () => {
+    expect(snapshotWithEdits(RECORDED, sections, { 'investments:inv1': 72_500 })).toEqual({
+      ...RECORDED,
+      investments: [{ id: 'inv1', balance: 72_500 }],
+    })
+  })
+
+  test('does not fill in items the snapshot never recorded', () => {
+    const saved = snapshotWithEdits(RECORDED, sections, { cash: 16_000 })
+    expect(saved.liabilities).toBeUndefined()
+    expect(saved.expenses).toBeUndefined()
+    expect(saved.cash_amount).toBe(16_000)
+  })
+
+  test("editing an asset's value keeps its recorded debt and term", () => {
+    const saved = snapshotWithEdits(RECORDED, sections, { 'tangible_assets:t2': 198_000 })
+    expect(saved.tangible_assets).toEqual([
+      { id: 't1', value: 11_000 },
+      {
+        id: 't2',
+        value: 198_000,
+        outstanding_balance: 104_000,
+        remaining_term: 21,
+        remaining_term_unit: 'years',
+      },
+    ])
+  })
+
+  test('editing the value of an asset recorded as owned outright records no debt', () => {
+    // The profile's t2 is financed today, so its debt field exists and opens at 0.
+    const owned: Snapshot = { ...RECORDED, tangible_assets: [{ id: 't2', value: 190_000 }] }
+    const ownedSections = buildSnapshotSections(PROFILE, owned, owned.date)
+    expect(
+      snapshotWithEdits(owned, ownedSections, { 'tangible_assets:t2': 195_000 }).tangible_assets,
+    ).toEqual([{ id: 't2', value: 195_000 }])
+    // Typing a debt records it.
+    expect(
+      snapshotWithEdits(owned, ownedSections, { 'tangible_assets:t2:debt': 50_000 })
+        .tangible_assets?.[0],
+    ).toMatchObject({ id: 't2', value: 190_000, outstanding_balance: 50_000 })
+  })
+
+  test('a re-dated edit opens an item the snapshot never recorded at zero, as it will be saved', () => {
+    // January recorded the Card liability; RECORDED, here dated March, did not.
+    const january: Snapshot = {
+      date: '2026-01-01',
+      liabilities: [{ id: 'l1', outstanding_balance: 4_000 }],
+    }
+    const march: Snapshot = { ...RECORDED, date: '2026-03-01' }
+    const history: Profile = { ...PROFILE, snapshots: [january, march, later] }
+    const card = (built: ReturnType<typeof buildSnapshotSections>) =>
+      built.find((section) => section.id === 'liabilities')?.fields[0].value
+    // Moved to February it would read January's 4,000 carried forward.
+    expect(card(buildSnapshotSections(history, march, '2026-02-01'))).toBeGreaterThan(0)
+    const estimateOn = editEstimateDate(
+      march.date,
+      '2026-02-01',
+      ['2026-01-01', '2026-03-01', later.date],
+      march.date,
+    )
+    expect(card(buildSnapshotSections(history, march, '2026-02-01', estimateOn))).toBe(0)
+  })
+
+  test("editing an asset's debt keeps its recorded value", () => {
+    const saved = snapshotWithEdits(RECORDED, sections, { 'tangible_assets:t2:debt': 103_000 })
+    expect(saved.tangible_assets?.[1]).toEqual({
+      id: 't2',
+      value: 195_000,
+      outstanding_balance: 103_000,
+      remaining_term: 21,
+      remaining_term_unit: 'years',
+    })
+  })
+
+  test('an edit to an item the snapshot never recorded adds it', () => {
+    const saved = snapshotWithEdits(RECORDED, sections, { 'expenses:e1': 900 })
+    expect(saved.expenses).toEqual([{ id: 'e1', amount: 900, frequency: 'monthly' }])
+    expect(saved.incomes).toEqual(RECORDED.incomes)
+  })
+
+  test('typing a zero is an edit', () => {
+    expect(snapshotWithEdits(RECORDED, sections, { cash: 0 }).cash_amount).toBe(0)
   })
 })
 

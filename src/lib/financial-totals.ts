@@ -3,14 +3,8 @@ import Decimal from 'decimal.js'
 import { DECIMAL_0 } from '$lib/@snaha/kalkul-maths'
 import { CATEGORY_COLORS } from '$lib/chart-colors'
 import { annualizedAmount } from '$lib/plan-projection'
-import type { Frequency, Profile } from '$lib/schemas'
-import {
-  countedCashFlows,
-  hasAnyBalance,
-  heldBalances,
-  snapshotBalances,
-  snapshotNetWorth,
-} from '$lib/snapshots'
+import { DEFAULT_FI_WITHDRAWAL_RATE, type Frequency, type Profile } from '$lib/schemas'
+import { countedCashFlows, hasAnyBalance, snapshotBalances, snapshotNetWorth } from '$lib/snapshots'
 
 export type CategoryLabel = 'cash' | 'investments' | 'tangible-assets' | 'liabilities'
 
@@ -51,18 +45,13 @@ export function getTotalAssets(profile: Profile): number {
 }
 
 /**
- * Assets less every debt, as they stand on `asOf`. Delegated to
- * `snapshotNetWorth` over `heldBalances` so the live profile and a recorded
- * snapshot are summed by one definition, over the same set of holdings — the
- * History chart plots snapshots next to this figure and the two must agree.
- *
- * `asOf` decides which planned holdings count: one bought in a future year, or
- * sold in a past one, is not part of net worth today. It defaults to now,
- * which is what every caller outside the dashboard means; the dashboard passes
- * its own `today` so every figure on the page shares one clock.
+ * Assets less every debt. Delegated to `snapshotNetWorth` over
+ * `snapshotBalances` so the live profile and a recorded snapshot are summed by
+ * one definition — the History chart plots snapshots next to this figure and
+ * the two must agree.
  */
-export function getNetWorth(profile: Profile, asOf: Date = new Date()): number {
-  return snapshotNetWorth(heldBalances(profile, asOf))
+export function getNetWorth(profile: Profile): number {
+  return snapshotNetWorth(snapshotBalances(profile))
 }
 
 export function getOverviewSegments(profile: Profile): OverviewSegment[] {
@@ -191,16 +180,35 @@ export function getInvestableNetWorth(profile: Profile): number {
   )
 }
 
-export function getFiPercent(profile: Profile): number | undefined {
-  const annualOutflows = getAnnualExpensesTotal(profile) + getAnnualDebtServiceTotal(profile)
-  if (annualOutflows <= 0) return undefined
-  return Math.max(0, (getInvestableNetWorth(profile) / (annualOutflows * 25)) * 100)
+/** Everything the household must pay in a year: expenses plus loan installments. */
+export function getAnnualOutflowsTotal(profile: Profile): number {
+  return getAnnualExpensesTotal(profile) + getAnnualDebtServiceTotal(profile)
 }
 
-export function getRunwayYears(profile: Profile): number | undefined {
-  const annualOutflows = getAnnualExpensesTotal(profile) + getAnnualDebtServiceTotal(profile)
-  if (annualOutflows <= 0) return undefined
-  return Math.max(0, getInvestableNetWorth(profile) / annualOutflows)
+/**
+ * The Financial independence number: what the portfolio must be worth for a
+ * `withdrawalRate` % draw a year to cover the outflows. At the default 4% that
+ * is 25 times the outflows.
+ */
+export function getFiNumber(
+  profile: Profile,
+  withdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE,
+): number | undefined {
+  const annualOutflows = new Decimal(getAnnualOutflowsTotal(profile))
+  if (annualOutflows.lessThanOrEqualTo(0) || withdrawalRate <= 0) return undefined
+  return annualOutflows.mul(100).div(withdrawalRate).toNumber()
+}
+
+export function getFiPercent(
+  profile: Profile,
+  withdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE,
+): number | undefined {
+  const fiNumber = getFiNumber(profile, withdrawalRate)
+  if (fiNumber === undefined) return undefined
+  return Decimal.max(
+    0,
+    new Decimal(getInvestableNetWorth(profile)).div(fiNumber).mul(100),
+  ).toNumber()
 }
 
 export function hasAnyFinancialData(profile: Profile): boolean {

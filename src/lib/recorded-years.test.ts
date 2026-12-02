@@ -161,6 +161,19 @@ describe('getRecordedPlanSamples', () => {
     })
   })
 
+  test('states the cash flow as a year at the rates the snapshot recorded', () => {
+    const [sample] = getRecordedPlanSamples(withSnapshots(snapshot('2024-10-01')), SAVED_PLAN)
+    expect(sample).toMatchObject({
+      totalIncome: 1_080_000,
+      totalExpenses: 420_000,
+      totalInstallments: 720_000,
+      cashFlow: -60_000,
+      incomesByItem: [{ id: 'salary', name: 'Salary', value: 1_080_000 }],
+      expensesByItem: [{ id: 'living', name: 'Living', value: 420_000 }],
+      portfolioValue: 810_000,
+    })
+  })
+
   test("states each snapshot in the plan's starting money as of its date", () => {
     const profile = withSnapshots(
       { ...snapshot('2026-01-01'), cash_amount: 51_000 },

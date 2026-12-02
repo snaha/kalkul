@@ -109,6 +109,13 @@ const cashFlowTemporalRefinement = (
       message: get(_)('validation.end_month_before_start_month'),
     })
   }
+  if (ageRangeEmpty(obj.start, obj.start_age, obj.end, obj.end_age)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['end_age'],
+      message: get(_)('validation.end_age_not_after_start_age'),
+    })
+  }
 }
 
 // A same-year specific-date range whose start month is after its end month is
@@ -131,6 +138,25 @@ export function sameYearMonthsInverted(
     startMonth !== undefined &&
     endMonth !== undefined &&
     startMonth > endMonth
+  )
+}
+
+// A range from an age to the same or an earlier age has no month to run: an
+// age is reached in the birthday month and an age-based end stops before it
+// (docs/product/projections.md). Mirrors the check in cashFlowTemporalRefinement;
+// forms gate saving on it and the end-age field shows why.
+export function ageRangeEmpty(
+  start: string | undefined,
+  startAge: number | undefined,
+  end: string | undefined,
+  endAge: number | undefined,
+): boolean {
+  return (
+    start === 'when_age_is' &&
+    end === 'when_age_is' &&
+    startAge !== undefined &&
+    endAge !== undefined &&
+    endAge <= startAge
   )
 }
 
@@ -186,50 +212,13 @@ function repairZeroMonths(item: unknown): void {
 }
 
 /**
- * Fills in the cash flows a stored snapshot predates, from the profile's
- * current ones — the best estimate available for a date nothing was recorded
- * for.
- *
- * Done once, here, so that everything downstream can read an omitted list as
- * one thing: nothing recorded. Snapshots written before cash flows were
- * recorded leave those arrays undefined, and reading that as "earned and spent
- * nothing" would state such a row's financial independence against debt
- * service alone. An empty array is a recorded fact — none were running — and
- * stays as it is.
- *
- * Only the flows a snapshot records are filled in (`countedCashFlows` in
- * `snapshots.ts`, which this raw data cannot go through): no one-time flow,
- * and only financial data, which is why this runs after `materializePlans` has
- * moved a plan's own flows out of the profile. A one-time flow has no frequency, so copying it would
- * write an entry the very validation this repair runs ahead of rejects.
- *
- * A recorded debt's missing loan term is deliberately *not* filled in. The
- * profile's term is as of its newest snapshot, so writing it onto an older
- * balance would pair January's debt with June's clock and persist that as if
- * it had been recorded. Left unstated, a rewind falls back to the loan's own
- * term at read time (`withRecordedDebt` in `snapshots.ts`) — the same estimate,
- * without pretending to be more.
- */
-function repairSnapshot(snapshot: unknown, profile: Record<string, unknown>): void {
-  if (!isRecord(snapshot)) return
-  for (const key of ['incomes', 'expenses']) {
-    if (Array.isArray(snapshot[key])) continue
-    const flows = profile[key]
-    snapshot[key] = (Array.isArray(flows) ? flows : [])
-      .filter(isRecord)
-      .filter((flow) => flow.schedule !== 'one_time')
-      .map(({ id, amount, frequency }) => ({ id, amount, frequency }))
-  }
-}
-
-/**
  * Brings raw parsed JSON up to what the schema and the app now expect, in
  * place, before validation. Run at every ingest point (a localStorage read, a
  * restored backup, a sync from another tab): a blob the schema rejects would
  * make `loadData()` fall back to the empty default profile and overwrite the
  * user's entire dataset on the next persist.
  *
- * Five repairs today. Data persisted before the same-year month-order rule
+ * Four repairs today. Data persisted before the same-year month-order rule
  * existed may hold a cash flow whose start month is after its end month, which
  * `storedDataSchema` now rejects; the two months are swapped, so both
  * user-entered values survive and the flow spans the range the user visibly
@@ -237,29 +226,26 @@ function repairSnapshot(snapshot: unknown, profile: Record<string, unknown>): vo
  * `cashFlowTemporalRefinement` applies to: incomes, expenses and transfers. A
  * timing month stored as 0 by the old zero-based selector becomes January
  * (`repairZeroMonths`). A transfer stored with an empty endpoint, from before
- * the schema required both (#305), is dropped. A plan without a `base` gets
- * its copy of financial data (`materializePlans`). And snapshots are filled in
- * as `repairSnapshot` describes.
+ * the schema required both (#305), is dropped. And a plan without a `base` gets
+ * its copy of financial data (`materializePlans`).
  */
-export function repairStoredData(data: unknown): unknown {
+export function repairStoredData(data: unknown, today = new Date()): unknown {
   if (!isRecord(data)) return data
   const profile = data.profile
-  if (isRecord(profile)) {
+  // The month repairs run over the profile's lists and every plan's.
+  const owners = [profile, ...(Array.isArray(data.portfolios) ? data.portfolios : [])]
+  for (const owner of owners) {
+    if (!isRecord(owner)) continue
     for (const key of ['incomes', 'expenses', 'transfers']) {
-      const flows = profile[key]
+      const flows = owner[key]
       if (Array.isArray(flows)) for (const flow of flows) repairCashFlowMonths(flow)
     }
-    for (const key of [
-      'incomes',
-      'expenses',
-      'transfers',
-      'investments',
-      'tangible_assets',
-      'liabilities',
-    ]) {
-      const items = profile[key]
+    for (const key of PLAN_LIST_KEYS) {
+      const items = owner[key]
       if (Array.isArray(items)) for (const item of items) repairZeroMonths(item)
     }
+  }
+  if (isRecord(profile)) {
     // Transfers stored before endpoint ids were required (#305): an unfinished
     // card carries an empty endpoint and would otherwise fail the whole load.
     if (Array.isArray(profile.transfers))
@@ -270,13 +256,103 @@ export function repairStoredData(data: unknown): unknown {
         )
         return false
       })
-    // Before the snapshots: a plan's own cash flows must leave the profile
-    // first, or `repairSnapshot` would record them as financial data.
     materializePlans(profile, data.portfolios)
-    if (Array.isArray(profile.snapshots))
-      for (const snapshot of profile.snapshots) repairSnapshot(snapshot, profile)
+    const thisMonth = today.getFullYear() * 12 + today.getMonth() + 1
+    const birth =
+      typeof profile.birth_date === 'string'
+        ? {
+            year: Number(profile.birth_date.slice(0, 4)),
+            month: Number(profile.birth_date.slice(5, 7)),
+          }
+        : undefined
+    stripPlannedTiming(profile, thisMonth, birth)
+    // A plan's base is financial data too: left with timing, `isPlanOutdated`
+    // would read the strip as a change the user made.
+    if (Array.isArray(data.portfolios))
+      for (const plan of data.portfolios)
+        if (isRecord(plan) && isRecord(plan.base))
+          stripPlannedTiming(plan.base, thisMonth, birth, false)
   }
   return data
+}
+
+/**
+ * The month (`year * 12 + month`) a dated or age-bound edge of `item` falls
+ * in, or undefined when the edge is open or cannot be placed. A year without
+ * a month means its first month for a start and its last for an end.
+ */
+function edgeMonth(
+  item: Record<string, unknown>,
+  edge: string,
+  birth: { year: number; month: number } | undefined,
+  isEnd: boolean,
+): number | undefined {
+  const storedMonth = item[`${edge}_month`]
+  const month = typeof storedMonth === 'number' ? storedMonth : isEnd ? 12 : 1
+  const year = item[`${edge}_year`]
+  const age = item[`${edge}_age`]
+  if (item[edge] === 'at_specific_date' && typeof year === 'number') return year * 12 + month
+  // An age is reached in the birthday month; an end at an age stops before it.
+  if (item[edge] === 'when_age_is' && birth !== undefined && typeof age === 'number')
+    return (birth.year + age) * 12 + birth.month - (isEnd ? 1 : 0)
+  return undefined
+}
+
+/**
+ * Leaves `owner` (a profile, or a plan's `base`) with only the items running
+ * in `thisMonth`, each set to running, so it passes `profileSchema`. A
+ * one-time item, one that starts later or one that ended, was sold or was
+ * paid off earlier is dropped: it is not something the user has today. Runs
+ * after `materializePlans`, so the plans keep their copies with the timing.
+ * Transitional, see docs/product/projections.md.
+ */
+function stripPlannedTiming(
+  owner: Record<string, unknown>,
+  thisMonth: number,
+  birth: { year: number; month: number } | undefined,
+  warn = true,
+): void {
+  for (const key of PLAN_LIST_KEYS) {
+    const items = owner[key]
+    if (!Array.isArray(items)) continue
+    owner[key] = items.filter((item) => {
+      if (!isRecord(item) || plannedTimingField(key, item) === undefined) return true
+      const name = String(item.name ?? item.id ?? 'unknown')
+      const { start, end, openEnd } = PLANNED_TIMING[key]
+      const startsAt = edgeMonth(item, start, birth, false)
+      const endsAt = edgeMonth(item, end, birth, true)
+      const gone =
+        item.schedule === 'one_time'
+          ? 'was one-time'
+          : startsAt !== undefined && startsAt > thisMonth
+            ? 'has not started yet'
+            : endsAt !== undefined && endsAt < thisMonth
+              ? 'has already ended'
+              : undefined
+      if (gone !== undefined) {
+        if (warn) console.warn(`${key}: "${name}" ${gone}; dropped it from financial data`)
+        return false
+      }
+      const flow = key === 'incomes' || key === 'expenses' || key === 'transfers'
+      if (item[start] !== undefined && item[start] !== 'now') {
+        if (flow) item[start] = 'immediately'
+        else delete item[start]
+      }
+      if (item[end] !== undefined) {
+        if (flow) item[end] = openEnd
+        else delete item[end]
+      }
+      for (const edge of [start, end])
+        for (const suffix of DATED_SUFFIXES) delete item[edge + suffix]
+      delete item.transaction_year
+      delete item.transaction_month
+      if (warn)
+        console.warn(
+          `${key}: "${name}" carried planned timing; financial data now has it as running`,
+        )
+      return true
+    })
+  }
 }
 
 const INCLUDED_IDS: Record<PlanListKey, string> = {
@@ -294,7 +370,7 @@ const INCLUDED_IDS: Record<PlanListKey, string> = {
  * holds a copy of everything it projects. A plan without a `base` gets the
  * items it included plus its own, its opening cash, and the financial data of
  * the moment as its base. Items of a deleted plan are dropped, so none of them
- * turns into financial data. Transitional, see AGENTS.md.
+ * turns into financial data. Transitional, see docs/product/projections.md.
  */
 function materializePlans(profile: Record<string, unknown>, portfolios: unknown): void {
   const plans = Array.isArray(portfolios) ? portfolios.filter(isRecord) : []
@@ -543,6 +619,10 @@ export const profileTangibleAssetSchema = z
     value: z.number(),
     status: tangibleAssetStatusSchema,
     outstanding_balance: z.number().optional(),
+    // Cash paid at purchase, carried only inside a projection: the plan dialog
+    // asks for it and keeps the balance owed at the price less this. Financial
+    // data knows only the balance owed; `profileSchema` rejects it there.
+    down_payment: z.number().optional(),
     installment_frequency: frequencySchema.optional(),
     annual_rate: z.number().optional(),
     installment_amount: z.number().optional(),
@@ -782,6 +862,12 @@ export const transferSchema = z
     // When true, ignore `amount` and transfer the source's full available
     // balance at the time of execution.
     transfer_all: z.boolean().optional(),
+    // Pay an estimated tax on top of `amount` when it leaves an investment:
+    // `amount` is what arrives, the source gives up that plus `tax_rate` % of
+    // the gain share, estimated from the investment's APY and the years it
+    // has been held in the plan (`estimatedGainShare`, `grossTransferAmount`).
+    deduct_tax: z.boolean().optional(),
+    tax_rate: z.number().min(0).max(100).optional(),
     // Independent toggle: grows the nominal amount with the plan's inflation
     // rate. For one-time transfers, scales from plan start to the transaction
     // year. For recurring transfers, compounds yearly alongside change_over_time.
@@ -811,6 +897,12 @@ export const transferSchema = z
         message: get(_)('validation.transfer_same_endpoints'),
       })
     }
+    if (obj.deduct_tax && obj.tax_rate === undefined)
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['tax_rate'],
+        message: get(_)('validation.required_when_deduct_tax'),
+      })
     if (obj.schedule === 'one_time') {
       if (obj.transaction_year === undefined)
         ctx.addIssue({
@@ -867,29 +959,26 @@ export const transferSchema = z
     }
   })
 
-export const holdingPeriodSchema = z.enum(['more_than', 'less_than'])
+/** The 4% rule: the withdrawal rate the FI number assumes until the user sets one. */
+export const DEFAULT_FI_WITHDRAWAL_RATE = 4
 
-// Default capital gains tax applied when an investment or tangible asset is
-// sold: `rate` % if the holding period is more/less than `holding_years`.
-// Rate and years are optional so a half-filled row on the Settings page can
-// be persisted as-is; the projection engine ignores incomplete rules (and
-// does not apply tax rules at all yet).
-export const taxRuleSchema = z.object({
-  id: z.string(),
-  rate: z.number().min(0).max(100).optional(),
-  holding_period: holdingPeriodSchema,
-  holding_years: z.number().min(0).optional(),
-})
+// Mirrors the supported locales in `src/lib/locales/index.ts` — keep the two
+// lists in sync.
+export const languageSchema = z.enum(['en', 'cs'])
 
-export const profileSchema = z.object({
+export const profileFieldsSchema = z.object({
   name: z.string(),
   email: z.string(),
-  birth_date: z.string().optional(),
+  // The month and year the user entered, as YYYY-MM-DD: an age is reached in
+  // the birth month, so the month must be there and in range.
+  birth_date: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/)
+    .optional(),
   location: z.string().optional(),
   currency: z.string().optional(),
-  // UI language preference. Mirrors the supported locales in
-  // `src/lib/locales/index.ts` — keep the two lists in sync.
-  language: z.enum(['en', 'cs']).optional(),
+  // UI language preference.
+  language: languageSchema.optional(),
   // Usage/license terms accepted in the first Get started step. Persisted so
   // navigating Back does not force the user to accept them again.
   terms_accepted: z.boolean().optional(),
@@ -903,8 +992,18 @@ export const profileSchema = z.object({
   incomes: z.array(incomeSchema).optional(),
   expenses: z.array(expenseSchema).optional(),
   transfers: z.array(transferSchema).optional(),
-  investment_tax_rules: z.array(taxRuleSchema).optional(),
-  tangible_asset_tax_rules: z.array(taxRuleSchema).optional(),
+  // Percent of the portfolio withdrawn a year behind the Financial independence
+  // number (`getFiNumber`); absent means `DEFAULT_FI_WITHDRAWAL_RATE`.
+  fi_withdrawal_rate: z.number().positive().max(100).optional(),
+  // The Runway card's drawdown switches (`src/lib/runway.ts`), one flat field
+  // each like `fi_withdrawal_rate`; absent means that switch's default.
+  runway_withdraw_investments: z.boolean().optional(),
+  runway_investment_growth: z.boolean().optional(),
+  runway_investment_tax_rate: z.number().min(0).max(100).optional(),
+  runway_include_income: z.boolean().optional(),
+  runway_sell_tangible_assets: z.boolean().optional(),
+  runway_tangible_asset_growth: z.boolean().optional(),
+  runway_tangible_asset_tax_rate: z.number().min(0).max(100).optional(),
   // Normalized on the way in, so every entry point — a fresh load, a restored
   // backup, cross-tab sync, a store write — hands the rest of the app a sorted,
   // one-per-date list. `.overwrite` rather than `.transform`: it does not change
@@ -935,6 +1034,62 @@ export const PLAN_LIST_KEYS = [
   'transfers',
 ] as const
 export type PlanListKey = (typeof PLAN_LIST_KEYS)[number]
+
+/**
+ * Per list, the fields that carry planned timing and the end value that means
+ * no end. A profile item may only be running: start 'immediately' or 'now',
+ * end at `openEnd`, no dated fields, never one-time
+ * (docs/product/projections.md). `profileSchema` checks it; `repairStoredData`
+ * strips it from stored data.
+ */
+const PLANNED_TIMING = {
+  incomes: { start: 'start', end: 'end', openEnd: 'never' },
+  expenses: { start: 'start', end: 'end', openEnd: 'never' },
+  transfers: { start: 'start', end: 'end', openEnd: 'never' },
+  investments: { start: 'start', end: 'exit', openEnd: 'never' },
+  tangible_assets: { start: 'purchase', end: 'sale', openEnd: 'never' },
+  liabilities: { start: 'start', end: 'pay_off', openEnd: 'at_term' },
+} as const
+
+const DATED_SUFFIXES = ['_year', '_month', '_age'] as const
+
+/** The field that makes the item planned rather than current, if any. */
+function plannedTimingField(
+  key: keyof typeof PLANNED_TIMING,
+  item: Record<string, unknown>,
+): string | undefined {
+  const { start, end, openEnd } = PLANNED_TIMING[key]
+  if (item.schedule === 'one_time') return 'schedule'
+  if (item[start] === 'at_specific_date' || item[start] === 'when_age_is') return start
+  if (item[end] !== undefined && item[end] !== openEnd) return end
+  for (const edge of [start, end])
+    for (const suffix of DATED_SUFFIXES) if (item[edge + suffix] !== undefined) return edge + suffix
+  for (const field of ['transaction_year', 'transaction_month'])
+    if (item[field] !== undefined) return field
+  return undefined
+}
+
+export const profileSchema = profileFieldsSchema.superRefine((profile, ctx) => {
+  for (const key of PLAN_LIST_KEYS) {
+    ;(profile[key] ?? []).forEach((item, index) => {
+      const field = plannedTimingField(key, item)
+      if (field !== undefined)
+        ctx.addIssue({
+          code: 'custom',
+          path: [key, index, field],
+          message: get(_)('validation.no_planned_timing_in_financial_data'),
+        })
+    })
+  }
+  ;(profile.tangible_assets ?? []).forEach((asset, index) => {
+    if (asset.down_payment !== undefined)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['tangible_assets', index, 'down_payment'],
+        message: get(_)('validation.no_down_payment_in_financial_data'),
+      })
+  })
+})
 
 export const portfolioSchema = z.object({
   id: z.string(),
@@ -990,5 +1145,3 @@ export type RemainingTermUnit = z.infer<typeof remainingTermUnitSchema>
 export type LiabilityPayOff = z.infer<typeof liabilityPayOffSchema>
 export type PlanStartType = z.infer<typeof planStartTypeSchema>
 export type PlanEndType = z.infer<typeof planEndTypeSchema>
-export type HoldingPeriod = z.infer<typeof holdingPeriodSchema>
-export type TaxRule = z.infer<typeof taxRuleSchema>

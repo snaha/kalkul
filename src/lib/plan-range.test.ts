@@ -15,22 +15,13 @@ const range = planRangeOf(
 
 describe('planRangeOf', () => {
   it('reads the plan years and the birth year', () => {
-    expect(range).toEqual({ startYear: 2026, endYear: 2030, birthYear: 1980 })
+    expect(range).toEqual({ startYear: 2026, endYear: 2030, birthYear: 1980, birthMonth: 5 })
   })
 })
 
 describe('planYearOptions', () => {
   it('lists the plan years inclusive', () => {
     expect(planYearOptions(range)).toEqual(['2026', '2027', '2028', '2029', '2030'])
-  })
-
-  it('keeps a stored year outside the plan in the list, in order', () => {
-    expect(planYearOptions(range, 2045)).toEqual(['2026', '2027', '2028', '2029', '2030', '2045'])
-    expect(planYearOptions(range, 2020)).toEqual(['2020', '2026', '2027', '2028', '2029', '2030'])
-  })
-
-  it('adds nothing for a year inside the plan or none at all', () => {
-    expect(planYearOptions(range, 2028, undefined)).toEqual(planYearOptions(range))
   })
 })
 
@@ -62,6 +53,18 @@ describe('timingWithinPlan', () => {
     expect(timingWithinPlan(range, 'start', 'when_age_is', undefined, 50)).toBe(true)
     expect(timingWithinPlan(range, 'end', 'when_age_is', undefined, 45)).toBe(false)
     expect(timingWithinPlan(range, 'end', 'when_age_is', undefined, 65)).toBe(true)
+  })
+
+  it('needs a month left in the first year for an end at an age reached then', () => {
+    // Born May 1980: 46 in May 2026, so January to April 2026 run.
+    expect(timingWithinPlan(range, 'end', 'when_age_is', undefined, 46)).toBe(true)
+    // Born January: the flow would stop with 2025, before the plan.
+    expect(timingWithinPlan({ ...range, birthMonth: 1 }, 'end', 'when_age_is', undefined, 46)).toBe(
+      false,
+    )
+    expect(timingWithinPlan({ ...range, birthMonth: 1 }, 'end', 'when_age_is', undefined, 47)).toBe(
+      true,
+    )
   })
 
   it('leaves incomplete or undated timing to other checks', () => {

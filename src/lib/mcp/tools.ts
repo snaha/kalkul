@@ -8,9 +8,9 @@ import {
   expenseSchema,
   incomeSchema,
   portfolioSchema,
+  profileFieldsSchema,
   profileInvestmentSchema,
   profileLiabilitySchema,
-  profileSchema,
   profileTangibleAssetSchema,
   transferSchema,
 } from '$lib/schemas'
@@ -34,7 +34,7 @@ const DESTRUCTIVE: ToolAnnotations = { readOnlyHint: false, destructiveHint: tru
 
 /**
  * A tool definition shared by both surfaces: the in-browser MCP server
- * (src/lib/mcp/server.ts, reached through the local relay) and WebMCP
+ * (src/lib/mcp/mcp-server.ts, reached through the local relay) and WebMCP
  * (src/lib/mcp/web-mcp.ts, reached by agents running in the browser).
  * `execute` validates its input with `inputSchema` itself, so each surface
  * only has to forward raw arguments.
@@ -101,8 +101,8 @@ export function kalkulTools(app: App = appStore): KalkulTool[] {
     },
     tool(
       'update_profile',
-      "Merge the given fields into the profile, which is the user's financial data: what they have today. Array fields (investments, tangible_assets, liabilities, incomes, expenses, transfers) replace the whole list, so fetch, edit and write back the full array. Never use this while working on a plan: a plan holds its own copy of the data, so use upsert_plan_item and remove_plan_item, which change that plan only. Incomes and expenses carry a schedule: one_time items need transaction_year and transaction_month, recurring items need frequency, start, end and change_over_time.",
-      profileSchema.partial(),
+      "Merge the given fields into the profile, which is the user's financial data: what they have today. Array fields (investments, tangible_assets, liabilities, incomes, expenses, transfers) replace the whole list, so fetch, edit and write back the full array. Never use this while working on a plan: a plan holds its own copy of the data, so use upsert_plan_item and remove_plan_item, which change that plan only. Financial data has no planned timing: every item is already running (start immediately or now, end never, pay-off at term, no exit or sale date, no one-time items); when something starts, ends, is bought or sold belongs to a plan's copy of the item, via upsert_plan_item. Incomes and expenses are recurring and carry frequency, start, end and change_over_time. A financed tangible asset carries outstanding_balance only; down_payment belongs to a plan's copy.",
+      profileFieldsSchema.partial(),
       WRITE,
       (args) => {
         app.updateProfile(args)
@@ -145,7 +145,7 @@ export function kalkulTools(app: App = appStore): KalkulTool[] {
     ),
     tool(
       'upsert_plan_item',
-      'Add or change an item in a plan: replaced by id when the plan has it, else added. The change lands on the plan only. Use this, never update_profile, for whatever is changed while working on a plan. Returns the portfolio.',
+      'Add or change an item in a plan: replaced by id when the plan has it, else added. The change lands on the plan only. Use this, never update_profile, for whatever is changed while working on a plan. A financed tangible asset carries outstanding_balance (the loan, which the projection uses). One added in the plan also carries down_payment (the cash paid at purchase, shown in the plan dialog): keep outstanding_balance at value less down_payment and change the two together, or leave down_payment out and the dialog derives it from the balance. One the plan was created with has no down_payment: change its outstanding_balance alone. Returns the portfolio.',
       z.object({
         ...planListInput,
         // Not a union of the item schemas: z.union takes the first that parses
@@ -174,7 +174,7 @@ export function kalkulTools(app: App = appStore): KalkulTool[] {
     ),
     tool(
       'get_projection',
-      'Yearly projection of a portfolio computed by the app (net worth, cash, investments, ...)',
+      "Yearly projection of a portfolio computed by the app: net worth, cash, investments, tangible assets and liabilities with a per-item breakdown, the year's cash flow (income, expenses, property tax, installments and transfers per item), portfolio value, FI % and runway",
       z.object({ portfolio_id: z.string() }),
       READ_ONLY,
       ({ portfolio_id }) =>

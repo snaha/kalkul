@@ -3,7 +3,9 @@ import { addMessages, init } from 'svelte-i18n'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import en from './locales/en.json'
+import { isPlanOutdated } from './plan-base'
 import {
+  ageRangeEmpty,
   expenseSchema,
   incomeSchema,
   profileInvestmentSchema,
@@ -244,17 +246,58 @@ describe('cash flow month order validation', () => {
   })
 })
 
+describe('age range validation', () => {
+  const sameAge = { start: 'when_age_is', start_age: 45, end: 'when_age_is', end_age: 45 }
+
+  it('rejects a range from an age to the same or an earlier age, which has no month to run', () => {
+    for (const end_age of [45, 44]) {
+      const result = incomeSchema.safeParse({ ...baseIncome, ...sameAge, end_age })
+      expect(result.success).toBe(false)
+      if (!result.success) {
+        expect(result.error.issues).toHaveLength(1)
+        expect(result.error.issues[0].path).toEqual(['end_age'])
+        expect(result.error.issues[0].message).toBe('End age must be after the start age')
+      }
+    }
+    expect(transferSchema.safeParse({ ...baseTransfer, ...sameAge }).success).toBe(false)
+  })
+
+  it('accepts an end age after the start age', () => {
+    expect(incomeSchema.safeParse({ ...baseIncome, ...sameAge, end_age: 46 }).success).toBe(true)
+  })
+
+  it('says when a range of ages is empty', () => {
+    expect(ageRangeEmpty('when_age_is', 45, 'when_age_is', 45)).toBe(true)
+    expect(ageRangeEmpty('when_age_is', 45, 'when_age_is', 44)).toBe(true)
+    expect(ageRangeEmpty('when_age_is', 45, 'when_age_is', 46)).toBe(false)
+    expect(ageRangeEmpty('when_age_is', 45, 'never', undefined)).toBe(false)
+    expect(ageRangeEmpty('when_age_is', undefined, 'when_age_is', 45)).toBe(false)
+    expect(ageRangeEmpty('immediately', 45, 'when_age_is', 45)).toBe(false)
+  })
+})
+
+describe('profileSchema birth date', () => {
+  it('accepts a month and year as a date', () => {
+    expect(
+      profileSchema.safeParse({ name: 'A', email: 'a@b.c', birth_date: '1965-06-01' }).success,
+    ).toBe(true)
+  })
+
+  it('rejects a bare year or a month out of range', () => {
+    for (const birth_date of ['1965', '1965-13-01', '1965-00-01', '06/1965']) {
+      const result = profileSchema.safeParse({ name: 'A', email: 'a@b.c', birth_date })
+      expect(result.success).toBe(false)
+      if (!result.success)
+        expect(result.error.issues.map((i) => i.path)).toContainEqual(['birth_date'])
+    }
+  })
+})
+
 describe('repairStoredData: inverted cash-flow months', () => {
   function storedWithInverted() {
     return {
       lastUpdated: 1,
-      profile: {
-        name: 'Test',
-        email: '',
-        incomes: [{ ...baseIncome, ...sameYearInverted }],
-        expenses: [{ ...baseExpense, ...sameYearInverted }],
-        transfers: [{ ...baseTransfer, ...sameYearInverted }],
-      },
+      profile: { name: 'Test', email: '' },
       portfolios: [
         {
           id: 'portfolio-1',
@@ -262,6 +305,9 @@ describe('repairStoredData: inverted cash-flow months', () => {
           start_date: '2026-01-01',
           end_date: '2060-01-01',
           inflation_rate: 2,
+          incomes: [{ ...baseIncome, ...sameYearInverted }],
+          expenses: [{ ...baseExpense, ...sameYearInverted }],
+          transfers: [{ ...baseTransfer, ...sameYearInverted }],
         },
       ],
     }
@@ -270,26 +316,27 @@ describe('repairStoredData: inverted cash-flow months', () => {
   it('swaps inverted same-year months everywhere so stored data still parses', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const repaired = storedDataSchema.parse(repairStoredData(storedWithInverted()))
-    expect(repaired.profile.incomes?.[0]).toMatchObject({ start_month: 3, end_month: 8 })
-    expect(repaired.profile.expenses?.[0]).toMatchObject({ start_month: 3, end_month: 8 })
-    expect(repaired.profile.transfers?.[0]).toMatchObject({ start_month: 3, end_month: 8 })
+    const plan = repaired.portfolios[0]
+    expect(plan.incomes?.[0]).toMatchObject({ start_month: 3, end_month: 8 })
+    expect(plan.expenses?.[0]).toMatchObject({ start_month: 3, end_month: 8 })
+    expect(plan.transfers?.[0]).toMatchObject({ start_month: 3, end_month: 8 })
     expect(warn).toHaveBeenCalledTimes(3)
     warn.mockRestore()
   })
 
   it('leaves an ordered same-year range untouched', () => {
     const stored = storedWithInverted()
-    stored.profile.incomes[0].start_month = 3
-    stored.profile.incomes[0].end_month = 8
+    stored.portfolios[0].incomes[0].start_month = 3
+    stored.portfolios[0].incomes[0].end_month = 8
     repairStoredData(stored)
-    expect(stored.profile.incomes[0]).toMatchObject({ start_month: 3, end_month: 8 })
+    expect(stored.portfolios[0].incomes[0]).toMatchObject({ start_month: 3, end_month: 8 })
   })
 
   it('leaves months in different years untouched', () => {
     const stored = storedWithInverted()
-    stored.profile.incomes[0].end_year = 2031
+    stored.portfolios[0].incomes[0].end_year = 2031
     repairStoredData(stored)
-    expect(stored.profile.incomes[0]).toMatchObject({ start_month: 8, end_month: 3 })
+    expect(stored.portfolios[0].incomes[0]).toMatchObject({ start_month: 8, end_month: 3 })
   })
 
   it('passes through data that is not a stored-data object', () => {
@@ -322,110 +369,21 @@ describe('repairStoredData: unfinished transfers', () => {
 })
 
 describe('repairStoredData: snapshots', () => {
-  const LOAN = {
-    id: 'l1',
-    name: 'Car loan',
-    outstanding_balance: 6_000,
-    installment_frequency: 'monthly',
-    annual_rate: 5,
-    installment_amount: 200,
-    remaining_term: 3,
-  }
-
-  function storedWith(snapshot: Record<string, unknown>) {
-    return {
-      lastUpdated: 1,
-      profile: {
-        name: 'Test',
-        email: '',
-        cash_amount: 1_000,
-        liabilities: [LOAN],
-        incomes: [{ ...baseIncome, amount: 4_000, frequency: 'monthly' }],
-        expenses: [{ ...baseExpense, amount: 1_000, frequency: 'monthly' }],
-        snapshots: [snapshot],
-      },
-      portfolios: [],
-    }
-  }
-
-  it('fills the cash flows a snapshot predating them never recorded', () => {
-    // Reading an absent list as "earned and spent nothing" would state that
-    // row's financial independence against debt service alone. Filled once
-    // here, so nothing downstream has to guess what undefined meant.
-    const repaired = storedDataSchema.parse(
-      repairStoredData(storedWith({ date: '2026-01-01', cash_amount: 1_000 })),
-    )
-    expect(repaired.profile.snapshots?.[0].incomes).toEqual([
-      { id: baseIncome.id, amount: 4_000, frequency: 'monthly' },
-    ])
-    expect(repaired.profile.snapshots?.[0].expenses).toEqual([
-      { id: baseExpense.id, amount: 1_000, frequency: 'monthly' },
-    ])
-  })
-
-  it('fills them with only the flows a snapshot records', () => {
-    // A one-time expense has no frequency, so copying it would write an entry
-    // the schema rejects — failing the whole dataset, which then falls back to
-    // the empty profile. It is left out, exactly as `captureSnapshot` leaves it out.
-    const stored = storedWith({ date: '2026-01-01', cash_amount: 1_000 })
+  it('leaves cash flows a snapshot never recorded unrecorded', () => {
     const repaired = storedDataSchema.parse(
       repairStoredData({
-        ...stored,
+        lastUpdated: 1,
         profile: {
-          ...stored.profile,
-          expenses: [
-            ...stored.profile.expenses,
-            {
-              id: 'trip',
-              name: 'Trip',
-              amount: 3_000,
-              schedule: 'one_time',
-              transaction_year: 2026,
-              transaction_month: 8,
-            },
-          ],
+          name: 'Test',
+          email: '',
+          incomes: [{ ...baseIncome, amount: 4_000, frequency: 'monthly' }],
+          expenses: [{ ...baseExpense, amount: 1_000, frequency: 'monthly' }],
+          snapshots: [{ date: '2026-01-01', cash_amount: 1_000 }],
         },
+        portfolios: [],
       }),
     )
-    expect(repaired.profile.snapshots?.[0].incomes).toEqual([
-      { id: baseIncome.id, amount: 4_000, frequency: 'monthly' },
-    ])
-    expect(repaired.profile.snapshots?.[0].expenses).toEqual([
-      { id: baseExpense.id, amount: 1_000, frequency: 'monthly' },
-    ])
-  })
-
-  it('leaves a recorded empty list empty', () => {
-    const repaired = storedDataSchema.parse(
-      repairStoredData(storedWith({ date: '2026-01-01', incomes: [], expenses: [] })),
-    )
-    expect(repaired.profile.snapshots?.[0].incomes).toEqual([])
-  })
-
-  it("leaves a recorded debt's missing term unstated", () => {
-    // The profile's term is as of its newest snapshot, not this one's date.
-    // Writing it onto an older balance would pair January's debt with June's
-    // clock and have the loan pay off on a balloon. Left unstated, a rewind
-    // falls back to the loan's own term at read time — the same estimate, but
-    // never persisted as if it had been recorded.
-    const repaired = storedDataSchema.parse(
-      repairStoredData(
-        storedWith({
-          date: '2026-01-01',
-          liabilities: [{ id: 'l1', outstanding_balance: 6_000 }],
-        }),
-      ),
-    )
-    expect(repaired.profile.snapshots?.[0].liabilities?.[0]).toEqual({
-      id: 'l1',
-      outstanding_balance: 6_000,
-    })
-  })
-
-  it('leaves a profile with no snapshots alone', () => {
-    const stored = storedWith({ date: '2026-01-01' })
-    const withoutSnapshots = { ...stored, profile: { ...stored.profile, snapshots: undefined } }
-    expect(() => storedDataSchema.parse(repairStoredData(withoutSnapshots))).not.toThrow()
+    expect(repaired.profile.snapshots?.[0]).toEqual({ date: '2026-01-01', cash_amount: 1_000 })
   })
 })
 
@@ -570,6 +528,17 @@ describe('transferSchema refinement', () => {
         expect(result.error.issues[0].message).toBe('From and To must both be chosen')
       }
     }
+  })
+
+  it('requires a tax rate once the transfer deducts tax', () => {
+    const result = transferSchema.safeParse({ ...oneTime, deduct_tax: true })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues.map((i) => i.path)).toContainEqual(['tax_rate'])
+    }
+    expect(transferSchema.safeParse({ ...oneTime, deduct_tax: true, tax_rate: 15 }).success).toBe(
+      true,
+    )
   })
 
   it('rejects identical endpoints', () => {
@@ -1006,11 +975,6 @@ describe('storedDataSchema golden fixture', () => {
             entry_fee_type: 'forty-sixty',
             exit_fee: 0.5,
             exit_fee_type: 'percentage',
-            start: 'at_specific_date',
-            start_year: 2030,
-            start_month: 5,
-            exit: 'when_age_is',
-            exit_age: 65,
           },
         ],
         tangible_assets: [
@@ -1026,11 +990,6 @@ describe('storedDataSchema golden fixture', () => {
             remaining_term: 22,
             interest_type: 'compound',
             compounding_frequency: 'monthly',
-            purchase: 'at_specific_date',
-            purchase_year: 2029,
-            purchase_month: 3,
-            sale: 'when_age_is',
-            sale_age: 70,
             value_over_time: 'appreciate',
             value_rate: 1.5,
             property_tax_rate: 0.2,
@@ -1057,8 +1016,7 @@ describe('storedDataSchema golden fixture', () => {
             amount: 65_000,
             frequency: 'monthly',
             start: 'immediately',
-            end: 'when_age_is',
-            end_age: 65,
+            end: 'never',
             inflation_adjusted: true,
             change_over_time: 'increase_yearly',
             change_percentage: 2,
@@ -1086,21 +1044,9 @@ describe('storedDataSchema golden fixture', () => {
             schedule: 'recurring',
             frequency: 'monthly',
             start: 'immediately',
-            end: 'when_age_is',
-            end_age: 60,
+            end: 'never',
             inflation_adjusted: true,
             change_over_time: 'none',
-          },
-          {
-            id: 'transfer-2',
-            name: 'Sell the car',
-            from_asset_id: 'asset-2',
-            to_asset_id: 'cash',
-            amount: 0,
-            transfer_all: true,
-            schedule: 'one_time',
-            transaction_year: 2032,
-            transaction_month: 6,
           },
         ],
       },
@@ -1112,16 +1058,75 @@ describe('storedDataSchema golden fixture', () => {
           start_date: '2026-07-01',
           end_date: '2055-06-01',
           inflation_rate: 0.02,
-          cash_amount: 1000,
-          investments: [{ id: 'inv-1', name: 'ETF', balance: 1, apy: 1 }],
-          tangible_assets: [],
+          cash_amount: 200_000,
+          // The plan's copies of financial data, planned timing included.
+          investments: [
+            {
+              id: 'inv-1',
+              name: 'ETF portfolio',
+              balance: 800_000,
+              apy: 7,
+              start: 'at_specific_date',
+              start_year: 2030,
+              start_month: 5,
+              exit: 'when_age_is',
+              exit_age: 65,
+            },
+          ],
+          tangible_assets: [
+            {
+              id: 'asset-1',
+              name: 'Apartment',
+              value: 6_500_000,
+              status: 'financed',
+              outstanding_balance: 3_200_000,
+              installment_frequency: 'monthly',
+              annual_rate: 4.79,
+              installment_amount: 18_500,
+              remaining_term: 22,
+              interest_type: 'compound',
+              compounding_frequency: 'monthly',
+              purchase: 'at_specific_date',
+              purchase_year: 2029,
+              purchase_month: 3,
+              sale: 'when_age_is',
+              sale_age: 70,
+              value_over_time: 'appreciate',
+              value_rate: 1.5,
+              property_tax_rate: 0.2,
+            },
+          ],
+          incomes: [
+            {
+              id: 'income-1',
+              name: 'Salary',
+              amount: 65_000,
+              frequency: 'monthly',
+              start: 'immediately',
+              end: 'when_age_is',
+              end_age: 65,
+              change_over_time: 'increase_yearly',
+              change_percentage: 2,
+            },
+          ],
+          transfers: [
+            {
+              id: 'transfer-2',
+              name: 'Sell the car',
+              from_asset_id: 'asset-2',
+              to_asset_id: 'cash',
+              amount: 0,
+              transfer_all: true,
+              schedule: 'one_time',
+              transaction_year: 2032,
+              transaction_month: 6,
+            },
+          ],
           liabilities: [],
-          incomes: [],
           expenses: [],
-          transfers: [],
           base: {
-            cash_amount: 1000,
-            investments: [{ id: 'inv-1', name: 'ETF', balance: 1, apy: 1 }],
+            cash_amount: 200_000,
+            investments: [{ id: 'inv-1', name: 'ETF portfolio', balance: 800_000, apy: 7 }],
             tangible_assets: [],
             liabilities: [],
             incomes: [],
@@ -1138,15 +1143,17 @@ describe('storedDataSchema golden fixture', () => {
     expect(result.data?.profile.tangible_assets?.[0]).toMatchObject({
       interest_type: 'compound',
       compounding_frequency: 'monthly',
-      purchase: 'at_specific_date',
-      purchase_year: 2029,
-      sale: 'when_age_is',
-      sale_age: 70,
       value_over_time: 'appreciate',
       value_rate: 1.5,
       property_tax_rate: 0.2,
     })
-    expect(result.data?.profile.investments?.[0]).toMatchObject({
+    expect(result.data?.portfolios[0].tangible_assets?.[0]).toMatchObject({
+      purchase: 'at_specific_date',
+      purchase_year: 2029,
+      sale: 'when_age_is',
+      sale_age: 70,
+    })
+    expect(result.data?.portfolios[0].investments?.[0]).toMatchObject({
       start: 'at_specific_date',
       start_year: 2030,
       exit: 'when_age_is',
@@ -1155,52 +1162,383 @@ describe('storedDataSchema golden fixture', () => {
   })
 })
 
-describe('profileSchema tax rules', () => {
-  it('round-trips investment and tangible asset tax rules, including half-filled ones', () => {
+describe('profileSchema FI withdrawal rate', () => {
+  const base = { name: 'Test', email: '' }
+
+  it('accepts a rate above 0 up to 100', () => {
+    expect(profileSchema.parse({ ...base, fi_withdrawal_rate: 4.4 }).fi_withdrawal_rate).toBe(4.4)
+    expect(profileSchema.parse({ ...base, fi_withdrawal_rate: 100 }).fi_withdrawal_rate).toBe(100)
+  })
+
+  it('rejects zero, a negative rate and a rate above 100', () => {
+    expect(() => profileSchema.parse({ ...base, fi_withdrawal_rate: 0 })).toThrow()
+    expect(() => profileSchema.parse({ ...base, fi_withdrawal_rate: -1 })).toThrow()
+    expect(() => profileSchema.parse({ ...base, fi_withdrawal_rate: 1000 })).toThrow()
+  })
+})
+
+describe('profileSchema: financial data has no planned timing', () => {
+  const base = { name: 'Test', email: '' }
+
+  it('accepts items that are already running', () => {
     const profile = {
-      name: 'Test',
-      email: '',
-      investment_tax_rules: [
-        { id: 'r1', rate: 15, holding_period: 'less_than', holding_years: 3 },
-        { id: 'r2', holding_period: 'more_than' },
-      ],
-      tangible_asset_tax_rules: [
-        { id: 'r3', rate: 0, holding_period: 'more_than', holding_years: 5 },
+      ...base,
+      incomes: [baseIncome, { ...baseIncome, id: 'now', start: 'now' }],
+      investments: [{ id: 'i', name: 'ETF', balance: 1, apy: 1 }],
+      liabilities: [
+        {
+          id: 'l',
+          name: 'Loan',
+          outstanding_balance: 1,
+          installment_frequency: 'monthly',
+          annual_rate: 1,
+          installment_amount: 1,
+          remaining_term: 1,
+          pay_off: 'at_term',
+        },
       ],
     }
-    expect(profileSchema.parse(profile)).toEqual(profile)
+    expect(profileSchema.safeParse(profile).success).toBe(true)
   })
 
-  it('rejects a rate outside 0-100 and negative holding years', () => {
-    const base = { name: 'Test', email: '' }
-    expect(() =>
-      profileSchema.parse({
-        ...base,
-        investment_tax_rules: [{ id: 'r1', rate: 150, holding_period: 'more_than' }],
-      }),
-    ).toThrow()
-    expect(() =>
-      profileSchema.parse({
-        ...base,
-        investment_tax_rules: [{ id: 'r1', rate: -1, holding_period: 'more_than' }],
-      }),
-    ).toThrow()
-    expect(() =>
-      profileSchema.parse({
-        ...base,
-        tangible_asset_tax_rules: [{ id: 'r1', holding_period: 'more_than', holding_years: -2 }],
-      }),
-    ).toThrow()
+  it.each([
+    ['incomes', { ...baseIncome, end: 'when_age_is', end_age: 55 }, 'end'],
+    [
+      'expenses',
+      { ...baseExpense, start: 'at_specific_date', start_year: 2030, start_month: 1 },
+      'start',
+    ],
+    [
+      'transfers',
+      { ...baseTransfer, schedule: 'one_time', transaction_year: 2030, transaction_month: 1 },
+      'schedule',
+    ],
+    [
+      'investments',
+      { id: 'i', name: 'ETF', balance: 1, apy: 1, exit: 'when_age_is', exit_age: 65 },
+      'exit',
+    ],
+    [
+      'tangible_assets',
+      {
+        id: 't',
+        name: 'Flat',
+        value: 1,
+        status: 'fully_owned',
+        sale: 'at_specific_date',
+        sale_year: 2030,
+        sale_month: 1,
+      },
+      'sale',
+    ],
+    [
+      'liabilities',
+      {
+        id: 'l',
+        name: 'Loan',
+        outstanding_balance: 1,
+        installment_frequency: 'monthly',
+        annual_rate: 1,
+        installment_amount: 1,
+        remaining_term: 1,
+        pay_off: 'at_specific_date',
+        pay_off_year: 2030,
+        pay_off_month: 1,
+      },
+      'pay_off',
+    ],
+  ])('rejects planned timing on %s', (list, item, field) => {
+    const result = profileSchema.safeParse({ ...base, [list]: [item] })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues.map((i) => i.path)).toEqual([[list, 0, field]])
   })
 
-  it('rejects an unknown holding period', () => {
-    expect(() =>
-      profileSchema.parse({
+  it('rejects a dated field even when the mode says already running', () => {
+    const result = profileSchema.safeParse({ ...base, incomes: [{ ...baseIncome, end_age: 55 }] })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['incomes', 0, 'end_age']])
+  })
+
+  it('rejects a down payment on a tangible asset', () => {
+    const asset = {
+      id: 't',
+      name: 'House',
+      value: 420000,
+      status: 'financed',
+      outstanding_balance: 235000,
+      installment_frequency: 'monthly',
+      annual_rate: 5,
+      installment_amount: 1500,
+      remaining_term: 20,
+    }
+    expect(profileSchema.safeParse({ ...base, tangible_assets: [asset] }).success).toBe(true)
+    const result = profileSchema.safeParse({
+      ...base,
+      tangible_assets: [{ ...asset, down_payment: 185000 }],
+    })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([
+      ['tangible_assets', 0, 'down_payment'],
+    ])
+  })
+})
+
+describe('repairStoredData: planned timing on financial data', () => {
+  it('sets a dated item back to running and drops a one-time one, after every plan took its copy with the timing intact', () => {
+    const stored = {
+      lastUpdated: 1,
+      profile: {
         name: 'Test',
         email: '',
-        investment_tax_rules: [{ id: 'r1', holding_period: 'between' }],
+        incomes: [{ ...baseIncome, end: 'when_age_is', end_age: 55 }],
+        expenses: [
+          {
+            ...baseExpense,
+            id: 'trip',
+            schedule: 'one_time',
+            transaction_year: 2030,
+            transaction_month: 1,
+          },
+        ],
+        investments: [
+          {
+            id: 'i',
+            name: 'ETF',
+            balance: 1,
+            apy: 1,
+            start: 'at_specific_date',
+            start_year: 2030,
+            start_month: 1,
+            exit: 'when_age_is',
+            exit_age: 65,
+          },
+        ],
+        liabilities: [
+          {
+            id: 'l',
+            name: 'Loan',
+            outstanding_balance: 1,
+            installment_frequency: 'monthly',
+            annual_rate: 1,
+            installment_amount: 1,
+            remaining_term: 1,
+            start: 'now',
+            pay_off: 'at_specific_date',
+            pay_off_year: 2030,
+            pay_off_month: 1,
+          },
+        ],
+      },
+      portfolios: [
+        {
+          id: 'plan-1',
+          name: 'Plan',
+          start_date: '2026-01-01',
+          end_date: '2060-01-01',
+          inflation_rate: 0,
+          incomes: [{ ...baseIncome, end: 'when_age_is', end_age: 55 }],
+        },
+      ],
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const repaired = storedDataSchema.parse(repairStoredData(stored, new Date('2026-10-22')))
+    expect(repaired.profile.incomes).toEqual([baseIncome])
+    expect(repaired.profile.expenses).toEqual([])
+    // Bought in 2030: not something the user has today.
+    expect(repaired.profile.investments).toEqual([])
+    expect(repaired.profile.liabilities?.[0]).toMatchObject({ start: 'now' })
+    expect(repaired.profile.liabilities?.[0]).not.toHaveProperty('pay_off')
+    const [plan] = repaired.portfolios
+    expect(plan.incomes[0]).toMatchObject({ end: 'when_age_is', end_age: 55 })
+    expect(plan.expenses[0]).toMatchObject({ id: 'trip', schedule: 'one_time' })
+    expect(plan.investments[0]).toMatchObject({ start: 'at_specific_date', exit_age: 65 })
+    expect(plan.liabilities[0]).toMatchObject({ pay_off: 'at_specific_date' })
+    expect(warn).toHaveBeenCalledTimes(4)
+    warn.mockRestore()
+  })
+
+  // A factory: the repair edits the stored object in place.
+  const datedProfile = () => ({
+    name: 'Test',
+    email: '',
+    cash_amount: 10,
+    incomes: [{ ...baseIncome, end: 'when_age_is', end_age: 55 }],
+    expenses: [
+      {
+        ...baseExpense,
+        id: 'trip',
+        schedule: 'one_time',
+        transaction_year: 2030,
+        transaction_month: 1,
+      },
+    ],
+  })
+  const plan = () => ({
+    id: 'plan-1',
+    name: 'Plan',
+    start_date: '2026-01-01',
+    end_date: '2060-01-01',
+    inflation_rate: 0,
+  })
+
+  it('leaves a plan that took its base during the repair not outdated', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const repaired = storedDataSchema.parse(
+      repairStoredData({ lastUpdated: 1, profile: datedProfile(), portfolios: [plan()] }),
+    )
+    warn.mockRestore()
+    expect(isPlanOutdated(repaired.portfolios[0], repaired.profile)).toBe(false)
+  })
+
+  it('strips the timing from a base taken while the profile still carried it', () => {
+    const { incomes, expenses } = datedProfile()
+    const base = {
+      cash_amount: 10,
+      investments: [],
+      tangible_assets: [],
+      liabilities: [],
+      incomes,
+      expenses,
+      transfers: [],
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const repaired = storedDataSchema.parse(
+      repairStoredData({
+        lastUpdated: 1,
+        profile: datedProfile(),
+        portfolios: [{ ...plan(), ...base, base }],
       }),
-    ).toThrow()
+    )
+    expect(repaired.portfolios[0].base.incomes).toEqual([baseIncome])
+    expect(repaired.portfolios[0].base.expenses).toEqual([])
+    expect(isPlanOutdated(repaired.portfolios[0], repaired.profile)).toBe(false)
+    // The profile's items are reported once; the base is stripped silently.
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
+  })
+
+  it('keeps only the items running today: a future start or a past end leaves financial data', () => {
+    const today = new Date('2026-10-22')
+    const stored = {
+      lastUpdated: 1,
+      profile: {
+        name: 'Test',
+        email: '',
+        birth_date: '1990-06-15',
+        incomes: [
+          {
+            ...baseIncome,
+            id: 'salary',
+            start: 'at_specific_date',
+            start_year: 2020,
+            start_month: 3,
+          },
+          { ...baseIncome, id: 'pension', start: 'when_age_is', start_age: 50 },
+          {
+            ...baseIncome,
+            id: 'this-month',
+            start: 'at_specific_date',
+            start_year: 2026,
+            start_month: 10,
+          },
+          {
+            ...baseIncome,
+            id: 'next-month',
+            start: 'at_specific_date',
+            start_year: 2026,
+            start_month: 11,
+          },
+        ],
+        expenses: [
+          {
+            ...baseExpense,
+            id: 'old-rent',
+            end: 'at_specific_date',
+            end_year: 2024,
+            end_month: 12,
+          },
+          { ...baseExpense, id: 'rent', end: 'at_specific_date', end_year: 2026, end_month: 10 },
+          { ...baseExpense, id: 'until-40', end: 'when_age_is', end_age: 40 },
+          { ...baseExpense, id: 'until-30', end: 'when_age_is', end_age: 30 },
+        ],
+        investments: [
+          {
+            id: 'sold',
+            name: 'ETF',
+            balance: 1,
+            apy: 1,
+            exit: 'at_specific_date',
+            exit_year: 2024,
+            exit_month: 6,
+          },
+          {
+            id: 'held',
+            name: 'Bonds',
+            balance: 1,
+            apy: 1,
+            exit: 'at_specific_date',
+            exit_year: 2040,
+            exit_month: 6,
+          },
+        ],
+        tangible_assets: [
+          {
+            id: 'house',
+            name: 'House',
+            value: 1,
+            status: 'fully_owned',
+            purchase: 'at_specific_date',
+            purchase_year: 2030,
+            purchase_month: 1,
+          },
+        ],
+        liabilities: [
+          {
+            id: 'paid',
+            name: 'Old loan',
+            outstanding_balance: 1,
+            installment_frequency: 'monthly',
+            annual_rate: 1,
+            installment_amount: 1,
+            remaining_term: 1,
+            pay_off: 'at_specific_date',
+            pay_off_year: 2025,
+            pay_off_month: 1,
+          },
+          {
+            id: 'future',
+            name: 'Mortgage',
+            outstanding_balance: 1,
+            installment_frequency: 'monthly',
+            annual_rate: 1,
+            installment_amount: 1,
+            remaining_term: 1,
+            start: 'at_specific_date',
+            start_year: 2030,
+            start_month: 1,
+          },
+        ],
+      },
+      portfolios: [plan()],
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const repaired = storedDataSchema.parse(repairStoredData(stored, today))
+    warn.mockRestore()
+    const ids = (items: { id: string }[] | undefined) => (items ?? []).map((item) => item.id)
+    expect(ids(repaired.profile.incomes)).toEqual(['salary', 'this-month'])
+    expect(ids(repaired.profile.expenses)).toEqual(['rent', 'until-40'])
+    expect(ids(repaired.profile.investments)).toEqual(['held'])
+    expect(ids(repaired.profile.tangible_assets)).toEqual([])
+    expect(ids(repaired.profile.liabilities)).toEqual([])
+    // The plan took its copy of everything first, timing intact.
+    expect(ids(repaired.portfolios[0].incomes)).toEqual([
+      'salary',
+      'pension',
+      'this-month',
+      'next-month',
+    ])
+    expect(repaired.portfolios[0].tangible_assets[0]).toMatchObject({
+      purchase: 'at_specific_date',
+    })
+    expect(isPlanOutdated(repaired.portfolios[0], repaired.profile)).toBe(false)
   })
 })
 
@@ -1235,7 +1573,10 @@ describe('repairStoredData: a plan without a base gets its copy of financial dat
         end_date: '2030-01-01',
         inflation_rate: 0,
         included_investment_ids: ['shared', 'own'],
-        investments: [{ ...own, id: 'already' }],
+        investments: [
+          { ...own, id: 'already' },
+          { ...shared, balance: 9 },
+        ],
       },
       {
         id: 'plan-2',
@@ -1253,7 +1594,8 @@ describe('repairStoredData: a plan without a base gets its copy of financial dat
     expect(repaired.profile.investments).toEqual([shared, other])
     expect(repaired.profile.incomes).toEqual([])
     const [plan, all] = repaired.portfolios
-    expect(plan.investments).toEqual([shared, own, { ...own, id: 'already' }])
+    // The plan's edit of a financial-data item takes the copy's place.
+    expect(plan.investments).toEqual([{ ...shared, balance: 9 }, own, { ...own, id: 'already' }])
     expect(plan.incomes.map((i) => i.id)).toEqual(['own-income'])
     expect(plan.tangible_assets).toEqual([])
     // No include list means every financial-data item.
@@ -1287,22 +1629,6 @@ describe('repairStoredData: a plan without a base gets its copy of financial dat
     expect(repaired.portfolios[0].investments).toEqual([edited, own])
   })
 
-  it("fills in a snapshot from financial data only, never from a plan's own cash flows", () => {
-    const withSnapshot = {
-      ...stored,
-      profile: {
-        ...stored.profile,
-        incomes: [
-          { ...baseIncome, id: 'sal', amount: 10, frequency: 'monthly' },
-          { ...baseIncome, id: 'side', amount: 5, frequency: 'monthly', plan_id: 'plan-1' },
-        ],
-        snapshots: [{ date: '2026-01-01', cash_amount: 1 }],
-      },
-    }
-    const repaired = storedDataSchema.parse(repairStoredData(withSnapshot))
-    expect(repaired.profile.snapshots?.[0].incomes?.map((i) => i.id)).toEqual(['sal'])
-  })
-
   it('leaves a plan that has a base alone', () => {
     const once = repairStoredData(JSON.parse(JSON.stringify(stored)))
     const twice = repairStoredData(JSON.parse(JSON.stringify(once)))
@@ -1314,24 +1640,27 @@ describe('repairStoredData: zero-based months from the old timing selector', () 
   it('bumps a stored month 0 to January (1) on every timing field', () => {
     const stored = {
       lastUpdated: 1,
-      profile: {
-        name: 'Test',
-        email: '',
-        incomes: [{ ...baseIncome, start: 'at_specific_date', start_year: 2030, start_month: 0 }],
-        transfers: [{ ...baseTransfer, end: 'at_specific_date', end_year: 2030, end_month: 0 }],
-        investments: [{ id: 'i1', name: 'ETF', start_month: 0, exit_month: 0 }],
-        tangible_assets: [{ id: 't1', name: 'Car', purchase_month: 0, sale_month: 0 }],
-        liabilities: [{ id: 'l1', name: 'Loan', start_month: 0 }],
-      },
-      portfolios: [],
+      profile: { name: 'Test', email: '' },
+      portfolios: [
+        {
+          id: 'plan-1',
+          name: 'Plan',
+          incomes: [{ ...baseIncome, start: 'at_specific_date', start_year: 2030, start_month: 0 }],
+          transfers: [{ ...baseTransfer, end: 'at_specific_date', end_year: 2030, end_month: 0 }],
+          investments: [{ id: 'i1', name: 'ETF', start_month: 0, exit_month: 0 }],
+          tangible_assets: [{ id: 't1', name: 'Car', purchase_month: 0, sale_month: 0 }],
+          liabilities: [{ id: 'l1', name: 'Loan', start_month: 0 }],
+        },
+      ],
     }
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     repairStoredData(stored)
-    expect(stored.profile.incomes[0].start_month).toBe(1)
-    expect(stored.profile.transfers[0].end_month).toBe(1)
-    expect(stored.profile.investments[0]).toMatchObject({ start_month: 1, exit_month: 1 })
-    expect(stored.profile.tangible_assets[0]).toMatchObject({ purchase_month: 1, sale_month: 1 })
-    expect(stored.profile.liabilities[0].start_month).toBe(1)
+    const plan = stored.portfolios[0]
+    expect(plan.incomes[0].start_month).toBe(1)
+    expect(plan.transfers[0].end_month).toBe(1)
+    expect(plan.investments[0]).toMatchObject({ start_month: 1, exit_month: 1 })
+    expect(plan.tangible_assets[0]).toMatchObject({ purchase_month: 1, sale_month: 1 })
+    expect(plan.liabilities[0].start_month).toBe(1)
     expect(warn).toHaveBeenCalledTimes(7)
     warn.mockRestore()
   })

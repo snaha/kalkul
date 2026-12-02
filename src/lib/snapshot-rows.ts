@@ -9,7 +9,7 @@ export interface SnapshotRow {
   totalAssets: number
   liabilities: number
   netWorth: number
-  /** Undefined when the recorded day had no outflows to measure against. */
+  /** Undefined when the day's expenses went unrecorded or nothing flowed out. */
   fiPercent: number | undefined
   /** Whether the row may be deleted; see `canDeleteSnapshot`. */
   deletable: boolean
@@ -21,15 +21,13 @@ export interface SnapshotRow {
  * Each row is derived from the profile *as it stood on that date* rather than
  * from today's figures, so a row reports the day it was taken: the assets owned
  * then, the debt outstanding then, and financial independence measured against
- * the outflows that were running then.
+ * the outflows that were running then. The one exception is the FI withdrawal
+ * rate: it is a setting, not financial data, so every row uses today's rate.
  *
- * Net worth is taken from the snapshot itself rather than through `getNetWorth`,
- * which filters by what the profile holds *today*: a position sold since would
- * otherwise be counted in the row's total assets and left out of its net worth,
- * so the row would not add up and would disagree with the point the chart plots
- * for the same date.
+ * Net worth is taken from the snapshot itself, the same figure the chart plots
+ * for the date.
  */
-export function buildSnapshotRows(profile: Profile, today: Date): SnapshotRow[] {
+export function buildSnapshotRows(profile: Profile): SnapshotRow[] {
   return (profile.snapshots ?? [])
     .map((snapshot) => {
       const at = profileAtSnapshot(profile, snapshot)
@@ -38,8 +36,8 @@ export function buildSnapshotRows(profile: Profile, today: Date): SnapshotRow[] 
         totalAssets: getTotalAssets(at),
         liabilities: getLiabilitiesTotal(at),
         netWorth: snapshotNetWorth(snapshot),
-        fiPercent: getFiPercent(at),
-        deletable: canDeleteSnapshot(profile, snapshot.date, today),
+        fiPercent: snapshot.expenses ? getFiPercent(at) : undefined,
+        deletable: canDeleteSnapshot(profile, snapshot.date),
       }
     })
     .sort((a, b) => b.date.localeCompare(a.date))

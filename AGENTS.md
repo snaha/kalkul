@@ -17,6 +17,17 @@ be removed once it lands. This holds on kalkul.app too, since the data never lea
 browser. That changes once Kalkul has users to keep — concretely, when kalkul.app is announced
 publicly — and this note with it.
 
+## Product design docs
+
+`docs/product/` holds the normative description of how Kalkul behaves, one file per concept (`projections.md`, `loans.md`, ...). The code is expected to match these docs, not the other way round, and a Figma frame is read together with the doc for its concept: the frame shows the surface, the doc says what each field means, what each edit does and what the engine does with it.
+
+- Each doc is present tense and normative. It has a vocabulary table (UI label, field, meaning), the rules, worked examples with concrete numbers, a list of open questions the team has not decided, and pointers to where the rule lives in the code.
+- Before implementing or changing a feature, read the doc for its concept, and the open questions in it. If the task needs a decision that is not in the doc, say so and ask rather than picking a default.
+- A PR that changes product behaviour, or makes a decision the doc leaves open, updates the doc in the same PR. The worked examples are the first place to add the new case, and they are meant to become unit tests.
+- A behaviour found in the code that no doc states is a candidate for the doc's open questions, not a rule to preserve.
+- `docs/decisions.md` is the decision log: why a rule is what it is, newest first, append only. A PR that makes or changes a product decision adds an entry there as well; a rule in `docs/product/` says what, the log says why and since when.
+- Product rules are moving out of this file into `docs/product/`, one concept at a time; `projections.md` is the first. A rule still stated here holds until its doc lands.
+
 ## AI-Specific Guidelines
 
 ### Understanding the Codebase
@@ -101,13 +112,7 @@ publicly — and this note with it.
    - TypeScript types are derived from schemas (`z.infer<typeof schema>`) — never define types separately from schemas
 
 3. **Financial data is never written from a projection**
-   - Kalkul has two kinds of data. **Financial data** is what the user has today: the profile's cash, investments, tangible assets, liabilities, incomes, expenses and transfers. A **projection** (a "plan", `Portfolio` in code) is a scenario computed from it. The dependency is one-way: projections read financial data, they never write it.
-   - Financial data is edited in exactly two places: the Financial data pages (`src/routes/(app)/financial-data/`, plus the onboarding editors that share their components) and Quick update (`confirmBalances`). Nothing under `src/routes/(app)/plan/` and no projection-side MCP tool may call `updateProfile`, `confirmBalances` or `saveSnapshot`.
-   - A projection is built on a **copy** of financial data taken when it is created (or on nothing, when the user chooses not to start from their current finances). The `Portfolio` holds that copy: `cash_amount` and its own `investments`, `tangible_assets`, `liabilities`, `incomes`, `expenses`, `transfers`. Whatever the user changes while working on a projection lands on that copy only, including cash, edits, duplicates and deletes. "Delete" inside a projection means "this projection no longer has it"; the item stays in financial data and in every other projection.
-   - The reverse holds too: a projection's items stay out of financial data and out of every other projection. Current-data readers (totals, the dashboard, snapshots, Quick update, onboarding) must never see a projection's items.
-   - A projection does not follow financial data after creation. The `Portfolio.base` is the financial data it was created from, kept untouched: `isPlanOutdated` (`src/lib/plan-base.ts`) compares it with current financial data so the plan page can say the projection is outdated. Bringing a projection up to date with current financial data is a planned feature, not built yet; when it comes, `base` is the common ancestor of the three-way merge. **Never write `base`** after creation: only `createPlan` and `buildCurrentProjectionPlan` set it, no dialog, store method or MCP tool may change it, and an update that touched it would make the outdated check and the future merge lie.
-   - When a feature seems to need a projection to write financial data, the answer is a projection-level setting, never a profile write. Raise it rather than papering over it.
-   - Mechanics: `createPlan` (`src/lib/plan-defaults.ts`) and `buildCurrentProjectionPlan` (`src/lib/current-projection.ts`) take the copy with `snapshotFinancialData`. Write a plan's items through `upsertPlanItem` / `removePlanItem` in `src/lib/plan-items.ts`; read them off the `Portfolio`. An ESLint rule (`eslint.config.mjs`) rejects profile writes under `src/routes/(app)/plan/`. The engine (`src/lib/plan-projection.ts`) tells a loan the plan takes on from debt the user already carries by whether the id is in `base.liabilities`, never by dates or names. The MCP tools expose the same helpers; keep their descriptions in sync.
+   - The full rule, its vocabulary and worked examples are in `docs/product/projections.md`. Read it before touching anything under `src/routes/(app)/plan/`, `src/lib/plan-*.ts`, `src/lib/plan-projection.ts` or the MCP tools. In one line: a projection (`Portfolio`) is a copy of financial data taken at creation; it never writes the profile, never follows it afterwards, and its `base` is never written after creation (an ESLint rule rejects profile writes under the plan routes).
 
 ### Naming Conventions
 
@@ -160,6 +165,19 @@ When linking from a bare `<a>` tag (not the `Button` component), the `svelte/no-
    - When there is a Figma specification, the code has to look exactly like that — same field order, same row groupings, same labels, and same conditional visibility rules.
    - Don't reorder rows, merge/split rows, or add/remove fields unless the spec says so.
    - If implementation requires a deviation (e.g. a needed control isn't drawn in the spec), surface the deviation before shipping rather than papering over it.
+   - **A PR whose UI differs from its Figma frame documents every difference:**
+     - The PR description has a "Differences from Figma" section. Each difference gets a screenshot of the implementation, a link to the Figma frame it departs from, and a short explanation of what differs and why.
+     - The same screenshots and explanation go in a comment on the issue that defines the feature or bug, linking back to the PR, so the deviation is visible where the feature was specified.
+     - The PR gets the `design` label (`gh pr edit <n> --add-label design`).
+     - Screenshots live on the orphan `screenshots` branch, which is never merged or deployed, under a folder named after the PR number. Embed them by their raw URL, `https://raw.githubusercontent.com/snaha/kalkul/screenshots/<pr>/<name>.png`. GitHub's API cannot attach images to a PR or issue directly. To add some:
+
+       ```sh
+       git fetch origin screenshots   # skip on the very first use, when the branch does not exist yet
+       git worktree add <dir> screenshots   # first use: git worktree add --orphan -b screenshots <dir>
+       mkdir -p <dir>/<pr> && cp *.png <dir>/<pr>/
+       git -C <dir> add <pr> && git -C <dir> commit -m "chore: screenshots for #<pr>"
+       git -C <dir> push origin screenshots && git worktree remove <dir>
+       ```
 
 6. **Assets (images, SVGs)**
    - Component-used assets live in `src/lib/assets/` and are imported as Vite modules
@@ -260,6 +278,10 @@ Non-UI logic is anything a Vitest unit test can exercise without rendering a com
 - Use `pnpm add [package]` only for runtime dependencies that users need
 - Most packages for development, testing, and build tools should be dev dependencies
 
+**Dependency versions are exact**: `package.json` names a version (`4.3.6`), never a range (`^4.3.6`, `~4.3.6`). `pnpm-workspace.yaml` sets `savePrefix: ''`, so `pnpm add` already writes it that way. A range lets a fresh resolve pick up a release nobody here chose, which is how a compromised release reaches a project; an exact version moves only in a PR that names it. `pnpm check-versions` enforces it, for `package.json` and for `overrides`.
+
+**Dependency audit**: `pnpm audit` gates the production deploy (`.github/workflows/audit.yaml`) and runs on any PR that changes dependencies. It passes while every advisory it reports is listed under `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`. For a new advisory, update the package or add an exact `overrides` entry; list it as ignored only when no fix exists in the major in use, with the reason it does not reach what ships. Delete an entry in the PR that clears its advisory, since the audit job also fails on a listed advisory that is no longer reported.
+
 ### Pre-commit Requirements
 
 **IMPORTANT**: Before committing any changes, you MUST run and pass:
@@ -269,8 +291,9 @@ Non-UI logic is anything a Vitest unit test can exercise without rendering a com
 3. `pnpm check` - Runs Svelte Kit sync and TypeScript type checking
 4. `pnpm knip` - Finds unused files, dependencies, and exports. Runs in two passes: default mode, then `--production` mode, which only follows production entries (routes) so code kept alive solely by its own tests is still reported
 5. `pnpm check-locales` - Checks for missing, unused or duplicate translations
+6. `pnpm check-versions` - Fails on a dependency or override that names a range instead of an exact version
 
-**Quick check**: Use `pnpm check:all` to run all the above checks at once locally. CI (`.github/workflows/check.yaml`) does not call `check:all`; it runs the equivalent checks as individual steps (`pnpm check`, `pnpm lint`, `pnpm check-locales`, `pnpm knip`) and additionally runs `pnpm test:unit`.
+**Quick check**: Use `pnpm check:all` to run all the above checks at once locally. CI (`.github/workflows/check.yaml`) does not call `check:all`; it runs the equivalent checks as individual steps (`pnpm check`, `pnpm lint`, `pnpm check-locales`, `pnpm knip`, `pnpm check-versions`) and additionally runs `pnpm test:unit`.
 
 All commands must pass successfully before committing. This ensures code quality and prevents CI/CD failures.
 

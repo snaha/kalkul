@@ -6,13 +6,19 @@
   import { goto } from '$app/navigation'
   import { resolve } from '$app/paths'
 
+  import { changedFields } from '$lib/changed-fields'
   import LicenseDialog from '$lib/components/license-dialog.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Checkbox } from '$lib/components/ui/checkbox'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import { COUNTRY_CURRENCY_MAP, getCountryItems, getLanguageItems } from '$lib/profile-options'
+  import {
+    COUNTRY_CURRENCY_MAP,
+    effectiveLanguage,
+    getCountryItems,
+    getLanguageItems,
+  } from '$lib/profile-options'
   import routes from '$lib/routes'
   import type { Profile } from '$lib/schemas'
   import { appStore } from '$lib/stores/app.svelte'
@@ -34,7 +40,7 @@
   let birthMonth = $state(p.birthDate ? String(p.birthDate.getMonth()) : '')
   let location = $state(p.location ?? '')
   let currency = $state(p.currency ?? '')
-  let language = $state(p.language ?? 'en')
+  let language = $state(effectiveLanguage(p.language, $locale ?? undefined))
   // Persisted, so navigating Back to this step does not force the user to
   // accept the terms again.
   let termsAccepted = $state(p.terms_accepted === true)
@@ -74,7 +80,8 @@
 
   let licenseOpen = $state(false)
 
-  function handleContinue() {
+  /** What Continue writes, from the form as it stands. */
+  function formUpdates(): Partial<Profile> {
     const updates: Partial<Profile> = {
       name: name.trim(),
       location: location || undefined,
@@ -86,7 +93,16 @@
       const date = new Date(Number(birthYear), Number(birthMonth), 1)
       updates.birth_date = toDateOnlyString(date)
     }
-    appStore.updateProfile(updates)
+    return updates
+  }
+
+  // Continue writes only what changed since the page opened, so a change made
+  // meanwhile elsewhere (another tab) to a field left alone here is kept.
+  const openedUpdates = formUpdates()
+
+  function handleContinue() {
+    const updates = changedFields(openedUpdates, formUpdates())
+    if (Object.keys(updates).length > 0) appStore.updateProfile(updates)
     goto(resolve(routes.FINANCES_EDIT))
   }
 </script>

@@ -3,12 +3,10 @@
   import { _ } from 'svelte-i18n'
 
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
-  import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import PanelLeft from '@lucide/svelte/icons/panel-left'
   import PanelRight from '@lucide/svelte/icons/panel-right'
-  import Plus from '@lucide/svelte/icons/plus'
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw'
   import Rows2 from '@lucide/svelte/icons/rows-2'
-  import Search from '@lucide/svelte/icons/search'
   import Settings2 from '@lucide/svelte/icons/settings-2'
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
 
@@ -20,26 +18,19 @@
   import ChartTooltipContent, {
     type RecordedComparison,
   } from '$lib/components/chart-tooltip-content.svelte'
+  import DemoPersonaDialog from '$lib/components/demo-persona-dialog.svelte'
   import Loader from '$lib/components/loader.svelte'
-  import RecordedCategoryRows from '$lib/components/recorded-category-rows.svelte'
   import StackedBarChart, {
     type BarData,
     type HoverPosition,
   } from '$lib/components/stacked-bar-chart.svelte'
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
-  import {
-    Collapsible,
-    CollapsibleContent,
-    CollapsibleTrigger,
-  } from '$lib/components/ui/collapsible'
-  import { Input } from '$lib/components/ui/input'
-  import { Separator } from '$lib/components/ui/separator'
-  import { Slider } from '$lib/components/ui/slider'
   import { CURRENT_PROJECTION_ID, buildCurrentProjectionPlan } from '$lib/current-projection'
   import { getCurrentProfile } from '$lib/current-values'
-  import { isPlanOutdated } from '$lib/plan-base'
-  import { getYearlyPlanProjection, yearOf } from '$lib/plan-projection'
+  import { DEMO_PLAN_ID } from '$lib/demo'
+  import { isPlanOutdated, snapshotFinancialData } from '$lib/plan-base'
+  import { followsInflation, getYearlyPlanProjection, yearOf } from '$lib/plan-projection'
   import {
     differenceFromPlan,
     differencesFromPlan,
@@ -58,9 +49,11 @@
     Transfer,
   } from '$lib/schemas'
   import { getFrequencyShortLabel } from '$lib/select-options'
+  import { dismiss, isDismissed } from '$lib/session-dismissal'
+  import storageKeys from '$lib/storage-keys'
   import { appStore } from '$lib/stores/app.svelte'
   import { trackToday } from '$lib/today.svelte'
-  import { cn, notImplemented } from '$lib/utils'
+  import { notImplemented } from '$lib/utils'
 
   import AddAssetDialog, { type AssetKind as AddAssetKind } from './add-asset-dialog.svelte'
   import AddCashFlowDialog from './add-cash-flow-dialog.svelte'
@@ -68,7 +61,8 @@
   import CashEditDialog from './cash-edit-dialog.svelte'
   import CashFlowEditDialog from './cash-flow-edit-dialog.svelte'
   import LiabilityEditDialog from './liability-edit-dialog.svelte'
-  import PlanSidebarRow from './plan-sidebar-row.svelte'
+  import PlanDetailsPanel from './plan-details-panel.svelte'
+  import PlanItemsPanel, { type PlanItemSection } from './plan-items-panel.svelte'
   import TransferEditDialog from './transfer-edit-dialog.svelte'
 
   const planId = $derived(page.params.id)
@@ -77,6 +71,10 @@
   // Financial data, not through a plan. Nothing can be saved to it, so the
   // dialogs and the settings page stay reachable only for a saved plan.
   const readOnly = $derived(planId === CURRENT_PROJECTION_ID)
+  // The demo persona's plan: editable like any saved plan, but its title bar
+  // offers another persona instead of the way back to the dashboard.
+  const isDemoPlan = $derived(planId === DEMO_PLAN_ID)
+  let personaDialogOpen = $state(false)
   const savedPlan = $derived(appStore.portfolios.find((p) => p.id === planId))
   // One clock for the page, rolling over at midnight like the dashboard's.
   const clock = trackToday()
@@ -96,7 +94,24 @@
   // A saved plan is a copy of the financial data of its creation. Once that
   // data moves on, the plan no longer starts from what the user has today;
   // bringing it up to date is a planned feature, so for now the page says so.
-  const outdated = $derived(!readOnly && plan !== undefined && isPlanOutdated(plan, profile))
+  // "I understand" hides the bar on this plan for the rest of the browser
+  // session, and only for the financial data it was closed on: when that
+  // changes again the plan is further out of date and the bar is back.
+  const outdatedKey = $derived(storageKeys.OUTDATED_DISMISSED + planId)
+  const financialDataState = $derived(JSON.stringify(snapshotFinancialData(profile)))
+  let outdatedDismissals = $state(0)
+  const outdatedDismissed = $derived.by(() => {
+    void outdatedDismissals
+    return isDismissed(outdatedKey, financialDataState)
+  })
+  const outdated = $derived(
+    !readOnly && plan !== undefined && !outdatedDismissed && isPlanOutdated(plan, profile),
+  )
+
+  function dismissOutdated() {
+    dismiss(outdatedKey, financialDataState)
+    outdatedDismissals += 1
+  }
   // Nothing on the Current projection can be edited: every "add" opens the
   // Model changes dialog, which starts a plan to make the change in.
   let modelChangesOpen = $state(false)
@@ -107,16 +122,9 @@
   const endYear = $derived(plan ? yearOf(plan.end_date) : new Date().getFullYear())
 
   // State for UI
-  let activeTab = $state<'cashflows' | 'assets'>('cashflows')
-  let searchQuery = $state('')
   let selectedYear = $state(new Date().getFullYear())
   let isPanelOpen = $state(true)
   let isLeftPanelOpen = $state(true)
-  // Left sidebar collapsible open state, keyed by category id. Persists across
-  // Cash flows / Assets tab switches because the component tree is recreated
-  // when `categories` changes but this state lives on the page.
-  let openSections = $state<Record<string, boolean>>({})
-
   // Cash-flow edit dialog state
   let editDialogOpen = $state(false)
   let editDialogKind = $state<'income' | 'expense'>('income')
@@ -241,28 +249,6 @@
   function listOf<K extends PlanListKey>(key: K): Portfolio[K] {
     return plan ? plan[key] : []
   }
-  const planTransfers = $derived(listOf('transfers'))
-  const transfersCount = $derived(planTransfers.length)
-
-  function transferValueSuffix(t: Transfer): string {
-    if (t.schedule === 'one_time') return `(${$_('page.plan.scheduleOneTime').toLowerCase()})`
-    return `/ ${getFrequencyShortLabel($_, t.frequency ?? 'monthly')}`
-  }
-
-  // Mirrors the transfer suffix: a one-time income/expense is an event, not a
-  // rate, so it reads "(one-time)" instead of a frequency.
-  function cashFlowValueSuffix(f: Income | Expense): string {
-    if (f.schedule === 'one_time') return `(${$_('page.plan.scheduleOneTime').toLowerCase()})`
-    return `/ ${getFrequencyShortLabel($_, f.frequency ?? 'monthly')}`
-  }
-  const incomesCount = $derived(listOf('incomes').length)
-  const expensesCount = $derived(listOf('expenses').length)
-  // Cash always exists (#331): the plan opens at its own balance.
-  const openingCash = $derived(plan?.cash_amount ?? 0)
-  const investmentsCount = $derived(listOf('investments').length)
-  const tangibleAssetsCount = $derived(listOf('tangible_assets').length)
-  const liabilitiesCount = $derived(listOf('liabilities').length)
-
   // Yearly projection (real / inflation-adjusted values)
   const projection = $derived(plan ? getYearlyPlanProjection(plan, profile) : [])
   // The Current projection is preceded by everything the user recorded, drawn
@@ -272,9 +258,6 @@
   const historySamples = $derived(
     readOnly && plan ? getRecordedSamples(appStore.profile.toJSON(), plan) : [],
   )
-  // The latest recording of each year before the projection, for the
-  // year-on-year change across its start.
-  const historyYears = $derived(latestOfEachYear(historySamples.filter((s) => s.year < startYear)))
   // A recording picked in the history, by index into `historySamples`. While
   // set, it takes the selected year's place.
   let selectedSample = $state<number | undefined>(undefined)
@@ -285,20 +268,6 @@
   const hoveredSampleData = $derived(
     hoveredSample === undefined ? undefined : historySamples[hoveredSample],
   )
-  const selectedYearProjection = $derived(
-    selectedSampleData ?? projection.find((p) => p.year === selectedYear),
-  )
-  // The slider steps through every recording, then every projected year.
-  const lastStop = $derived(historySamples.length + endYear - startYear)
-  const selectedStop = $derived(selectedSample ?? historySamples.length + selectedYear - startYear)
-  function selectStop(stop: number) {
-    if (stop < historySamples.length) {
-      selectedSample = stop
-      return
-    }
-    selectedSample = undefined
-    selectedYear = startYear + stop - historySamples.length
-  }
   const recordedOnLabel = (date: string) =>
     $_('page.plan.recordedOn', { values: { date: appStore.formatDateOnly(date) } })
 
@@ -309,6 +278,24 @@
   )
   const recordedPlanYears = $derived(latestOfEachYear(recordedPlanSamples))
   const chartSamples = $derived(readOnly ? historySamples : recordedPlanSamples)
+
+  function signed(value: number, formatted: string): string {
+    if (value > 0) return `+${formatted}`
+    if (value < 0) return formatted.startsWith('-') ? formatted : `-${formatted}`
+    return formatted
+  }
+  // A difference as a signed amount, with its percentage when there is one.
+  function changeLabel(delta: number, percent: number | undefined): string {
+    const amount = signed(delta, appStore.formatCurrencyCode(Math.abs(delta)))
+    if (percent === undefined) return amount
+    const pctSign = percent > 0 ? '+' : ''
+    return `${amount} (${pctSign}${appStore.formatPercent(percent, 1)})`
+  }
+  function changeClass(delta: number): string | undefined {
+    if (delta === 0) return undefined
+    return delta > 0 ? 'text-success' : 'text-destructive'
+  }
+
   function recordedComparison(
     year: number,
     planned: Pick<BarData, 'cash' | 'investments' | 'tangibleAssets' | 'liabilities'> & {
@@ -330,9 +317,7 @@
     const format = appStore.formatCurrencyCode
     const net = differenceFromPlan(recorded.netWorth, planned.netWorth)
     return {
-      label: $_('page.plan.recordedOn', {
-        values: { date: appStore.formatDateOnly(recorded.recordedOn) },
-      }),
+      label: recordedOnLabel(recorded.recordedOn),
       netWorth: recorded.netWorth,
       difference: changeLabel(net.amount, net.percent),
       differenceClass: changeClass(net.amount),
@@ -347,6 +332,10 @@
       },
     }
   }
+  const selectedRecorded = $derived.by(() => {
+    const planned = projection.find((p) => p.year === selectedYear)
+    return planned && recordedComparison(selectedYear, planned)
+  })
 
   // Union of per-year warning IDs — a transfer or expense that fails in any
   // year of the plan is surfaced in the sidebar with a destructive badge.
@@ -370,143 +359,139 @@
     )?.year,
   )
 
-  // Breakdown values for the selected year (real terms)
-  const cashValue = $derived(selectedYearProjection?.cash ?? 0)
-  const investmentsValue = $derived(selectedYearProjection?.investments ?? 0)
-  const tangibleAssetsValue = $derived(selectedYearProjection?.tangibleAssets ?? 0)
-  const liabilitiesValue = $derived(selectedYearProjection?.liabilities ?? 0)
-  const netWorth = $derived(selectedYearProjection?.netWorth ?? 0)
-
-  interface SidebarItem {
-    id: string
-    name: string
-    value: string
-    valueClass?: string
-    hasInsufficientFunds?: boolean
-    onClick: () => void
+  // The amount of a cash flow as entered: a rate for a recurring one
+  // ("1,000 EUR/m"), the bare amount for a one-time one.
+  function entered(amount: string, flow: Income | Expense | Transfer): string {
+    if (flow.schedule === 'one_time') return amount
+    return `${amount}/${getFrequencyShortLabel($_, flow.frequency ?? 'monthly')}`
   }
 
-  interface SidebarCategory {
-    id: string
-    label: string
-    count: number
-    items: SidebarItem[]
+  // Nothing on the Current projection can be edited: its rows open nothing
+  // and every "add" offers to start a plan instead.
+  function editing<T extends unknown[]>(action: (...args: T) => void) {
+    return readOnly ? undefined : action
+  }
+  function adding(action: () => void): () => void {
+    return readOnly ? () => (modelChangesOpen = true) : action
   }
 
-  function matchesSearch(name: string, query: string): boolean {
-    if (query.trim() === '') return true
-    return name.toLowerCase().includes(query.trim().toLowerCase())
-  }
-
-  // Cash-flow categories with their items
-  const cashFlowCategories = $derived<SidebarCategory[]>([
+  const itemSections = $derived<PlanItemSection[]>([
     {
-      id: 'transfers',
-      label: $_('page.plan.transfers'),
-      count: transfersCount,
-      items: planTransfers
-        .filter((t) => matchesSearch(t.name, searchQuery))
-        .map((t) => ({
-          id: t.id,
-          name: t.name,
-          value: `${t.transfer_all ? $_('page.plan.transferMax') : appStore.formatCurrencyCode(t.amount)} ${transferValueSuffix(t)}`,
-          hasInsufficientFunds: failingTransferIds.has(t.id),
-          onClick: () => openTransferDialog(t),
-        })),
+      id: 'cashFlows',
+      label: $_('page.plan.cashFlows'),
+      addLabel: $_('page.plan.addCashFlow'),
+      onAdd: adding(() => (addCashFlowDialogOpen = true)),
+      groups: [
+        {
+          id: 'transfers',
+          label: $_('page.plan.transfers'),
+          addLabel: $_('page.plan.newTransfer'),
+          onAdd: adding(openCreateTransferDialog),
+          rows: listOf('transfers').map((t) => ({
+            id: t.id,
+            name: t.name,
+            value: entered(
+              t.transfer_all ? $_('page.plan.transferMax') : appStore.formatCurrencyCode(t.amount),
+              t,
+            ),
+            inflationAdjusted: !t.transfer_all && followsInflation(t),
+            hasInsufficientFunds: failingTransferIds.has(t.id),
+            onClick: editing(() => openTransferDialog(t)),
+          })),
+        },
+        {
+          id: 'incomes',
+          label: $_('page.plan.details.income'),
+          addLabel: $_('page.plan.newIncome'),
+          onAdd: adding(() => openCreateDialog('income')),
+          rows: listOf('incomes').map((i) => ({
+            id: i.id,
+            name: i.name,
+            value: entered(`+${appStore.formatCurrencyCode(i.amount)}`, i),
+            inflationAdjusted: followsInflation(i),
+            onClick: editing(() => openEditDialog('income', i)),
+          })),
+        },
+        {
+          id: 'expenses',
+          label: $_('page.plan.expenses'),
+          addLabel: $_('page.plan.newExpense'),
+          onAdd: adding(() => openCreateDialog('expense')),
+          rows: listOf('expenses').map((e) => ({
+            id: e.id,
+            name: e.name,
+            value: entered(`-${appStore.formatCurrencyCode(e.amount)}`, e),
+            inflationAdjusted: followsInflation(e),
+            hasInsufficientFunds: failingExpenseIds.has(e.id),
+            onClick: editing(() => openEditDialog('expense', e)),
+          })),
+        },
+      ],
     },
     {
-      id: 'incomes',
-      label: $_('page.plan.incomes'),
-      count: incomesCount,
-      items: listOf('incomes')
-        .filter((i) => matchesSearch(i.name, searchQuery))
-        .map((i) => ({
-          id: i.id,
-          name: i.name,
-          // Figma shows the same neutral foreground color for incomes and
-          // expenses; the leading sign carries the direction.
-          value: `+${appStore.formatCurrencyCode(i.amount)} ${cashFlowValueSuffix(i)}`,
-          onClick: () => openEditDialog('income', i),
-        })),
-    },
-    {
-      id: 'expenses',
-      label: $_('page.plan.expenses'),
-      count: expensesCount,
-      items: listOf('expenses')
-        .filter((e) => matchesSearch(e.name, searchQuery))
-        .map((e) => ({
-          id: e.id,
-          name: e.name,
-          value: `-${appStore.formatCurrencyCode(e.amount)} ${cashFlowValueSuffix(e)}`,
-          hasInsufficientFunds: failingExpenseIds.has(e.id),
-          onClick: () => openEditDialog('expense', e),
-        })),
+      id: 'assets',
+      label: $_('page.plan.assets'),
+      addLabel: $_('page.plan.addAsset'),
+      onAdd: adding(() => (addAssetDialogOpen = true)),
+      groups: [
+        // Cash always exists (#331): one row, which opens its balance.
+        {
+          id: 'cash',
+          label: $_('page.plan.cash'),
+          rows: [],
+          onClick: editing(() => (cashDialogOpen = true)),
+        },
+        {
+          id: 'investments',
+          label: $_('page.plan.investments'),
+          addLabel: $_('page.plan.addInvestmentTitle'),
+          onAdd: adding(() => openAssetCreateDialog('investment')),
+          rows: listOf('investments').map((inv) => ({
+            id: inv.id,
+            name: inv.name,
+            hasInsufficientFunds: failingAssetIds.has(inv.id),
+            onClick: editing(() => openAssetEditDialog({ kind: 'investment', initial: inv })),
+          })),
+        },
+        {
+          id: 'tangibleAssets',
+          label: $_('page.plan.tangibleAssets'),
+          addLabel: $_('page.plan.addTangibleAssetTitle'),
+          onAdd: adding(() => openAssetCreateDialog('tangibleAsset')),
+          rows: listOf('tangible_assets').map((a) => ({
+            id: a.id,
+            name: a.name,
+            hasInsufficientFunds: failingAssetIds.has(a.id),
+            onClick: editing(() => openAssetEditDialog({ kind: 'tangibleAsset', initial: a })),
+          })),
+        },
+        {
+          id: 'liabilities',
+          label: $_('page.plan.liabilities'),
+          addLabel: $_('page.setup.liabilities.addLiability'),
+          onAdd: adding(() => openAssetCreateDialog('liability')),
+          rows: listOf('liabilities').map((l) => ({
+            id: l.id,
+            name: l.name,
+            onClick: editing(() => openLiabilityEditDialog(l)),
+          })),
+        },
+      ],
     },
   ])
 
-  // Asset categories with their items
-  const assetCategories = $derived<SidebarCategory[]>([
-    {
-      id: 'cash',
-      label: $_('page.plan.cash'),
-      count: 1,
-      items: matchesSearch($_('page.plan.cashItem'), searchQuery)
-        ? [
-            {
-              id: 'cash',
-              name: $_('page.plan.cashItem'),
-              value: appStore.formatCurrencyCode(openingCash),
-              onClick: () => (cashDialogOpen = true),
-            },
-          ]
-        : [],
-    },
-    {
-      id: 'investments',
-      label: $_('page.plan.investments'),
-      count: investmentsCount,
-      items: listOf('investments')
-        .filter((inv) => matchesSearch(inv.name, searchQuery))
-        .map((inv) => ({
-          id: inv.id,
-          name: inv.name,
-          value: appStore.formatCurrencyCode(inv.balance),
-          hasInsufficientFunds: failingAssetIds.has(inv.id),
-          onClick: () => openAssetEditDialog({ kind: 'investment', initial: inv }),
-        })),
-    },
-    {
-      id: 'tangibleAssets',
-      label: $_('page.plan.tangibleAssets'),
-      count: tangibleAssetsCount,
-      items: listOf('tangible_assets')
-        .filter((a) => matchesSearch(a.name, searchQuery))
-        .map((a) => ({
-          id: a.id,
-          name: a.name,
-          value: appStore.formatCurrencyCode(a.value),
-          hasInsufficientFunds: failingAssetIds.has(a.id),
-          onClick: () => openAssetEditDialog({ kind: 'tangibleAsset', initial: a }),
-        })),
-    },
-    {
-      id: 'liabilities',
-      label: $_('page.plan.liabilities'),
-      count: liabilitiesCount,
-      items: listOf('liabilities')
-        .filter((l) => matchesSearch(l.name, searchQuery))
-        .map((l) => ({
-          id: l.id,
-          name: l.name,
-          value: `-${appStore.formatCurrencyCode(l.outstanding_balance)}`,
-          valueClass: 'text-destructive',
-          onClick: () => openLiabilityEditDialog(l),
-        })),
-    },
-  ])
-
-  const categories = $derived(activeTab === 'cashflows' ? cashFlowCategories : assetCategories)
+  // What a row of the right sidebar opens: the same dialog as the row of that
+  // item on the left, by item id, with 'cash' for the cash balance.
+  const itemOpeners = $derived(
+    new Map(
+      itemSections.flatMap((section) =>
+        section.groups.flatMap((g) => [
+          [g.id, g.onClick] as const,
+          ...g.rows.map((r) => [r.id, r.onClick] as const),
+        ]),
+      ),
+    ),
+  )
 
   // Legend items for the chart
   const legendItems = [
@@ -527,104 +512,6 @@
       color: CATEGORY_COLORS.liabilities[0],
     },
   ]
-
-  // Breakdown items for the right panel
-  const breakdownItems = $derived([
-    {
-      id: 'cash' as const,
-      label: $_('page.plan.cash'),
-      color: CATEGORY_COLORS.cash,
-      value: cashValue,
-      formattedValue: appStore.formatCurrencyCode(cashValue),
-      isNegative: false,
-    },
-    {
-      id: 'investments' as const,
-      label: $_('page.plan.investments'),
-      color: CATEGORY_COLORS.investments[0],
-      value: investmentsValue,
-      formattedValue: appStore.formatCurrencyCode(investmentsValue),
-      isNegative: false,
-    },
-    {
-      id: 'tangibleAssets' as const,
-      label: $_('page.plan.tangibleAssets'),
-      color: CATEGORY_COLORS.tangibleAssets[0],
-      value: tangibleAssetsValue,
-      formattedValue: appStore.formatCurrencyCode(tangibleAssetsValue),
-      isNegative: false,
-    },
-    {
-      id: 'liabilities' as const,
-      label: $_('page.plan.liabilities'),
-      color: CATEGORY_COLORS.liabilities[0],
-      value: liabilitiesValue,
-      formattedValue:
-        liabilitiesValue > 0
-          ? '-' + appStore.formatCurrencyCode(liabilitiesValue)
-          : appStore.formatCurrencyCode(0),
-      isNegative: liabilitiesValue > 0,
-    },
-  ])
-
-  // Previous-year projection for year-on-year delta
-  // The projection's figures for the year before, or the latest recording of it.
-  const previousYearProjection = $derived.by(() => {
-    const year = (selectedSampleData?.year ?? selectedYear) - 1
-    return projection.find((p) => p.year === year) ?? historyYears.find((p) => p.year === year)
-  })
-
-  // Liquid net worth: cash + investments − liabilities (excludes tangibles, which are less liquid)
-  const liquidNetWorth = $derived(cashValue + investmentsValue - liabilitiesValue)
-
-  const yearOnYearDelta = $derived(
-    previousYearProjection ? netWorth - previousYearProjection.netWorth : undefined,
-  )
-  const yearOnYearPercent = $derived.by(() => {
-    if (previousYearProjection === undefined) return undefined
-    const prev = previousYearProjection.netWorth
-    if (prev === 0) return undefined
-    return ((netWorth - prev) / Math.abs(prev)) * 100
-  })
-
-  function signed(value: number, formatted: string): string {
-    if (value > 0) return `+${formatted}`
-    if (value < 0) return formatted.startsWith('-') ? formatted : `-${formatted}`
-    return formatted
-  }
-
-  // A change in net worth as a signed amount, with its percentage when there is one.
-  function changeLabel(delta: number, percent: number | undefined): string {
-    const amount = signed(delta, appStore.formatCurrencyCode(Math.abs(delta)))
-    if (percent === undefined) return amount
-    const pctSign = percent > 0 ? '+' : ''
-    return `${amount} (${pctSign}${appStore.formatPercent(percent, 1)})`
-  }
-  function changeClass(delta: number | undefined): string | undefined {
-    if (delta === undefined || delta === 0) return undefined
-    return delta > 0 ? 'text-success' : 'text-destructive'
-  }
-
-  const yearOnYearLabel = $derived(
-    yearOnYearDelta === undefined ? '—' : changeLabel(yearOnYearDelta, yearOnYearPercent),
-  )
-  const yearOnYearClass = $derived(changeClass(yearOnYearDelta))
-
-  const selectedRecorded = $derived(
-    recordedComparison(selectedYear, {
-      cash: cashValue,
-      investments: investmentsValue,
-      tangibleAssets: tangibleAssetsValue,
-      liabilities: liabilitiesValue,
-      netWorth,
-    }),
-  )
-
-  const totalIncomeValue = $derived(selectedYearProjection?.totalIncome ?? 0)
-  const totalExpensesValue = $derived(selectedYearProjection?.totalExpenses ?? 0)
-  const investmentsByItem = $derived(selectedYearProjection?.investmentsByItem ?? [])
-  const tangibleAssetsByItem = $derived(selectedYearProjection?.tangibleAssetsByItem ?? [])
-  const liabilitiesByItem = $derived(selectedYearProjection?.liabilitiesByItem ?? [])
 
   // Calculate age from birth date for the selected year
   const currentAge = $derived.by(() => {
@@ -700,118 +587,27 @@
 </script>
 
 {#if plan}
-  <div bind:this={pageContainerRef} class="relative flex flex-1 overflow-hidden">
-    <!-- Left Panel: Cash flows / Assets -->
-    {#if isLeftPanelOpen}
-      <div class="flex w-[256px] shrink-0 flex-col gap-2 bg-sidebar p-2">
-        <!-- Pill Tabs -->
-        <div class="p-2">
-          <div class="flex h-8 rounded-lg bg-muted p-[3px]">
-            <button
-              class={cn(
-                'flex-1 rounded-md text-sm font-medium transition-all',
-                activeTab === 'cashflows'
-                  ? 'bg-background shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-              onclick={() => (activeTab = 'cashflows')}
-            >
-              {$_('page.plan.cashFlows')}
-            </button>
-            <button
-              class={cn(
-                'flex-1 rounded-md text-sm font-medium transition-all',
-                activeTab === 'assets'
-                  ? 'bg-background shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-              onclick={() => (activeTab = 'assets')}
-            >
-              {$_('page.plan.assets')}
-            </button>
-          </div>
-        </div>
-
-        <!-- Search -->
-        <div class="p-2">
-          <div class="relative">
-            <Search
-              class="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              placeholder={activeTab === 'cashflows'
-                ? $_('page.plan.searchCashFlows')
-                : $_('page.plan.searchAssets')}
-              class="h-8 pl-8"
-              bind:value={searchQuery}
-            />
-          </div>
-        </div>
-
-        <!-- Category rows -->
-        <div class="flex flex-1 flex-col overflow-y-auto">
-          {#each categories.filter((c) => c.items.length > 0) as category (category.id)}
-            <Collapsible
-              open={openSections[category.id] ?? false}
-              onOpenChange={(v) => (openSections[category.id] = v)}
-            >
-              <CollapsibleTrigger
-                class="flex h-8 w-full items-center justify-between rounded-md px-2 hover:bg-accent"
-              >
-                <div class="flex items-center gap-1">
-                  <span class="text-sm font-medium">{category.label}</span>
-                  <Badge variant="outline">{category.count}</Badge>
-                </div>
-                <ChevronRight
-                  class="size-4 text-muted-foreground transition-transform [[data-state=open]>&]:rotate-90"
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div class="flex flex-col">
-                  {#each category.items as item (item.id)}
-                    <PlanSidebarRow
-                      name={item.name}
-                      value={item.value}
-                      valueClass={item.valueClass}
-                      hasInsufficientFunds={item.hasInsufficientFunds}
-                      onclick={readOnly ? undefined : item.onClick}
-                    />
-                  {/each}
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          {/each}
-        </div>
-
-        <!-- Add button footer -->
-        <div class="shrink-0 p-4">
-          {#if activeTab === 'cashflows'}
-            <Button
-              class="w-full"
-              onclick={() =>
-                readOnly ? (modelChangesOpen = true) : (addCashFlowDialogOpen = true)}
-            >
-              <Plus class="size-4" />
-              {$_('page.plan.addCashFlow')}
-            </Button>
-          {:else}
-            <Button
-              class="w-full"
-              onclick={() => (readOnly ? (modelChangesOpen = true) : (addAssetDialogOpen = true))}
-            >
-              <Plus class="size-4" />
-              {$_('page.plan.addAsset')}
-            </Button>
-          {/if}
-        </div>
-      </div>
-    {/if}
+  {#if outdated}
+    <div role="status" class="flex items-center gap-2 border-b bg-notice p-2.5 text-sm font-medium">
+      <TriangleAlert class="size-6 shrink-0" aria-hidden="true" />
+      <p class="min-w-0 flex-1">{$_('page.plan.outdated')}</p>
+      <Button size="xs" onclick={dismissOutdated}>
+        {$_('page.plan.outdatedDismiss')}
+      </Button>
+    </div>
+  {/if}
+  <div bind:this={pageContainerRef} class="relative flex min-h-0 flex-1 overflow-hidden">
+    <!-- Left Panel: what the plan is made of -->
+    <!-- Hidden rather than unmounted, so the groups that were open stay open. -->
+    <div class="contents" hidden={!isLeftPanelOpen}>
+      <PlanItemsPanel sections={itemSections} />
+    </div>
 
     <!-- Center Panel: Chart area (placeholder) -->
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden border-l">
       <!-- Header with icons -->
-      <div class="flex items-center justify-between px-4 py-4">
-        <div class="flex items-center gap-4">
+      <div class="flex items-center gap-2 p-4">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
           <Button
             variant="ghost"
             size="icon"
@@ -821,22 +617,34 @@
           >
             <PanelLeft class="size-4" />
           </Button>
-          <Separator orientation="vertical" class="!h-8" />
-          <Button
-            variant="ghost"
-            size="icon"
-            href={resolve(routes.HOME)}
-            aria-label={$_('page.plan.backToHome')}
-          >
-            <ArrowLeft class="size-4" />
-          </Button>
-          {#if readOnly}
-            <h2 class="text-xl font-bold whitespace-nowrap">
-              {$_('page.dashboard.projections.current.title')}
-            </h2>
-            <Badge variant="outline">{$_('page.dashboard.projections.current.badge')}</Badge>
-          {:else}
+          {#if isDemoPlan}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={$_('page.demo.switchPersona')}
+              onclick={() => (personaDialogOpen = true)}
+            >
+              <RefreshCw class="size-4" />
+            </Button>
             <h2 class="text-xl font-bold">{plan.name}</h2>
+            <Badge variant="outline">{$_('page.demo.badge')}</Badge>
+          {:else}
+            <Button
+              variant="ghost"
+              size="icon"
+              href={resolve(routes.HOME)}
+              aria-label={$_('page.plan.backToHome')}
+            >
+              <ArrowLeft class="size-4" />
+            </Button>
+            {#if readOnly}
+              <h2 class="text-xl font-bold whitespace-nowrap">
+                {$_('page.dashboard.projections.current.title')}
+              </h2>
+              <Badge variant="outline">{$_('page.dashboard.projections.current.badge')}</Badge>
+            {:else}
+              <h2 class="text-xl font-bold">{plan.name}</h2>
+            {/if}
           {/if}
         </div>
         {#if readOnly}
@@ -847,22 +655,23 @@
           <Button
             variant="ghost"
             size="icon"
-            href={resolve(`${routes.PLAN_VIEW}/${planId}/settings`)}
+            href={resolve(routes.PLAN_SETTINGS, { id: planId ?? '' })}
             aria-label={$_('page.planSettings.title')}
           >
             <Settings2 class="size-4" />
           </Button>
         {/if}
-      </div>
-
-      {#if outdated}
-        <div
-          class="flex items-center gap-2 border-b bg-muted px-4 py-2 text-sm text-muted-foreground"
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={$_('page.plan.toggleDetailsPanel')}
+          title={$_('page.plan.toggleDetailsPanel')}
+          aria-pressed={isPanelOpen}
+          onclick={() => (isPanelOpen = !isPanelOpen)}
         >
-          <TriangleAlert class="size-4 shrink-0" />
-          {$_('page.plan.outdated')}
-        </div>
-      {/if}
+          <PanelRight class="size-4" />
+        </Button>
+      </div>
 
       <!-- Chart -->
       <div
@@ -924,231 +733,20 @@
       </div>
     </div>
 
-    <!-- Right Panel: Details inspector -->
-    {#if isPanelOpen}
-      <div class="flex w-[320px] shrink-0 flex-col overflow-hidden border-l">
-        <!-- Header section -->
-        <div class="flex shrink-0 flex-col gap-4 p-4">
-          <!-- Year + close button row -->
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              {#if selectedSampleData}
-                <p class="text-lg font-bold">
-                  {appStore.formatDateOnly(selectedSampleData.recordedOn)}
-                </p>
-                <Badge variant="outline">{$_('page.plan.recorded')}</Badge>
-              {:else}
-                <p class="text-lg font-bold">{selectedYear}</p>
-              {/if}
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={$_('page.plan.hideDetailsPanel')}
-              title={$_('page.plan.hideDetailsPanel')}
-              onclick={() => (isPanelOpen = false)}
-            >
-              <PanelRight class="size-4" />
-            </Button>
-          </div>
-
-          <!-- Age slider field -->
-          <div class="flex flex-col">
-            {#if currentAge !== undefined}
-              <p class="text-sm font-medium">
-                {$_('page.plan.age', { values: { age: currentAge } })}
-              </p>
-            {/if}
-            <Slider
-              type="single"
-              class="mt-3"
-              bind:value={() => selectedStop, selectStop}
-              min={0}
-              max={lastStop}
-              step={1}
-            />
-          </div>
-        </div>
-
-        <!-- Content section -->
-        <div class="flex flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-2 pb-4">
-          <!-- Net worth -->
-          <div class="px-2 py-2">
-            <p class="text-sm font-medium">{$_('page.plan.netWorth')}</p>
-            <p class="mt-1 text-lg">{appStore.formatCurrencyCode(netWorth)}</p>
-          </div>
-          {#if selectedRecorded}
-            <div class="-mt-4 flex flex-col">
-              <PlanSidebarRow
-                dense
-                name={selectedRecorded.label}
-                value={appStore.formatCurrencyCode(selectedRecorded.netWorth)}
-              />
-              <PlanSidebarRow
-                dense
-                name={$_('page.plan.againstPlan')}
-                value={selectedRecorded.difference}
-                valueClass={selectedRecorded.differenceClass}
-              />
-            </div>
-          {/if}
-
-          <!-- Category breakdown (4 rows, 28px each, with 16x16 squares) -->
-          <div class="flex flex-col px-2 py-2">
-            {#each breakdownItems as item (item.id)}
-              {@const recordedItem = selectedRecorded?.categories[item.id]}
-              <div class="flex h-7 items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <div class="size-4 rounded-[2px]" style="background-color: {item.color}"></div>
-                  <span class="text-sm">{item.label}</span>
-                </div>
-                <span class="text-sm tabular-nums" class:text-destructive={item.isNegative}>
-                  {item.formattedValue}
-                </span>
-              </div>
-              {#if recordedItem}
-                <RecordedCategoryRows recorded={recordedItem} />
-              {/if}
-            {/each}
-          </div>
-
-          <Separator class="mx-2" />
-
-          <!-- Expandable detail sections -->
-          <div class="flex flex-col gap-4">
-            <!-- Key figures -->
-            <Collapsible>
-              <CollapsibleTrigger
-                class="flex h-8 w-full items-center justify-between px-2 hover:bg-accent"
-              >
-                <span class="text-sm font-medium">{$_('page.plan.keyFigures')}</span>
-                <ChevronRight
-                  class="size-4 text-muted-foreground transition-transform [[data-state=open]>&]:rotate-90"
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div class="flex flex-col">
-                  <PlanSidebarRow
-                    dense
-                    name={$_('page.plan.yearOnYear')}
-                    value={yearOnYearLabel}
-                    valueClass={yearOnYearClass}
-                  />
-                  <PlanSidebarRow
-                    dense
-                    name={$_('page.plan.liquidNetWorth')}
-                    value={appStore.formatCurrencyCode(liquidNetWorth)}
-                  />
-                  <PlanSidebarRow
-                    dense
-                    name={$_('page.plan.totalIncome')}
-                    value={`+${appStore.formatCurrencyCode(totalIncomeValue)}`}
-                    valueClass="text-success"
-                  />
-                  <PlanSidebarRow
-                    dense
-                    name={$_('page.plan.totalExpenses')}
-                    value={`-${appStore.formatCurrencyCode(totalExpensesValue)}`}
-                    valueClass="text-destructive"
-                  />
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-
-            <!-- Investments value -->
-            <Collapsible>
-              <CollapsibleTrigger
-                class="flex h-8 w-full items-center justify-between px-2 hover:bg-accent"
-              >
-                <span class="text-sm font-medium">{$_('page.plan.investmentsValue')}</span>
-                <ChevronRight
-                  class="size-4 text-muted-foreground transition-transform [[data-state=open]>&]:rotate-90"
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                {#if investmentsByItem.length > 0}
-                  <div class="flex flex-col">
-                    {#each investmentsByItem as item (item.id)}
-                      <PlanSidebarRow
-                        dense
-                        name={item.name}
-                        value={appStore.formatCurrencyCode(item.value)}
-                        onclick={notImplemented}
-                      />
-                    {/each}
-                  </div>
-                {:else}
-                  <p class="px-2 py-1 text-xs text-muted-foreground">
-                    {$_('page.plan.noItems')}
-                  </p>
-                {/if}
-              </CollapsibleContent>
-            </Collapsible>
-
-            <!-- Tangible assets value -->
-            <Collapsible>
-              <CollapsibleTrigger
-                class="flex h-8 w-full items-center justify-between px-2 hover:bg-accent"
-              >
-                <span class="text-sm font-medium">{$_('page.plan.tangibleAssetsValue')}</span>
-                <ChevronRight
-                  class="size-4 text-muted-foreground transition-transform [[data-state=open]>&]:rotate-90"
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                {#if tangibleAssetsByItem.length > 0}
-                  <div class="flex flex-col">
-                    {#each tangibleAssetsByItem as item (item.id)}
-                      <PlanSidebarRow
-                        dense
-                        name={item.name}
-                        value={appStore.formatCurrencyCode(item.value)}
-                        onclick={notImplemented}
-                      />
-                    {/each}
-                  </div>
-                {:else}
-                  <p class="px-2 py-1 text-xs text-muted-foreground">
-                    {$_('page.plan.noItems')}
-                  </p>
-                {/if}
-              </CollapsibleContent>
-            </Collapsible>
-
-            <!-- Liabilities balance -->
-            <Collapsible>
-              <CollapsibleTrigger
-                class="flex h-8 w-full items-center justify-between px-2 hover:bg-accent"
-              >
-                <span class="text-sm font-medium">{$_('page.plan.liabilitiesBalance')}</span>
-                <ChevronRight
-                  class="size-4 text-muted-foreground transition-transform [[data-state=open]>&]:rotate-90"
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                {#if liabilitiesByItem.length > 0}
-                  <div class="flex flex-col">
-                    {#each liabilitiesByItem as item (item.id)}
-                      <PlanSidebarRow
-                        dense
-                        name={item.name}
-                        value={`-${appStore.formatCurrencyCode(item.value)}`}
-                        valueClass="text-destructive"
-                        onclick={notImplemented}
-                      />
-                    {/each}
-                  </div>
-                {:else}
-                  <p class="px-2 py-1 text-xs text-muted-foreground">
-                    {$_('page.plan.noItems')}
-                  </p>
-                {/if}
-              </CollapsibleContent>
-            </Collapsible>
-          </div>
-        </div>
-      </div>
-    {/if}
+    <!-- Right Panel: the selected year in detail -->
+    <div class="contents" hidden={!isPanelOpen}>
+      <PlanDetailsPanel
+        {projection}
+        bind:selectedYear
+        {startYear}
+        {endYear}
+        age={currentAge}
+        opener={(id) => itemOpeners.get(id)}
+        samples={historySamples}
+        bind:selectedSample
+        recorded={selectedRecorded}
+      />
+    </div>
 
     {#if savedPlan}
       <!-- Add cash flow type picker -->
@@ -1261,4 +859,8 @@
 
 {#if readOnly}
   <AddProjectionDialog bind:open={modelChangesOpen} variant="modelChanges" />
+{/if}
+
+{#if isDemoPlan}
+  <DemoPersonaDialog bind:open={personaDialogOpen} />
 {/if}

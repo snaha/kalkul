@@ -5,8 +5,8 @@
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Label } from '$lib/components/ui/label'
   import { type PlanRange, planYearOptions, timingWithinPlan } from '$lib/plan-range'
-  import type { CashFlowEnd, CashFlowStart } from '$lib/schemas'
-  import { monthToOption, optionToMonth } from '$lib/utils'
+  import { type CashFlowEnd, type CashFlowStart, ageRangeEmpty } from '$lib/schemas'
+  import { monthToOption, optionToMonth, yearItemsIncluding } from '$lib/utils'
 
   interface Props {
     mode: 'start' | 'end'
@@ -17,8 +17,6 @@
     year: number | undefined
     month: number | undefined
     age: number | undefined
-    /** Year options when the field has no plan; ignored when `range` is set. */
-    years?: string[]
     months: { value: string; label: string }[]
     /**
      * Whether the profile has a birth date. Age-based timing ('when_age_is')
@@ -43,11 +41,16 @@
      */
     minMonth?: number
     /**
-     * The plan's years, when the field belongs to a plan. A start after the
-     * plan or an end before it can never fire: the field shows an error and
-     * the caller keeps Save disabled. The year list is then the plan's years.
+     * The start age, passed to an end selector when the start is an age. An
+     * end at that age or an earlier one has no month to run, so it shows an
+     * error (`ageRangeEmpty`).
      */
-    range?: PlanRange
+    afterAge?: number
+    /**
+     * The plan's years, offered in the year list. A start after them or an
+     * end before them shows an error.
+     */
+    range: PlanRange
     onValueChange: (v: T) => void
     onYearChange: (v: number | undefined) => void
     onMonthChange: (v: number | undefined) => void
@@ -63,13 +66,13 @@
     year,
     month,
     age,
-    years = [],
     months,
     birthDateSet = true,
     label: labelOverride,
     neverLabel,
     description,
     minMonth,
+    afterAge,
     range,
     onValueChange,
     onYearChange,
@@ -123,13 +126,11 @@
   )
   // `value` is a CashFlowStart/CashFlowEnd member for the mode (see modeItems).
   let outsidePlan = $derived(
-    range !== undefined &&
-      !timingWithinPlan(range, mode, value as CashFlowStart | CashFlowEnd, year, age),
+    !timingWithinPlan(range, mode, value as CashFlowStart | CashFlowEnd, year, age),
   )
-  // A stored year outside the plan stays listed so the user can see it.
-  let yearItems = $derived(
-    (range ? planYearOptions(range, year) : years).map((y) => ({ value: y, label: y })),
-  )
+  let emptyAgeRange = $derived(mode === 'end' && ageRangeEmpty('when_age_is', afterAge, value, age))
+  // The plan's years plus the stored one.
+  let yearItems = $derived(yearItemsIncluding(planYearOptions(range), year))
   let monthItems = $derived(
     minMonth === undefined
       ? months
@@ -187,10 +188,13 @@
     </p>
   {/if}
 </div>
-{#if outsidePlan && range}
+{#if outsidePlan}
   <p class="text-xs text-destructive">
     {mode === 'start'
       ? $_('validation.start_after_plan', { values: { end: String(range.endYear) } })
       : $_('validation.end_before_plan', { values: { start: String(range.startYear) } })}
   </p>
+{/if}
+{#if emptyAgeRange}
+  <p class="text-xs text-destructive">{$_('validation.end_age_not_after_start_age')}</p>
 {/if}

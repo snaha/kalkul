@@ -2,14 +2,28 @@ import Decimal from 'decimal.js'
 
 import { DECIMAL_0, DECIMAL_1 } from '$lib/@snaha/kalkul-maths'
 import {
+  getAnnualDebtServiceTotal,
   getAnnualExpensesTotal,
   getAnnualIncomeTotal,
   getFiPercent,
-  getRunwayYears,
+  getInvestableNetWorth,
 } from '$lib/financial-totals'
-import { type YearlyProjection, type YearlyProjectionItem, yearOf } from '$lib/plan-projection'
-import { type Portfolio, type Profile, type Snapshot, normalizeSnapshots } from '$lib/schemas'
-import { profileAtSnapshot } from '$lib/snapshots'
+import {
+  type YearlyProjection,
+  type YearlyProjectionItem,
+  annualizedAmount,
+  yearOf,
+} from '$lib/plan-projection'
+import { getRunwayYears } from '$lib/runway'
+import {
+  type Expense,
+  type Income,
+  type Portfolio,
+  type Profile,
+  type Snapshot,
+  normalizeSnapshots,
+} from '$lib/schemas'
+import { countedCashFlows, profileAtSnapshot } from '$lib/snapshots'
 
 /**
  * The year a snapshot closes. The projection's bars stand for the end of each
@@ -142,13 +156,23 @@ function recordedYear(
   inPlanMoney: (value: number | Decimal) => number,
 ): Omit<RecordedSample, 'position'> {
   const at = profileAtSnapshot(profile, snapshot)
-  const item = (id: string, name: string, value: number): YearlyProjectionItem => ({
+  const item = (id: string, name: string, value: number | Decimal): YearlyProjectionItem => ({
     id,
     name,
     value: inPlanMoney(value),
   })
   const sum = (values: number[]) =>
     values.reduce<Decimal>((total, value) => total.plus(value), DECIMAL_0)
+
+  // A recurring flow at its yearly rate, the way the totals count it.
+  const flows = (items: (Income | Expense)[] | undefined) =>
+    countedCashFlows(items).map((flow) =>
+      item(
+        flow.id,
+        flow.name,
+        annualizedAmount(new Decimal(flow.amount), flow.frequency ?? 'monthly'),
+      ),
+    )
 
   const investments = at.investments ?? []
   const assets = at.tangible_assets ?? []
@@ -164,6 +188,10 @@ function recordedYear(
     ...assets.map((a) => (a.status === 'financed' ? (a.outstanding_balance ?? 0) : 0)),
   ])
 
+  const income = getAnnualIncomeTotal(at)
+  const expenses = getAnnualExpensesTotal(at)
+  const installments = getAnnualDebtServiceTotal(at)
+
   return {
     year,
     recordedOn: snapshot.date,
@@ -175,8 +203,20 @@ function recordedYear(
     investmentsByItem: investments.map((i) => item(i.id, i.name, i.balance)),
     tangibleAssetsByItem: assets.map((a) => item(a.id, a.name, a.value)),
     liabilitiesByItem: liabilities.map((l) => item(l.id, l.name, l.outstanding_balance)),
-    totalIncome: inPlanMoney(getAnnualIncomeTotal(at)),
-    totalExpenses: inPlanMoney(getAnnualExpensesTotal(at)),
+    totalIncome: inPlanMoney(income),
+    totalExpenses: inPlanMoney(expenses),
+    // A snapshot records the rates money moved at, not a year of it: the cash
+    // flow is a year at those rates. Fees, taxes and transfers are not recorded.
+    incomesByItem: flows(at.incomes),
+    expensesByItem: flows(at.expenses),
+    propertyTaxByItem: [],
+    installmentsByItem: [],
+    totalInstallments: inPlanMoney(installments),
+    investmentFeesByItem: [],
+    transferTaxByItem: [],
+    cashFlow: inPlanMoney(new Decimal(income).minus(expenses).minus(installments)),
+    transfersByItem: [],
+    portfolioValue: inPlanMoney(getInvestableNetWorth(at)),
     // Ratios of figures in the same money, so the restatement cancels out.
     fiPercent: getFiPercent(at),
     runwayYears: getRunwayYears(at),

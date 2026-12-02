@@ -11,20 +11,23 @@
   import { Progress } from '$lib/components/ui/progress'
   import { Separator } from '$lib/components/ui/separator'
   import { getCurrentProfile } from '$lib/current-values'
-  import { getFiPercent, getRunwayYears, hasAnyFinancialData } from '$lib/financial-totals'
+  import { getFiPercent, hasAnyFinancialData } from '$lib/financial-totals'
   import { buildHistorySeries } from '$lib/history-series'
   import routes from '$lib/routes'
-  import { heldProfile, staleSince as staleSinceOf } from '$lib/snapshots'
+  import { RUNWAY_CAP_YEARS, getRunwayYears } from '$lib/runway'
+  import { staleSince as staleSinceOf } from '$lib/snapshots'
   import { appStore } from '$lib/stores/app.svelte'
   import { trackToday } from '$lib/today.svelte'
-  import { notImplemented, toDateOnlyString } from '$lib/utils'
+  import { toDateOnlyString } from '$lib/utils'
 
+  import FiSettingsDialog from './fi-settings-dialog.svelte'
   import HistorySection from './history-section.svelte'
   import Landing from './landing.svelte'
   import MetricCard from './metric-card.svelte'
   import NetWorthCard from './net-worth-card.svelte'
   import ProjectionsPanel from './projections-panel.svelte'
   import QuickUpdateDialog from './quick-update-dialog.svelte'
+  import RunwaySettingsDialog from './runway-settings-dialog.svelte'
   import SavingsRateCard from './savings-rate-card.svelte'
   import StaleDataAlert from './stale-data-alert.svelte'
 
@@ -40,23 +43,20 @@
   // The stored balances are as of the last snapshot; everything on this page
   // shows them carried forward to today.
   const currentProfile = $derived(getCurrentProfile(storedProfile, today))
-  // What the user actually holds today, for the figures that report the
-  // present. A position bought in a future year, or sold in a past one, is not
-  // part of it — the projections panel keeps the unfiltered profile, since a
-  // planned purchase is what it draws.
-  const heldNow = $derived(heldProfile(currentProfile, today))
 
   // Only stale once the balances predate today — a snapshot taken today needs
   // no projection and no nudge to update.
   const staleSince = $derived(staleSinceOf(storedProfile.snapshots, todayDate))
 
-  const fiPercent = $derived(getFiPercent(heldNow))
-  const runwayYears = $derived(getRunwayYears(heldNow))
+  const fiPercent = $derived(getFiPercent(currentProfile))
+  const runwayYears = $derived(getRunwayYears(currentProfile))
   // The stored profile, not the projected one: the series carries the balances
   // forward itself, sampling the tail so compounding reads as a curve.
   const historyPoints = $derived(buildHistorySeries(storedProfile, today))
 
   let quickUpdateOpen = $state(false)
+  let fiSettingsOpen = $state(false)
+  let runwaySettingsOpen = $state(false)
 </script>
 
 <!-- This route escapes the (app) layout (the `@` in the filename) so the
@@ -83,7 +83,7 @@
 
         {#if hasFinancialData}
           <div class="flex min-h-0 flex-1 flex-col gap-8 px-8 pb-8">
-            <div class="flex flex-col gap-4">
+            <div class="flex flex-col gap-2">
               {#if staleSince}
                 <StaleDataAlert
                   lastUpdated={staleSince}
@@ -92,7 +92,7 @@
               {/if}
 
               <div class="flex items-stretch gap-2">
-                <NetWorthCard profile={heldNow} projectedFrom={staleSince} />
+                <NetWorthCard profile={currentProfile} projectedFrom={staleSince} />
 
                 <div class="flex min-w-0 flex-1 flex-col justify-center gap-2">
                   <SavingsRateCard profile={currentProfile} />
@@ -101,9 +101,15 @@
                     title={$_('page.dashboard.finances.runwayCard.title')}
                     help={$_('page.dashboard.finances.runwayCard.help')}
                     settingsLabel={$_('page.dashboard.finances.runwayCard.settings')}
-                    onSettings={notImplemented}
+                    onSettings={() => (runwaySettingsOpen = true)}
                   >
-                    {#if runwayYears !== undefined}
+                    {#if runwayYears === Infinity}
+                      <p class="text-xl font-extrabold">
+                        {$_('page.dashboard.finances.runwayCard.capped', {
+                          values: { years: appStore.formatNumber(RUNWAY_CAP_YEARS) },
+                        })}
+                      </p>
+                    {:else if runwayYears !== undefined}
                       <p class="text-xl font-extrabold">
                         {$_('page.dashboard.finances.runwayCard.value', {
                           values: {
@@ -123,7 +129,7 @@
                     title={$_('page.dashboard.finances.fiCard.title')}
                     help={$_('page.dashboard.finances.fiCard.help')}
                     settingsLabel={$_('page.dashboard.finances.fiCard.settings')}
-                    onSettings={notImplemented}
+                    onSettings={() => (fiSettingsOpen = true)}
                   >
                     {#if fiPercent !== undefined}
                       <div class="flex items-center gap-2">
@@ -141,7 +147,7 @@
               </div>
             </div>
 
-            <HistorySection points={historyPoints} />
+            <HistorySection points={historyPoints} {todayDate} />
           </div>
         {:else}
           <!-- Nothing entered yet. Not drawn in the spec, which only covers a
@@ -173,11 +179,17 @@
       <ProjectionsPanel profile={currentProfile} {today} {hasFinancialData} />
     </div>
 
+    {#if fiSettingsOpen}
+      <FiSettingsDialog bind:open={fiSettingsOpen} profile={currentProfile} />
+    {/if}
+    {#if runwaySettingsOpen}
+      <RunwaySettingsDialog bind:open={runwaySettingsOpen} profile={currentProfile} />
+    {/if}
     {#if staleSince}
       <QuickUpdateDialog
         bind:open={quickUpdateOpen}
         {storedProfile}
-        projectedProfile={heldNow}
+        projectedProfile={currentProfile}
         lastUpdated={staleSince}
       />
     {/if}
