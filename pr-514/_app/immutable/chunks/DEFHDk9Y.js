@@ -1,0 +1,1 @@
+import{ct as e,et as t,ot as n}from"./0J8Jg4DD.js";var r=`/pr-514`;function i(e,t){return e===`/pr-514`&&t!==`/pr-514`}function a(){let r=e(!1);return{request(){n(r,!0)},take(){let e=t(r);return n(r,!1),e}}}var o=a();export{o as n,i as r,r as t};
