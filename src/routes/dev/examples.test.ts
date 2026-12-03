@@ -30,7 +30,8 @@ const SAMPLES = { tereza, bence, peter, claire, jan }
  */
 const DELIBERATELY_TIGHT: Record<string, { firstUnfundedYear: number; maxUnfundedYears: number }> =
   {
-    'plan-2': { firstUnfundedYear: 2030, maxUnfundedYears: 1 },
+    // A shortfall is carried, so 2030's is still being repaid early in 2031.
+    'plan-2': { firstUnfundedYear: 2030, maxUnfundedYears: 2 },
   }
 
 /**
@@ -82,8 +83,8 @@ describe.each(Object.entries(SAMPLES))('example profile: %s', (name, json) => {
         expect({ [plan.id]: unfunded }).toEqual({ [plan.id]: [] })
         continue
       }
-      // Tight on purpose, but only just: one named year the landing points at,
-      // not a plan that never recovers.
+      // Tight on purpose, but only just: one named year the landing points at
+      // and the year it recovers in, not a plan that never recovers.
       expect(unfunded[0]).toBe(tight.firstUnfundedYear)
       expect(unfunded.length).toBeLessThanOrEqual(tight.maxUnfundedYears)
     }

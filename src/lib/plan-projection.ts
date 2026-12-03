@@ -685,7 +685,8 @@ function plannedStartsAt(flow: TimingWindow, birth: Birth | undefined): number |
     return monthIndex(flow.start_year, flow.start_month ?? 1)
   }
   if (flow.start === 'when_age_is' && birth !== undefined && flow.start_age !== undefined) {
-    return monthIndex(birth.year + flow.start_age, 1)
+    // An age is reached in the birthday month, as for a flow.
+    return monthIndex(birth.year + flow.start_age, birth.month)
   }
   return undefined
 }
@@ -704,8 +705,9 @@ interface PlannedWindow {
   /** The month it is bought in, or the plan's first month when already held. */
   startsAt: number
   /**
-   * The month it is sold in: its sale month, or December of the sale year when
-   * none is set. Infinity when it is kept.
+   * The month it is sold in: its sale month, the birthday month for a sale at
+   * an age, or December of the sale year when none is set. Infinity when it is
+   * kept.
    */
   exitsAt: number
 }
@@ -727,10 +729,12 @@ function plannedWindow(
   const exitYear = resolveEndYear(temporal, birth)
   const fundsFromCash =
     startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt
-  const exitMonth =
-    temporal.end === 'at_specific_date' && temporal.end_month !== undefined
-      ? temporal.end_month
-      : 12
+  let exitMonth = 12
+  if (temporal.end === 'at_specific_date' && temporal.end_month !== undefined) {
+    exitMonth = temporal.end_month
+  } else if (temporal.end === 'when_age_is' && birth !== undefined) {
+    exitMonth = birth.month
+  }
   return {
     startYear,
     exitYear,
@@ -1724,6 +1728,8 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
       // 5. Expenses, installments and property tax, settled from cash after
       //    the transfers. If cash would go negative, every expense paid this
       //    month is flagged; installments drain cash too but aren't blamed.
+      //    The shortfall is carried: cash stays negative here, so the next
+      //    inflow repays it, and is shown as 0 (see the year's aggregation).
       //    An abandoned purchase owes nothing and is taxed on nothing.
       let outflow = DECIMAL_0
       const paidExpenseIds: string[] = []
@@ -1760,7 +1766,7 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
       }
       const attemptedCash = cashNominal.minus(outflow)
       if (attemptedCash.lessThan(0)) paidExpenseIds.forEach((id) => insufficientExpenseIds.add(id))
-      cashNominal = Decimal.max(attemptedCash, DECIMAL_0)
+      cashNominal = attemptedCash
     }
 
     // 6. Aggregate the year at the end of its December, deflated by the price
@@ -1780,7 +1786,9 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
       standaloneOutstandingNominal,
     )
 
-    const cashReal = cashNominal.div(deflationFactor)
+    // A carried shortfall is not a balance: the year shows cash at 0.
+    const cashHeldNominal = Decimal.max(cashNominal, DECIMAL_0)
+    const cashReal = cashHeldNominal.div(deflationFactor)
     const investmentsReal = investmentsNominal.div(deflationFactor)
     const liabilitiesReal = liabilitiesOutstandingNominal.div(deflationFactor)
     const tangibleAssetsReal = tangibleAssetsTotalNominal.div(deflationFactor)
@@ -1836,7 +1844,7 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
       .plus(sumOf(propertyTaxNominal))
       .plus(sumOf(installmentNominal))
       .mul(year === startYear ? new Decimal(12).div(13 - planStart.month) : DECIMAL_1)
-    const investableNominal = cashNominal
+    const investableNominal = cashHeldNominal
       .plus(investmentsNominal)
       .minus(standaloneOutstandingNominal)
     let fiPercent: number | undefined

@@ -270,8 +270,9 @@ as they do for a same-year date range that ends before it starts. An end at
 an age reached in the plan's first year is rejected the same way when no
 month of that year is left before the birthday.
 
-A planned purchase, sale or loan timed by an age is still a whole-year event
-in the year the age is reached.
+A planned purchase or sale timed by an age happens in the birthday month, so
+a sale at 60 pays for an expense that starts at 60. A standalone loan timed
+by an age is still taken out in January of that year (#456).
 
 ### The projection runs month by month
 
@@ -292,12 +293,15 @@ Each month, in this order:
    A transfer the source cannot cover that month is skipped.
 4. Expenses, loan installments and a twelfth of each year's property tax are
    paid from cash. If cash cannot cover them, the expenses of that month are
-   flagged, even when the year as a whole adds up.
+   flagged, even when the year as a whole adds up, and the shortfall is
+   carried: the next inflows repay it before cash holds anything again. While
+   a shortfall is open, cash shows 0 and it is not subtracted from net worth.
+   A transfer out of cash is skipped as long as it is open.
 
 A recurring amount is spread evenly over the months it runs: 1,200 a year is
 100 a month. A one-time item is paid in its month, a planned purchase in its
 start month (January when it has none) and a planned sale in its sale month
-(December when it has none). A loan's installments fall on its cadence from
+(December when it has none); one timed by an age, in the birthday month. A loan's installments fall on its cadence from
 the month it runs from: monthly every month, yearly in every twelfth month.
 
 A year's balances are those at the end of its December; its flows are the sum
@@ -468,6 +472,16 @@ rather than papering over it.
     in March 2027 earns from April. A plan holding no cash with rent of 100 a
     month and a one-time income of 1,200 in December flags the rent in
     January: the year adds up, but January's rent cannot be paid.
+
+16. **A shortfall is carried.** A plan from January 2025 holds no cash, pays
+    rent of 1,000 a month and receives a one-time income of 12,000 in December 2025. January to November are each short by 1,000 and the rent is flagged.
+    December's income repays the 11,000 and pays December's rent: the year
+    ends with cash at 0, not 11,000.
+
+17. **A sale at an age.** Born in March 1965, with an ETF of 50,000 at 0% sold
+    at 60 and rent of 1,000 a month from 60, in a plan from January 2025 with
+    no cash. The ETF is sold in March 2025, the month the rent starts: nothing
+    is flagged and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
 
 ## Open questions
 

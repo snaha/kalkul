@@ -10,6 +10,37 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-03 A month cash cannot cover carries its shortfall
+
+**Context.** With the cash check monthly, a month cash could not cover had
+its expenses counted as paid while cash was held at 0, so the shortfall never
+left cash. A plan with no cash, rent of 1,000 a month and 12,000 of income in
+December ended the year with 11,000 (review of #489).
+
+**Decision.** The shortfall is carried: the next inflows repay it before cash
+holds anything again. While it is open, cash shows 0, it is not subtracted
+from net worth, and a transfer out of cash is skipped.
+
+**Why.** Money counted as paid has to come from somewhere, or every later
+balance is overstated and the year's cash flow no longer explains the change
+in net worth. Stopping the projection at its first error (#67) is the
+long-term answer; until then this keeps the balances honest.
+
+## 2026-12-03 A purchase or sale timed by an age happens in the birthday month
+
+**Context.** A flow timed by an age starts in the birthday month, but a
+purchase timed by an age fell in January and a sale in December. Rent from 60
+with a March birthday started nine months before the sale meant to pay for it
+(review of #489).
+
+**Decision.** A planned purchase or sale timed by an age happens in the
+birthday month. A standalone loan timed by an age stays in January until its
+months are read (#456).
+
+**Why.** One age names one month, whatever it times. Supersedes "a planned
+purchase, sale or loan timed by age is still a whole-year event" in the
+2026-11-25 entry on ages.
+
 ## 2026-11-26 A projection taken now starts on the first of the next month
 
 **Context.** A new plan, the Current projection and "Now" in a plan's

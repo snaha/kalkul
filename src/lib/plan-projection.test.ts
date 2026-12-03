@@ -4475,3 +4475,98 @@ describe('one-time and Max transfers in the month loop', () => {
     expect(result[0].cash).toBe(700)
   })
 })
+
+describe('a month cash cannot cover', () => {
+  const rent: Expense = {
+    id: 'e1',
+    name: 'Rent',
+    amount: 1000,
+    schedule: 'recurring',
+    frequency: 'monthly',
+    start: 'immediately',
+    end: 'never',
+    change_over_time: 'none',
+  }
+
+  it('carries the shortfall, so a later inflow repays it first', () => {
+    // docs/product/projections.md, worked example 16.
+    const bonus: Income = {
+      id: 'inc1',
+      name: 'Bonus',
+      amount: 12_000,
+      schedule: 'one_time',
+      transaction_year: 2025,
+      transaction_month: 12,
+    }
+    const result = project(makePlan(), makeProfile({ incomes: [bonus], expenses: [rent] }))
+    // Eleven months short by 1,000 each: the bonus repays them and pays December.
+    expect(result[0].insufficientFundExpenseIds).toEqual(['e1'])
+    expect(result[0].cash).toBe(0)
+    expect(result[0].netWorth).toBe(0)
+  })
+
+  it('shows cash and net worth at zero while the shortfall is open', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        expenses: [rent],
+        investments: [{ id: 'inv1', name: 'ETF', balance: 5000, apy: 0 }],
+      }),
+    )
+    expect(result[0].cash).toBe(0)
+    expect(result[0].netWorth).toBe(5000)
+  })
+})
+
+describe('a purchase or sale timed by an age', () => {
+  it('sells in the birthday month, in time for a flow starting at that age', () => {
+    // docs/product/projections.md, worked example 17.
+    const result = project(
+      makePlan(),
+      makeProfile({
+        birth_date: '1965-03-01',
+        investments: [
+          { id: 'inv1', name: 'ETF', balance: 50_000, apy: 0, exit: 'when_age_is', exit_age: 60 },
+        ],
+        expenses: [
+          {
+            id: 'e1',
+            name: 'Rent',
+            amount: 1000,
+            schedule: 'recurring',
+            frequency: 'monthly',
+            start: 'when_age_is',
+            start_age: 60,
+            end: 'never',
+            change_over_time: 'none',
+          },
+        ],
+      }),
+    )
+    // 60 in March 2025: the sale pays the rent from March on, ten months.
+    expect(result[0].insufficientFundExpenseIds).toEqual([])
+    expect(result[0].cash).toBe(40_000)
+  })
+
+  it('buys in the birthday month', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        birth_date: '1965-03-01',
+        cash_amount: 10_000,
+        investments: [
+          {
+            id: 'inv1',
+            name: 'ETF',
+            balance: 10_000,
+            apy: 12,
+            start: 'when_age_is',
+            start_age: 60,
+          },
+        ],
+      }),
+    )
+    // Bought in March 2025, it earns from April: nine months.
+    expect(result[0].investments).toBeCloseTo(10_000 * 1.12 ** (9 / 12), 6)
+  })
+})
