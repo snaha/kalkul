@@ -917,6 +917,14 @@
       "getStarted": "Začít"
     }
   },
+  "sampleOffer": {
+    "title": "Načíst ukázková data?",
+    "description": "Tento náhled přidává minulé převody, pořizovací cenu a dividendy. Ukázkový profil s deseti lety zaznamenané historie a čtyřmi projekcemi je předvede v praxi. Načíst ho můžete i později z vývojářské stránky.",
+    "warning": "Načtením se přepíšou všechna data uložená v tomto prohlížeči. Chcete-li je později obnovit, nejdřív je exportujte do souboru.",
+    "dismiss": "Teď ne",
+    "export": "Exportovat",
+    "load": "Načíst ukázková data"
+  },
   "dev": {
     "confirm": {
       "title": "Nahradit všechna vaše data?",

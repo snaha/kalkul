@@ -1,6 +1,7 @@
 import bence from '$examples/bence-toth-hu-25yo.kalkul.json'
 import claire from '$examples/claire-moreau-fr-41yo.kalkul.json'
 import jan from '$examples/jan-dvorak-cz-56yo.kalkul.json'
+import janNovak from '$examples/jan-novak-cz-37yo.kalkul.json'
 import peter from '$examples/peter-kovac-sk-29yo.kalkul.json'
 import tereza from '$examples/tereza-svobodova-cz-20yo.kalkul.json'
 import Decimal from 'decimal.js'
@@ -23,10 +24,19 @@ import {
 import { captureSnapshot, latestSnapshot, profileAtSnapshot } from '$lib/snapshots'
 import { toDateOnlyString } from '$lib/utils'
 
+/** The preset the past-transfers preview offers to load (`sample-offer.svelte.ts`). */
+export const PAST_TRANSFERS_PRESET = 'Jan N., 37 — ten years of investing, recorded'
+
 export interface DevPreset {
   name: string
   description: string
   data: { profile: Profile; portfolios: Portfolio[] }
+  /**
+   * Set when the data carries the dates it was recorded on instead of a
+   * history generated back from today, so its newest snapshot does not move
+   * with the day the page is opened.
+   */
+  recorded?: true
   /**
    * When set, the preset is written straight to storage as data last saved on
    * this date instead of being imported as a backup. That is the only way to
@@ -631,6 +641,13 @@ export function getDevPresets(today: Date): DevPreset[] {
           ),
         ],
       },
+    },
+    {
+      name: PAST_TRANSFERS_PRESET,
+      description:
+        'A sample profile with ten years of history: quarterly snapshots since 2017, crypto, a managed portfolio, pension savings, two financed properties, and some 200 past transfers with openings, so History shows cost basis and actual returns. Four plans, two of them the same S&P 500 investment with dividends paid out and reinvested. Its dates are fixed, the newest on 1 October 2026.',
+      data: sample(janNovak),
+      recorded: true,
     },
     {
       name: 'Claire, 41 — saved before snapshots',

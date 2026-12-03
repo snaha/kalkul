@@ -12,6 +12,9 @@ import { getDevPresets } from './presets'
 
 const TODAY = new Date(2026, 7, 12) // 2026-08-12
 const presets = getDevPresets(TODAY)
+// A recorded history keeps the dates and balances it was recorded with, so the
+// rules a history generated back from today has to follow do not apply to it.
+const generated = presets.filter((preset) => !preset.recorded)
 
 // Every country the profile picker offers. A preset carrying anything else
 // (a translation key, say) would silently fall back to the browser locale for
@@ -86,7 +89,7 @@ describe('dev presets', () => {
     // The dashboard draws a projected tail off the last snapshot. History
     // fabricated at some other rate would kink at the join — growth appearing
     // to change pace on the day the last snapshot happens to fall.
-    for (const preset of presets) {
+    for (const preset of generated) {
       const profile = preset.data.profile
       const snapshots = profile.snapshots ?? []
       const current = getNetWorth(profile)
@@ -123,7 +126,7 @@ describe('dev presets', () => {
     // record balances when they remember, after a raise, when a statement
     // lands. Long histories should also be sparse — a point every month for
     // years is nobody's habit, and it smears the chart into a band.
-    const longest = presets
+    const longest = generated
       .map((preset) => preset.data.profile.snapshots ?? [])
       .reduce((a, b) => (b.length > 1 && span(b) > span(a) ? b : a), [])
 
@@ -196,6 +199,7 @@ describe('dev presets', () => {
     for (const preset of presets) {
       const dates = (preset.data.profile.snapshots ?? []).map((s) => s.date)
       expect(dates).toEqual([...dates].sort())
+      if (preset.recorded) continue
       for (const date of dates) expect(date <= toDateOnlyString(TODAY)).toBe(true)
     }
   })

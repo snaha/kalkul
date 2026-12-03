@@ -917,6 +917,14 @@
       "getStarted": "Get started"
     }
   },
+  "sampleOffer": {
+    "title": "Load sample data?",
+    "description": "This preview adds past transfers, cost basis and dividends. A sample profile with ten years of recorded history and four projections shows them at work. You can also load it later from the dev page.",
+    "warning": "Loading it overwrites all data currently stored in this browser. Export your data to a file first if you want to restore it later.",
+    "dismiss": "Not now",
+    "export": "Export",
+    "load": "Load sample data"
+  },
   "dev": {
     "confirm": {
       "title": "Replace all your data?",
