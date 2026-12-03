@@ -1,0 +1,4602 @@
+{
+  "profile": {
+    "name": "Jan Novák",
+    "email": "",
+    "birth_date": "1989-11-01",
+    "location": "CZ",
+    "currency": "EUR",
+    "cash_amount": 2390,
+    "has_investments": true,
+    "has_tangible_assets": true,
+    "has_liabilities": false,
+    "investments": [
+      {
+        "id": "inv-all-seasons",
+        "name": "All Seasons portfolio",
+        "balance": 90156,
+        "apy": 5
+      },
+      {
+        "id": "inv-esg",
+        "name": "ESG equity fund",
+        "balance": 13860,
+        "apy": 7
+      },
+      {
+        "id": "inv-dip",
+        "name": "Tax-advantaged investment account (DIP)",
+        "balance": 1770,
+        "apy": 7
+      },
+      {
+        "id": "inv-dps",
+        "name": "Pension savings (DPS)",
+        "balance": 856,
+        "apy": 6
+      },
+      {
+        "id": "inv-crypto-eth",
+        "name": "Ethereum (ETH)",
+        "balance": 181690,
+        "apy": 0
+      },
+      {
+        "id": "inv-crypto-btc",
+        "name": "Bitcoin (BTC)",
+        "balance": 79471,
+        "apy": 0
+      },
+      {
+        "id": "inv-crypto-other",
+        "name": "Other crypto",
+        "balance": 399.85,
+        "apy": 0
+      }
+    ],
+    "tangible_assets": [
+      {
+        "id": "ta-flat",
+        "name": "Apartment",
+        "value": 196000,
+        "status": "fully_owned",
+        "remaining_term_unit": "years",
+        "value_over_time": "appreciate",
+        "value_rate": 4.5
+      },
+      {
+        "id": "ta-land",
+        "name": "Land",
+        "value": 182000,
+        "status": "financed",
+        "outstanding_balance": 182000,
+        "installment_frequency": "monthly",
+        "annual_rate": 1.75,
+        "installment_amount": 265.42,
+        "remaining_term": 51,
+        "remaining_term_unit": "months",
+        "value_over_time": "appreciate",
+        "value_rate": 5
+      },
+      {
+        "id": "ta-house",
+        "name": "House",
+        "value": 401000,
+        "status": "financed",
+        "outstanding_balance": 391949,
+        "installment_frequency": "monthly",
+        "annual_rate": 4.5,
+        "installment_amount": 2013.45,
+        "remaining_term": 350,
+        "remaining_term_unit": "months",
+        "value_over_time": "appreciate",
+        "value_rate": 3.5
+      },
+      {
+        "id": "ta-car",
+        "name": "Car",
+        "value": 31000,
+        "status": "fully_owned",
+        "remaining_term_unit": "years",
+        "value_over_time": "depreciate",
+        "value_rate": 20
+      },
+      {
+        "id": "ta-car-2",
+        "name": "Second car",
+        "value": 5200,
+        "status": "fully_owned",
+        "remaining_term_unit": "years",
+        "value_over_time": "depreciate",
+        "value_rate": 5
+      }
+    ],
+    "incomes": [
+      {
+        "id": "past-income",
+        "name": "After-tax income (estimated from statements)",
+        "amount": 8200,
+        "schedule": "recurring",
+        "frequency": "monthly",
+        "start": "immediately",
+        "end": "never",
+        "inflation_adjusted": true,
+        "change_over_time": "none"
+      }
+    ],
+    "expenses": [
+      {
+        "id": "past-expenses",
+        "name": "Expenses (estimated from statements)",
+        "amount": 5240,
+        "schedule": "recurring",
+        "frequency": "monthly",
+        "start": "immediately",
+        "end": "never",
+        "inflation_adjusted": true,
+        "change_over_time": "none"
+      }
+    ],
+    "runway_withdraw_investments": true,
+    "runway_investment_growth": true,
+    "snapshots": [
+      {
+        "date": "2017-04-01",
+        "cash_amount": 7980,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 3136
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 0
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4550,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 980,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2017-07-01",
+        "cash_amount": 4905,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 14593
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 0
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 0.75
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4470,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 1240,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2017-10-01",
+        "cash_amount": 2673,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 18615
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 0
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 22.15
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4140,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 1220,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2018-01-01",
+        "cash_amount": 717,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 47633
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 0
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 2226
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3840,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 1010,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2018-04-01",
+        "cash_amount": 126,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 23163
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 1.77
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 2224
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 2890,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 990,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2018-07-01",
+        "cash_amount": 126,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 35177
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 1.81
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 134.63
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 2980,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 850,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2018-10-01",
+        "cash_amount": 126,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 16546
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 1.87
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 229.5
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 2150,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2019-01-01",
+        "cash_amount": 134,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 6375
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 1272
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 309.5
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 1840,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2019-04-01",
+        "cash_amount": 2538,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 7199
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 4815
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 556.57
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3420,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2019-07-01",
+        "cash_amount": 1368,
+        "investments": [
+          {
+            "id": "inv-crypto-eth",
+            "balance": 14994
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 10845
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 1606
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 2440,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2019-10-01",
+        "cash_amount": 1714,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 860.86
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 9567
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 9139
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 1655
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 2390,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 2130,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2020-01-01",
+        "cash_amount": 1070,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 5119
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 8056
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 7403
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 696.2
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 2260,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 2490,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2020-04-01",
+        "cash_amount": 1305,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 10340
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 8972
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 8155
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 1538
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 1660,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 2610,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2020-07-01",
+        "cash_amount": 1582,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 19635
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 14419
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 11328
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 1562
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 2490,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 2170,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2020-10-01",
+        "cash_amount": 757,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 27402
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 21751
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 13579
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 1734
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3660,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 1830,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2021-01-01",
+        "cash_amount": 1375,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 29942
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 42709
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 36579
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 1653
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4410,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 1170,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2021-04-01",
+        "cash_amount": 2982,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 35833
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 120849
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 75678
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 1307
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4150,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 1050,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2021-07-01",
+        "cash_amount": 2031,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 44691
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 125470
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 41957
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 2423
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3960,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 1290,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2021-10-01",
+        "cash_amount": 4124,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 47707
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 201053
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 62320
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 11913
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3620,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 1860,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2022-01-01",
+        "cash_amount": 1659,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 56525
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 224602
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 62376
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 15936
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3440,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 2520,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2022-04-01",
+        "cash_amount": 6283,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 58767
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 211795
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 61596
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 19618
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4140,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 2860,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2022-07-01",
+        "cash_amount": 6707,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 49026
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 69088
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 27484
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 10600
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4360,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 3310,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2022-10-01",
+        "cash_amount": 3567,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 50814
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 91921
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 28916
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 6546
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4510,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 3840,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2023-01-01",
+        "cash_amount": 7760,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 44330
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 76990
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 22364
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 19093
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 6210,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 3820,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2023-04-01",
+        "cash_amount": 6634,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 50830
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 115178
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 36547
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 24794
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 7510,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 3860,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2023-07-01",
+        "cash_amount": 11483,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 61962
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 140325
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 39282
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 10587
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-car-2",
+            "value": 7200
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 8300,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 3920,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2023-10-01",
+        "cash_amount": 6387,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 62017
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 133849
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 38014
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 2913
+          },
+          {
+            "id": "inv-esg",
+            "balance": 3034
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "value": 175000
+          },
+          {
+            "id": "ta-car-2"
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 32800
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 8960,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4010,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2024-01-01",
+        "cash_amount": 8942,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 67080
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 179555
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 58288
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 5807
+          },
+          {
+            "id": "inv-esg",
+            "balance": 7688
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat"
+          },
+          {
+            "id": "ta-car-2"
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 32800
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 7910,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4100,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2024-04-01",
+        "cash_amount": 4264,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 78042
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 278195
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 98598
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 5043
+          },
+          {
+            "id": "inv-esg",
+            "balance": 12313
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat"
+          },
+          {
+            "id": "ta-car-2"
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 32800
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 6240,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4710,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2024-07-01",
+        "cash_amount": 4667,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 84945
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 271958
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 66110
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 669.39
+          },
+          {
+            "id": "inv-esg",
+            "balance": 12145
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat"
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 30,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car",
+            "value": 52000
+          },
+          {
+            "id": "ta-car-2"
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 32800
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3710,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4810,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2024-10-01",
+        "cash_amount": 5598,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 84645
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 187312
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 61462
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 209.17
+          },
+          {
+            "id": "inv-esg",
+            "balance": 12496
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat"
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 27,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car"
+          },
+          {
+            "id": "ta-car-2"
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 32800
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3200,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4680,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2025-01-01",
+        "cash_amount": 14877,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 100071
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 266898
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 102793
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 202.34
+          },
+          {
+            "id": "inv-esg",
+            "balance": 12392
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat"
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 24,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car"
+          },
+          {
+            "id": "ta-car-2"
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 32800
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3380,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4850,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2025-04-01",
+        "cash_amount": 13700,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 84820
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 144925
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 88068
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 173.56
+          },
+          {
+            "id": "inv-esg",
+            "balance": 11553
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat"
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 21,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car"
+          },
+          {
+            "id": "ta-car-2"
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 32800
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3990,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4450,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2025-07-01",
+        "cash_amount": 12223,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 86965
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 166307
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 99358
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 185.61
+          },
+          {
+            "id": "inv-esg",
+            "balance": 11825
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat"
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 18,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car"
+          },
+          {
+            "id": "ta-house",
+            "value": 401000,
+            "outstanding_balance": 401280,
+            "remaining_term": 365,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car-2"
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 32800
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 6440,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4660,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2025-10-01",
+        "cash_amount": 1709,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 107148
+          },
+          {
+            "id": "inv-esg",
+            "balance": 12440
+          },
+          {
+            "id": "inv-dps",
+            "balance": 164.08
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 287190
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 109665
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 202.74
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "value": 198000
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 15,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-house",
+            "value": 401000,
+            "outstanding_balance": 398297,
+            "remaining_term": 362,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car",
+            "value": 38700
+          },
+          {
+            "id": "ta-car-2",
+            "value": 5500
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "outstanding_balance": 16400
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 5840,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4370,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2026-01-01",
+        "cash_amount": 2411,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 85181
+          },
+          {
+            "id": "inv-esg",
+            "balance": 12614
+          },
+          {
+            "id": "inv-dip",
+            "balance": 1440
+          },
+          {
+            "id": "inv-dps",
+            "balance": 319.54
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 199290
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 80900
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 158.64
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "value": 212000
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 12,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-house",
+            "value": 401000,
+            "outstanding_balance": 396724,
+            "remaining_term": 359,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car",
+            "value": 36600
+          },
+          {
+            "id": "ta-car-2",
+            "value": 5400
+          }
+        ],
+        "liabilities": [],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4940,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4690,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2026-04-01",
+        "cash_amount": 1589,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 89184
+          },
+          {
+            "id": "inv-esg",
+            "balance": 13129
+          },
+          {
+            "id": "inv-dip",
+            "balance": 1504
+          },
+          {
+            "id": "inv-dps",
+            "balance": 391.05
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 143330
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 64370
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 131.5
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "value": 215000
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 9,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-house",
+            "value": 401000,
+            "outstanding_balance": 395086,
+            "remaining_term": 356,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car",
+            "value": 34700
+          },
+          {
+            "id": "ta-car-2",
+            "value": 5400
+          }
+        ],
+        "liabilities": [],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 4370,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4710,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2026-07-01",
+        "cash_amount": 1656,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 89685
+          },
+          {
+            "id": "inv-esg",
+            "balance": 14581
+          },
+          {
+            "id": "inv-dip",
+            "balance": 1744
+          },
+          {
+            "id": "inv-dps",
+            "balance": 599.37
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 106467
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 56015
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 120.21
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "value": 219000
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 6,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-house",
+            "value": 401000,
+            "outstanding_balance": 393526,
+            "remaining_term": 353,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car",
+            "value": 32800
+          },
+          {
+            "id": "ta-car-2",
+            "value": 5300
+          }
+        ],
+        "liabilities": [],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 3850,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 4950,
+            "frequency": "monthly"
+          }
+        ]
+      },
+      {
+        "date": "2026-10-01",
+        "cash_amount": 2390,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "balance": 90156
+          },
+          {
+            "id": "inv-esg",
+            "balance": 13860
+          },
+          {
+            "id": "inv-dip",
+            "balance": 1770
+          },
+          {
+            "id": "inv-dps",
+            "balance": 856
+          },
+          {
+            "id": "inv-crypto-eth",
+            "balance": 181690
+          },
+          {
+            "id": "inv-crypto-btc",
+            "balance": 79471
+          },
+          {
+            "id": "inv-crypto-other",
+            "balance": 399.85
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "value": 196000
+          },
+          {
+            "id": "ta-land",
+            "value": 182000,
+            "outstanding_balance": 182000,
+            "remaining_term": 51,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-house",
+            "value": 401000,
+            "outstanding_balance": 391949,
+            "remaining_term": 350,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car",
+            "value": 31000
+          },
+          {
+            "id": "ta-car-2",
+            "value": 5200
+          }
+        ],
+        "liabilities": [],
+        "incomes": [
+          {
+            "id": "past-income",
+            "amount": 8200,
+            "frequency": "monthly"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "amount": 5240,
+            "frequency": "monthly"
+          }
+        ]
+      }
+    ],
+    "past_transfers": [
+      {
+        "id": "pt-0001",
+        "date": "2017-02-15",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 38.0
+      },
+      {
+        "id": "pt-0002",
+        "date": "2017-03-22",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 840.0
+      },
+      {
+        "id": "pt-0003",
+        "date": "2017-05-02",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0004",
+        "date": "2017-05-10",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 33.0
+      },
+      {
+        "id": "pt-0005",
+        "date": "2017-05-28",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 29.0
+      },
+      {
+        "id": "pt-0006",
+        "date": "2017-07-18",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 19.0
+      },
+      {
+        "id": "pt-0007",
+        "date": "2017-07-24",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0008",
+        "date": "2017-08-11",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 1400.0
+      },
+      {
+        "id": "pt-0009",
+        "date": "2017-10-24",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 2350.0
+      },
+      {
+        "id": "pt-0010",
+        "date": "2017-11-19",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 1300.0
+      },
+      {
+        "id": "pt-0011",
+        "date": "2018-01-17",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 700.0
+      },
+      {
+        "id": "pt-0012",
+        "date": "2018-03-07",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 3.0
+      },
+      {
+        "id": "pt-0013",
+        "date": "2018-04-13",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 130.0
+      },
+      {
+        "id": "pt-0014",
+        "date": "2018-04-26",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 6450.0
+      },
+      {
+        "id": "pt-0015",
+        "date": "2018-05-06",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 13.0
+      },
+      {
+        "id": "pt-0016",
+        "date": "2018-07-06",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 390.0
+      },
+      {
+        "id": "pt-0017",
+        "date": "2018-07-28",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0018",
+        "date": "2018-09-26",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 3300.0
+      },
+      {
+        "id": "pt-0019",
+        "date": "2018-10-05",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 3000.0
+      },
+      {
+        "id": "pt-0020",
+        "date": "2018-10-06",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 1900.0
+      },
+      {
+        "id": "pt-0021",
+        "date": "2018-10-16",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 1400.0
+      },
+      {
+        "id": "pt-0022",
+        "date": "2018-10-18",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 210.0
+      },
+      {
+        "id": "pt-0023",
+        "date": "2018-12-05",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0024",
+        "date": "2019-01-11",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 7250.0
+      },
+      {
+        "id": "pt-0025",
+        "date": "2019-01-13",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 4500.0
+      },
+      {
+        "id": "pt-0026",
+        "date": "2019-01-26",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 65.0
+      },
+      {
+        "id": "pt-0027",
+        "date": "2019-02-14",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 1550.0
+      },
+      {
+        "id": "pt-0028",
+        "date": "2019-02-17",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 1850.0
+      },
+      {
+        "id": "pt-0029",
+        "date": "2019-03-08",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 630.0
+      },
+      {
+        "id": "pt-0030",
+        "date": "2019-04-06",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 1200.0
+      },
+      {
+        "id": "pt-0031",
+        "date": "2019-04-16",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 860.0
+      },
+      {
+        "id": "pt-0032",
+        "date": "2019-05-02",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 6.0
+      },
+      {
+        "id": "pt-0033",
+        "date": "2019-05-23",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 400.0
+      },
+      {
+        "id": "pt-0034",
+        "date": "2019-06-12",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 10.0
+      },
+      {
+        "id": "pt-0035",
+        "date": "2019-06-15",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 160.0
+      },
+      {
+        "id": "pt-0036",
+        "date": "2019-08-18",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 6.0
+      },
+      {
+        "id": "pt-0037",
+        "date": "2019-09-20",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 870.0
+      },
+      {
+        "id": "pt-0038",
+        "date": "2019-09-20",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 6.0
+      },
+      {
+        "id": "pt-0039",
+        "date": "2019-10-07",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0040",
+        "date": "2019-10-22",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 920.0
+      },
+      {
+        "id": "pt-0041",
+        "date": "2019-10-25",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 140.0
+      },
+      {
+        "id": "pt-0042",
+        "date": "2019-11-18",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1100.0
+      },
+      {
+        "id": "pt-0043",
+        "date": "2019-12-05",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1850.0
+      },
+      {
+        "id": "pt-0044",
+        "date": "2019-12-18",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 1400.0
+      },
+      {
+        "id": "pt-0045",
+        "date": "2020-01-07",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1750.0
+      },
+      {
+        "id": "pt-0046",
+        "date": "2020-01-21",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 700.0
+      },
+      {
+        "id": "pt-0047",
+        "date": "2020-01-22",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 390.0
+      },
+      {
+        "id": "pt-0048",
+        "date": "2020-01-22",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 300.0
+      },
+      {
+        "id": "pt-0049",
+        "date": "2020-02-11",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1700.0
+      },
+      {
+        "id": "pt-0050",
+        "date": "2020-03-17",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 2250.0
+      },
+      {
+        "id": "pt-0051",
+        "date": "2020-03-22",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 760.0
+      },
+      {
+        "id": "pt-0052",
+        "date": "2020-03-28",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 87.0
+      },
+      {
+        "id": "pt-0053",
+        "date": "2020-04-08",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 2000.0
+      },
+      {
+        "id": "pt-0054",
+        "date": "2020-04-09",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 640.0
+      },
+      {
+        "id": "pt-0055",
+        "date": "2020-05-08",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 2000.0
+      },
+      {
+        "id": "pt-0056",
+        "date": "2020-06-05",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1950.0
+      },
+      {
+        "id": "pt-0057",
+        "date": "2020-06-25",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 75.0
+      },
+      {
+        "id": "pt-0058",
+        "date": "2020-07-05",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 370.0
+      },
+      {
+        "id": "pt-0059",
+        "date": "2020-07-09",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 530.0
+      },
+      {
+        "id": "pt-0060",
+        "date": "2020-07-09",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 2100.0
+      },
+      {
+        "id": "pt-0061",
+        "date": "2020-07-11",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 120.0
+      },
+      {
+        "id": "pt-0062",
+        "date": "2020-08-03",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 1000.0
+      },
+      {
+        "id": "pt-0063",
+        "date": "2020-08-06",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1550.0
+      },
+      {
+        "id": "pt-0064",
+        "date": "2020-09-14",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 200.0
+      },
+      {
+        "id": "pt-0065",
+        "date": "2020-10-13",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 63.0
+      },
+      {
+        "id": "pt-0066",
+        "date": "2020-10-21",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 110.0
+      },
+      {
+        "id": "pt-0067",
+        "date": "2020-10-26",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 510.0
+      },
+      {
+        "id": "pt-0068",
+        "date": "2020-11-02",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 6.0
+      },
+      {
+        "id": "pt-0069",
+        "date": "2020-11-15",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 110.0
+      },
+      {
+        "id": "pt-0070",
+        "date": "2020-11-22",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 14.0
+      },
+      {
+        "id": "pt-0071",
+        "date": "2020-12-08",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 190.0
+      },
+      {
+        "id": "pt-0072",
+        "date": "2020-12-21",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 53.0
+      },
+      {
+        "id": "pt-0073",
+        "date": "2020-12-21",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 240.0
+      },
+      {
+        "id": "pt-0074",
+        "date": "2021-01-02",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 300.0
+      },
+      {
+        "id": "pt-0075",
+        "date": "2021-01-19",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 360.0
+      },
+      {
+        "id": "pt-0076",
+        "date": "2021-01-24",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 420.0
+      },
+      {
+        "id": "pt-0077",
+        "date": "2021-02-04",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 710.0
+      },
+      {
+        "id": "pt-0078",
+        "date": "2021-02-07",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1200.0
+      },
+      {
+        "id": "pt-0079",
+        "date": "2021-02-10",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 290.0
+      },
+      {
+        "id": "pt-0080",
+        "date": "2021-03-02",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1600.0
+      },
+      {
+        "id": "pt-0081",
+        "date": "2021-03-04",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 600.0
+      },
+      {
+        "id": "pt-0082",
+        "date": "2021-03-23",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 250.0
+      },
+      {
+        "id": "pt-0083",
+        "date": "2021-04-09",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 200.0
+      },
+      {
+        "id": "pt-0084",
+        "date": "2021-04-23",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 2500.0
+      },
+      {
+        "id": "pt-0085",
+        "date": "2021-05-12",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 2250.0
+      },
+      {
+        "id": "pt-0086",
+        "date": "2021-05-14",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 1150.0
+      },
+      {
+        "id": "pt-0087",
+        "date": "2021-05-14",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 550.0
+      },
+      {
+        "id": "pt-0088",
+        "date": "2021-06-06",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 540.0
+      },
+      {
+        "id": "pt-0089",
+        "date": "2021-06-20",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1800.0
+      },
+      {
+        "id": "pt-0090",
+        "date": "2021-07-17",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 220.0
+      },
+      {
+        "id": "pt-0091",
+        "date": "2021-07-18",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 350.0
+      },
+      {
+        "id": "pt-0092",
+        "date": "2021-08-05",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 28.0
+      },
+      {
+        "id": "pt-0093",
+        "date": "2021-08-08",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 960.0
+      },
+      {
+        "id": "pt-0094",
+        "date": "2021-09-11",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 60.0
+      },
+      {
+        "id": "pt-0095",
+        "date": "2021-09-19",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 440.0
+      },
+      {
+        "id": "pt-0096",
+        "date": "2021-10-22",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1250.0
+      },
+      {
+        "id": "pt-0097",
+        "date": "2021-10-28",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 10.0
+      },
+      {
+        "id": "pt-0098",
+        "date": "2021-11-02",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 400.0
+      },
+      {
+        "id": "pt-0099",
+        "date": "2021-11-19",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 930.0
+      },
+      {
+        "id": "pt-0100",
+        "date": "2021-12-23",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 5400.0
+      },
+      {
+        "id": "pt-0101",
+        "date": "2021-12-27",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 960.0
+      },
+      {
+        "id": "pt-0102",
+        "date": "2022-01-11",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1050.0
+      },
+      {
+        "id": "pt-0103",
+        "date": "2022-02-21",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1250.0
+      },
+      {
+        "id": "pt-0104",
+        "date": "2022-03-15",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 4200.0
+      },
+      {
+        "id": "pt-0105",
+        "date": "2022-03-17",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 14.0
+      },
+      {
+        "id": "pt-0106",
+        "date": "2022-03-18",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 2050.0
+      },
+      {
+        "id": "pt-0107",
+        "date": "2022-04-15",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 59.0
+      },
+      {
+        "id": "pt-0108",
+        "date": "2022-05-11",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 6000.0
+      },
+      {
+        "id": "pt-0109",
+        "date": "2022-05-20",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 3.0
+      },
+      {
+        "id": "pt-0110",
+        "date": "2022-05-27",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 2.0
+      },
+      {
+        "id": "pt-0111",
+        "date": "2022-05-28",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 170.0
+      },
+      {
+        "id": "pt-0112",
+        "date": "2022-06-21",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 290.0
+      },
+      {
+        "id": "pt-0113",
+        "date": "2022-10-11",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 220.0
+      },
+      {
+        "id": "pt-0114",
+        "date": "2022-10-20",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 7800.0
+      },
+      {
+        "id": "pt-0115",
+        "date": "2022-11-17",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 10500.0
+      },
+      {
+        "id": "pt-0116",
+        "date": "2022-11-21",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 400.0
+      },
+      {
+        "id": "pt-0117",
+        "date": "2022-12-14",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 2650.0
+      },
+      {
+        "id": "pt-0118",
+        "date": "2023-01-03",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 1050.0
+      },
+      {
+        "id": "pt-0119",
+        "date": "2023-01-16",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 1250.0
+      },
+      {
+        "id": "pt-0120",
+        "date": "2023-02-24",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 7250.0
+      },
+      {
+        "id": "pt-0121",
+        "date": "2023-02-25",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 670.0
+      },
+      {
+        "id": "pt-0122",
+        "date": "2023-03-06",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 12500.0
+      },
+      {
+        "id": "pt-0123",
+        "date": "2023-03-27",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 540.0
+      },
+      {
+        "id": "pt-0124",
+        "date": "2023-04-03",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 2500.0
+      },
+      {
+        "id": "pt-0125",
+        "date": "2023-05-05",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 58.0
+      },
+      {
+        "id": "pt-0126",
+        "date": "2023-05-06",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 33.0
+      },
+      {
+        "id": "pt-0127",
+        "date": "2023-05-07",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 40950.0
+      },
+      {
+        "id": "pt-0128",
+        "date": "2023-05-26",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 18200.0
+      },
+      {
+        "id": "pt-0129",
+        "date": "2023-06-03",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 530.0
+      },
+      {
+        "id": "pt-0130",
+        "date": "2023-06-24",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 23750.0
+      },
+      {
+        "id": "pt-0131",
+        "date": "2023-07-09",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 110.0
+      },
+      {
+        "id": "pt-0132",
+        "date": "2023-07-20",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 8700.0
+      },
+      {
+        "id": "pt-0133",
+        "date": "2023-08-05",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 1200.0
+      },
+      {
+        "id": "pt-0134",
+        "date": "2023-08-20",
+        "name": "Deposit (ESG)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-esg",
+        "amount": 1650.0
+      },
+      {
+        "id": "pt-0135",
+        "date": "2023-09-05",
+        "name": "Deposit (ESG)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-esg",
+        "amount": 1300.0
+      },
+      {
+        "id": "pt-0136",
+        "date": "2023-09-19",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 14550.0
+      },
+      {
+        "id": "pt-0137",
+        "date": "2023-09-21",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 130.0
+      },
+      {
+        "id": "pt-0138",
+        "date": "2023-10-02",
+        "name": "Deposit (ESG)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-esg",
+        "amount": 1300.0
+      },
+      {
+        "id": "pt-0139",
+        "date": "2023-10-04",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 910.0
+      },
+      {
+        "id": "pt-0140",
+        "date": "2023-10-28",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 11550.0
+      },
+      {
+        "id": "pt-0141",
+        "date": "2023-11-02",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 11550.0
+      },
+      {
+        "id": "pt-0142",
+        "date": "2023-11-21",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 390.0
+      },
+      {
+        "id": "pt-0143",
+        "date": "2023-11-23",
+        "name": "Deposit (ESG)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-esg",
+        "amount": 1500.0
+      },
+      {
+        "id": "pt-0144",
+        "date": "2023-12-12",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 390.0
+      },
+      {
+        "id": "pt-0145",
+        "date": "2023-12-23",
+        "name": "Deposit (ESG)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-esg",
+        "amount": 1450.0
+      },
+      {
+        "id": "pt-0146",
+        "date": "2024-01-07",
+        "name": "Deposit (ESG)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-esg",
+        "amount": 1300.0
+      },
+      {
+        "id": "pt-0147",
+        "date": "2024-02-14",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 7250.0
+      },
+      {
+        "id": "pt-0148",
+        "date": "2024-02-15",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 6.0
+      },
+      {
+        "id": "pt-0149",
+        "date": "2024-02-18",
+        "name": "Deposit (ESG)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-esg",
+        "amount": 1350.0
+      },
+      {
+        "id": "pt-0150",
+        "date": "2024-03-15",
+        "name": "Deposit (ESG)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-esg",
+        "amount": 1350.0
+      },
+      {
+        "id": "pt-0151",
+        "date": "2024-03-24",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 8400.0
+      },
+      {
+        "id": "pt-0152",
+        "date": "2024-05-06",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 7550.0
+      },
+      {
+        "id": "pt-0153",
+        "date": "2024-05-24",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 2100.0
+      },
+      {
+        "id": "pt-0154",
+        "date": "2024-06-02",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 4550.0
+      },
+      {
+        "id": "pt-0155",
+        "date": "2024-06-04",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 23800.0
+      },
+      {
+        "id": "pt-0156",
+        "date": "2024-06-12",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 8650.0
+      },
+      {
+        "id": "pt-0157",
+        "date": "2024-07-14",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 820.0
+      },
+      {
+        "id": "pt-0158",
+        "date": "2024-07-20",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 2900.0
+      },
+      {
+        "id": "pt-0159",
+        "date": "2024-08-03",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 980.0
+      },
+      {
+        "id": "pt-0160",
+        "date": "2024-08-09",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 440.0
+      },
+      {
+        "id": "pt-0161",
+        "date": "2024-10-20",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 1000.0
+      },
+      {
+        "id": "pt-0162",
+        "date": "2024-11-25",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0163",
+        "date": "2025-02-11",
+        "name": "Deposit (BTC)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-btc",
+        "amount": 1100.0
+      },
+      {
+        "id": "pt-0164",
+        "date": "2025-03-25",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 940.0
+      },
+      {
+        "id": "pt-0165",
+        "date": "2025-05-10",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 1050.0
+      },
+      {
+        "id": "pt-0166",
+        "date": "2025-05-19",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 1150.0
+      },
+      {
+        "id": "pt-0167",
+        "date": "2025-06-03",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 630.0
+      },
+      {
+        "id": "pt-0168",
+        "date": "2025-07-10",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0169",
+        "date": "2025-07-10",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 2600.0
+      },
+      {
+        "id": "pt-0170",
+        "date": "2025-07-21",
+        "name": "Deposit (other crypto)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-other",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0171",
+        "date": "2025-08-06",
+        "name": "Deposit (ETH)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-crypto-eth",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0172",
+        "date": "2025-08-10",
+        "name": "Deposit (All Seasons)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-all-seasons",
+        "amount": 12450.0
+      },
+      {
+        "id": "pt-0173",
+        "date": "2025-08-26",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0174",
+        "date": "2025-09-13",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0175",
+        "date": "2025-09-13",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 6800.0
+      },
+      {
+        "id": "pt-0176",
+        "date": "2025-09-16",
+        "name": "Withdrawal (other crypto)",
+        "from_asset_id": "inv-crypto-other",
+        "to_asset_id": "cash",
+        "amount": 1.0
+      },
+      {
+        "id": "pt-0177",
+        "date": "2025-10-20",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0178",
+        "date": "2025-10-23",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 24800.0
+      },
+      {
+        "id": "pt-0179",
+        "date": "2025-11-20",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0180",
+        "date": "2025-12-03",
+        "name": "Withdrawal (All Seasons)",
+        "from_asset_id": "inv-all-seasons",
+        "to_asset_id": "cash",
+        "amount": 340.0
+      },
+      {
+        "id": "pt-0181",
+        "date": "2025-12-13",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0182",
+        "date": "2025-12-19",
+        "name": "Deposit (DIP)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dip",
+        "amount": 1500.0
+      },
+      {
+        "id": "pt-0183",
+        "date": "2026-01-11",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0184",
+        "date": "2026-02-14",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0185",
+        "date": "2026-03-04",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0186",
+        "date": "2026-03-15",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 1650.0
+      },
+      {
+        "id": "pt-0187",
+        "date": "2026-04-12",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 370.0
+      },
+      {
+        "id": "pt-0188",
+        "date": "2026-04-20",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0189",
+        "date": "2026-05-02",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 80
+      },
+      {
+        "id": "pt-0190",
+        "date": "2026-05-09",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 4400.0
+      },
+      {
+        "id": "pt-0191",
+        "date": "2026-07-16",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 80
+      },
+      {
+        "id": "pt-0192",
+        "date": "2026-09-15",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0193",
+        "date": "2026-09-18",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 1150.0
+      },
+      {
+        "id": "pt-0194",
+        "date": "2026-09-20",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 1650.0
+      },
+      {
+        "id": "pt-0195",
+        "date": "2026-10-01",
+        "name": "Deposit (DPS)",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-dps",
+        "amount": 40
+      },
+      {
+        "id": "pt-0196",
+        "date": "2026-11-06",
+        "name": "Withdrawal (BTC)",
+        "from_asset_id": "inv-crypto-btc",
+        "to_asset_id": "cash",
+        "amount": 1700.0
+      },
+      {
+        "id": "pt-0197",
+        "date": "2026-11-06",
+        "name": "Withdrawal (ETH)",
+        "from_asset_id": "inv-crypto-eth",
+        "to_asset_id": "cash",
+        "amount": 18000.0
+      }
+    ],
+    "investment_openings": [
+      {
+        "id": "inv-esg",
+        "date": "2023-08-20",
+        "balance": 0
+      },
+      {
+        "id": "inv-dps",
+        "date": "2025-07-10",
+        "balance": 0
+      },
+      {
+        "id": "inv-all-seasons",
+        "date": "2019-09-20",
+        "balance": 0
+      },
+      {
+        "id": "inv-dip",
+        "date": "2025-12-19",
+        "balance": 0
+      },
+      {
+        "id": "inv-crypto-eth",
+        "date": "2017-03-22",
+        "balance": 0
+      },
+      {
+        "id": "inv-crypto-btc",
+        "date": "2017-02-15",
+        "balance": 0
+      },
+      {
+        "id": "inv-crypto-other",
+        "date": "2017-05-02",
+        "balance": 0
+      }
+    ],
+    "past_transfers_complete_to": [
+      {
+        "id": "inv-all-seasons",
+        "date": "2026-10-31"
+      },
+      {
+        "id": "inv-esg",
+        "date": "2026-10-31"
+      },
+      {
+        "id": "inv-dip",
+        "date": "2026-10-01"
+      },
+      {
+        "id": "inv-dps",
+        "date": "2026-10-01"
+      },
+      {
+        "id": "inv-crypto-eth",
+        "date": "2026-11-06"
+      },
+      {
+        "id": "inv-crypto-btc",
+        "date": "2026-11-06"
+      },
+      {
+        "id": "inv-crypto-other",
+        "date": "2026-11-06"
+      }
+    ],
+    "past_balances": [
+      {
+        "id": "bal:inv-all-seasons:2023-05-24",
+        "investment_id": "inv-all-seasons",
+        "date": "2023-05-24",
+        "balance": 55273
+      }
+    ]
+  },
+  "portfolios": [
+    {
+      "id": "94f4479a-9101-4ae0-80b1-060967e0a688",
+      "name": "50 EUR a day into the S&P 500, dividends paid out",
+      "notes": "50 EUR a day from July 2019, rising with inflation, entered as 350 a week. Grows at the index price return of 8.2 % a year and pays a 1.8 % dividend into cash, taxed at 15 %.",
+      "start_date": "2019-07-01",
+      "end_date": "2074-11-01",
+      "inflation_rate": 0.02,
+      "cash_amount": 0,
+      "investments": [
+        {
+          "id": "9ad4942f-a1f3-453d-8b4e-e4151f4a471c",
+          "name": "S&P 500 (distributing)",
+          "balance": 0,
+          "apy": 8.2,
+          "ter": 0.07,
+          "dividend_yield": 1.8,
+          "dividend_tax_rate": 15
+        }
+      ],
+      "tangible_assets": [],
+      "liabilities": [],
+      "incomes": [
+        {
+          "id": "831a654f-5a51-4229-8234-df32c14f8a7a",
+          "name": "50 EUR a day",
+          "amount": 350,
+          "schedule": "recurring",
+          "frequency": "weekly",
+          "start": "at_specific_date",
+          "start_year": 2019,
+          "start_month": 7,
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        }
+      ],
+      "expenses": [],
+      "transfers": [
+        {
+          "id": "0b2e0940-47ba-483f-b4f5-0324768e69db",
+          "name": "Daily investment (350 a week)",
+          "from_asset_id": "cash",
+          "to_asset_id": "9ad4942f-a1f3-453d-8b4e-e4151f4a471c",
+          "amount": 350,
+          "schedule": "recurring",
+          "frequency": "weekly",
+          "start": "at_specific_date",
+          "start_year": 2019,
+          "start_month": 7,
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        }
+      ],
+      "base": {
+        "cash_amount": 2390,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "name": "All Seasons portfolio",
+            "balance": 90156,
+            "apy": 5
+          },
+          {
+            "id": "inv-esg",
+            "name": "ESG equity fund",
+            "balance": 13860,
+            "apy": 7
+          },
+          {
+            "id": "inv-dip",
+            "name": "Tax-advantaged investment account (DIP)",
+            "balance": 1770,
+            "apy": 7
+          },
+          {
+            "id": "inv-dps",
+            "name": "Pension savings (DPS)",
+            "balance": 856,
+            "apy": 6
+          },
+          {
+            "id": "inv-crypto-eth",
+            "name": "Ethereum (ETH)",
+            "balance": 181690,
+            "apy": 0
+          },
+          {
+            "id": "inv-crypto-btc",
+            "name": "Bitcoin (BTC)",
+            "balance": 79471,
+            "apy": 0
+          },
+          {
+            "id": "inv-crypto-other",
+            "name": "Other crypto",
+            "balance": 399.85,
+            "apy": 0
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "name": "Apartment",
+            "value": 196000,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "appreciate",
+            "value_rate": 4.5
+          },
+          {
+            "id": "ta-land",
+            "name": "Land",
+            "value": 182000,
+            "status": "financed",
+            "outstanding_balance": 182000,
+            "installment_frequency": "monthly",
+            "annual_rate": 1.75,
+            "installment_amount": 265.42,
+            "remaining_term": 51,
+            "remaining_term_unit": "months",
+            "value_over_time": "appreciate",
+            "value_rate": 5
+          },
+          {
+            "id": "ta-house",
+            "name": "House",
+            "value": 401000,
+            "status": "financed",
+            "outstanding_balance": 391949,
+            "installment_frequency": "monthly",
+            "annual_rate": 4.5,
+            "installment_amount": 2013.45,
+            "remaining_term": 350,
+            "remaining_term_unit": "months",
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
+          },
+          {
+            "id": "ta-car",
+            "name": "Car",
+            "value": 31000,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "depreciate",
+            "value_rate": 20
+          },
+          {
+            "id": "ta-car-2",
+            "name": "Second car",
+            "value": 5200,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "depreciate",
+            "value_rate": 5
+          }
+        ],
+        "liabilities": [],
+        "incomes": [
+          {
+            "id": "past-income",
+            "name": "After-tax income (estimated from statements)",
+            "amount": 8200,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "inflation_adjusted": true,
+            "change_over_time": "none"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "name": "Expenses (estimated from statements)",
+            "amount": 5240,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "inflation_adjusted": true,
+            "change_over_time": "none"
+          }
+        ],
+        "transfers": []
+      }
+    },
+    {
+      "id": "06b2b72d-a69c-48e2-8c1c-2f49edfd565d",
+      "name": "50 EUR a day into the S&P 500, dividends reinvested",
+      "notes": "50 EUR a day from July 2019, rising with inflation, entered as 350 a week. Dividends are reinvested, so it grows at the total return of 10 % a year.",
+      "start_date": "2019-07-01",
+      "end_date": "2074-11-01",
+      "inflation_rate": 0.02,
+      "cash_amount": 0,
+      "investments": [
+        {
+          "id": "d6749254-3a9d-4c07-b310-4ad8df37e1a5",
+          "name": "S&P 500 (accumulating)",
+          "balance": 0,
+          "apy": 10,
+          "ter": 0.07
+        }
+      ],
+      "tangible_assets": [],
+      "liabilities": [],
+      "incomes": [
+        {
+          "id": "88671575-e8fe-4117-92d3-119ea7e84bcb",
+          "name": "50 EUR a day",
+          "amount": 350,
+          "schedule": "recurring",
+          "frequency": "weekly",
+          "start": "at_specific_date",
+          "start_year": 2019,
+          "start_month": 7,
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        }
+      ],
+      "expenses": [],
+      "transfers": [
+        {
+          "id": "206c3d7e-9e84-417c-8623-630a5e57890b",
+          "name": "Daily investment (350 a week)",
+          "from_asset_id": "cash",
+          "to_asset_id": "d6749254-3a9d-4c07-b310-4ad8df37e1a5",
+          "amount": 350,
+          "schedule": "recurring",
+          "frequency": "weekly",
+          "start": "at_specific_date",
+          "start_year": 2019,
+          "start_month": 7,
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        }
+      ],
+      "base": {
+        "cash_amount": 2390,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "name": "All Seasons portfolio",
+            "balance": 90156,
+            "apy": 5
+          },
+          {
+            "id": "inv-esg",
+            "name": "ESG equity fund",
+            "balance": 13860,
+            "apy": 7
+          },
+          {
+            "id": "inv-dip",
+            "name": "Tax-advantaged investment account (DIP)",
+            "balance": 1770,
+            "apy": 7
+          },
+          {
+            "id": "inv-dps",
+            "name": "Pension savings (DPS)",
+            "balance": 856,
+            "apy": 6
+          },
+          {
+            "id": "inv-crypto-eth",
+            "name": "Ethereum (ETH)",
+            "balance": 181690,
+            "apy": 0
+          },
+          {
+            "id": "inv-crypto-btc",
+            "name": "Bitcoin (BTC)",
+            "balance": 79471,
+            "apy": 0
+          },
+          {
+            "id": "inv-crypto-other",
+            "name": "Other crypto",
+            "balance": 399.85,
+            "apy": 0
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "name": "Apartment",
+            "value": 196000,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "appreciate",
+            "value_rate": 4.5
+          },
+          {
+            "id": "ta-land",
+            "name": "Land",
+            "value": 182000,
+            "status": "financed",
+            "outstanding_balance": 182000,
+            "installment_frequency": "monthly",
+            "annual_rate": 1.75,
+            "installment_amount": 265.42,
+            "remaining_term": 51,
+            "remaining_term_unit": "months",
+            "value_over_time": "appreciate",
+            "value_rate": 5
+          },
+          {
+            "id": "ta-house",
+            "name": "House",
+            "value": 401000,
+            "status": "financed",
+            "outstanding_balance": 391949,
+            "installment_frequency": "monthly",
+            "annual_rate": 4.5,
+            "installment_amount": 2013.45,
+            "remaining_term": 350,
+            "remaining_term_unit": "months",
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
+          },
+          {
+            "id": "ta-car",
+            "name": "Car",
+            "value": 31000,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "depreciate",
+            "value_rate": 20
+          },
+          {
+            "id": "ta-car-2",
+            "name": "Second car",
+            "value": 5200,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "depreciate",
+            "value_rate": 5
+          }
+        ],
+        "liabilities": [],
+        "incomes": [
+          {
+            "id": "past-income",
+            "name": "After-tax income (estimated from statements)",
+            "amount": 8200,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "inflation_adjusted": true,
+            "change_over_time": "none"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "name": "Expenses (estimated from statements)",
+            "amount": 5240,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "inflation_adjusted": true,
+            "change_over_time": "none"
+          }
+        ],
+        "transfers": []
+      }
+    },
+    {
+      "id": "370b558d-df3a-40ba-ae6d-8c1f02cb88c9",
+      "name": "Invest 1 400 a month for 20 years, then live off it",
+      "notes": "The plan an investment platform proposed: a monthly contribution into one of its managed portfolios for twenty years, then a monthly withdrawal that pays the living costs.",
+      "start_date": "2023-08-01",
+      "end_date": "2074-11-01",
+      "inflation_rate": 0,
+      "cash_amount": 0,
+      "investments": [
+        {
+          "id": "3ee8039b-9f66-4dc6-b1f0-01dafac3978a",
+          "name": "Managed portfolio",
+          "balance": 0,
+          "apy": 7.9,
+          "ter": 0.35,
+          "success_fee": 10
+        }
+      ],
+      "tangible_assets": [],
+      "liabilities": [],
+      "incomes": [
+        {
+          "id": "07e49bf1-9c1a-4aeb-b984-a21614062e58",
+          "name": "Monthly contribution",
+          "amount": 1400,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2023,
+          "start_month": 8,
+          "end": "at_specific_date",
+          "end_year": 2043,
+          "end_month": 7,
+          "change_over_time": "none"
+        }
+      ],
+      "expenses": [
+        {
+          "id": "5a8ca6c0-b968-421c-814a-3441a17a1e5e",
+          "name": "Living costs",
+          "amount": 2800,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2043,
+          "start_month": 8,
+          "end": "never",
+          "change_over_time": "none"
+        }
+      ],
+      "transfers": [
+        {
+          "id": "f215dbe3-e027-47a6-b77b-0f02dff6d2bf",
+          "name": "Monthly investment",
+          "from_asset_id": "cash",
+          "to_asset_id": "3ee8039b-9f66-4dc6-b1f0-01dafac3978a",
+          "amount": 1400,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2023,
+          "start_month": 8,
+          "end": "at_specific_date",
+          "end_year": 2043,
+          "end_month": 7,
+          "change_over_time": "none"
+        },
+        {
+          "id": "e95edd64-2743-4487-ba0a-66c2dc425939",
+          "name": "Cash reserve",
+          "from_asset_id": "3ee8039b-9f66-4dc6-b1f0-01dafac3978a",
+          "to_asset_id": "cash",
+          "amount": 16800,
+          "schedule": "one_time",
+          "transaction_year": 2043,
+          "transaction_month": 7
+        },
+        {
+          "id": "a65be21c-142f-44e7-9bea-8ff6471ae8a4",
+          "name": "Withdrawal",
+          "from_asset_id": "3ee8039b-9f66-4dc6-b1f0-01dafac3978a",
+          "to_asset_id": "cash",
+          "amount": 2800,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2043,
+          "start_month": 8,
+          "end": "never",
+          "change_over_time": "none"
+        }
+      ],
+      "base": {
+        "cash_amount": 2390,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "name": "All Seasons portfolio",
+            "balance": 90156,
+            "apy": 5
+          },
+          {
+            "id": "inv-esg",
+            "name": "ESG equity fund",
+            "balance": 13860,
+            "apy": 7
+          },
+          {
+            "id": "inv-dip",
+            "name": "Tax-advantaged investment account (DIP)",
+            "balance": 1770,
+            "apy": 7
+          },
+          {
+            "id": "inv-dps",
+            "name": "Pension savings (DPS)",
+            "balance": 856,
+            "apy": 6
+          },
+          {
+            "id": "inv-crypto-eth",
+            "name": "Ethereum (ETH)",
+            "balance": 181690,
+            "apy": 0
+          },
+          {
+            "id": "inv-crypto-btc",
+            "name": "Bitcoin (BTC)",
+            "balance": 79471,
+            "apy": 0
+          },
+          {
+            "id": "inv-crypto-other",
+            "name": "Other crypto",
+            "balance": 399.85,
+            "apy": 0
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "name": "Apartment",
+            "value": 196000,
+            "status": "fully_owned",
+            "remaining_term_unit": "years"
+          },
+          {
+            "id": "ta-land",
+            "name": "Land",
+            "value": 182000,
+            "status": "financed",
+            "outstanding_balance": 182000,
+            "installment_frequency": "monthly",
+            "annual_rate": 1.75,
+            "installment_amount": 265.42,
+            "remaining_term": 3,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-house",
+            "name": "House",
+            "value": 401000,
+            "status": "financed",
+            "outstanding_balance": 391949,
+            "installment_frequency": "monthly",
+            "annual_rate": 4.5,
+            "installment_amount": 2013.45,
+            "remaining_term": 350,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car",
+            "name": "Car",
+            "value": 31000,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "depreciate",
+            "value_rate": 20
+          },
+          {
+            "id": "ta-car-2",
+            "name": "Second car",
+            "value": 5200,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "depreciate",
+            "value_rate": 5
+          }
+        ],
+        "liabilities": [],
+        "incomes": [
+          {
+            "id": "past-income",
+            "name": "After-tax income (estimated from statements)",
+            "amount": 8200,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "inflation_adjusted": true,
+            "change_over_time": "none"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "name": "Expenses (estimated from statements)",
+            "amount": 5240,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "inflation_adjusted": true,
+            "change_over_time": "none"
+          }
+        ],
+        "transfers": []
+      }
+    },
+    {
+      "id": "c148c2ba-4ef9-4a69-832d-d31ae5e11809",
+      "name": "Move crypto into managed portfolios, withdraw from 40",
+      "notes": "What-if from the 1 October 2025 snapshot: most of the crypto moves into an investment platform's managed Long-term and All Seasons portfolios, which pay a monthly withdrawal from 40. Income covers the rest, the land is sold in 2030, and DPS and DIP run to 65.",
+      "start_date": "2025-10-01",
+      "end_date": "2074-11-01",
+      "inflation_rate": 0.02,
+      "cash_amount": 1709,
+      "investments": [
+        {
+          "id": "inv-all-seasons",
+          "name": "All Seasons portfolio",
+          "balance": 107148,
+          "apy": 5.4,
+          "ter": 0.35,
+          "success_fee": 10
+        },
+        {
+          "id": "inv-esg",
+          "name": "ESG equity fund",
+          "balance": 12440,
+          "apy": 7
+        },
+        {
+          "id": "inv-dps",
+          "name": "Pension savings (DPS)",
+          "balance": 164.08,
+          "apy": 6
+        },
+        {
+          "id": "inv-dip",
+          "name": "Tax-advantaged investment account (DIP)",
+          "balance": 0,
+          "apy": 7
+        },
+        {
+          "id": "inv-crypto-eth",
+          "name": "Ethereum (ETH)",
+          "balance": 287190,
+          "apy": 0
+        },
+        {
+          "id": "inv-crypto-btc",
+          "name": "Bitcoin (BTC)",
+          "balance": 109665,
+          "apy": 0
+        },
+        {
+          "id": "inv-crypto-other",
+          "name": "Other crypto",
+          "balance": 202.74,
+          "apy": 0
+        },
+        {
+          "id": "4dcdfa2d-cd5c-49a6-9dd9-be0e2a3a0c53",
+          "name": "Long-term portfolio",
+          "balance": 0,
+          "apy": 7.9,
+          "ter": 0.35,
+          "success_fee": 10
+        },
+        {
+          "id": "e941552f-70d4-4e8a-a194-821e8715c3bf",
+          "name": "Short-term portfolio",
+          "balance": 0,
+          "apy": 2,
+          "ter": 0.35,
+          "success_fee": 10
+        }
+      ],
+      "tangible_assets": [
+        {
+          "id": "ta-flat",
+          "name": "Apartment",
+          "value": 198000,
+          "status": "fully_owned",
+          "remaining_term_unit": "years",
+          "value_over_time": "appreciate",
+          "value_rate": 4.5
+        },
+        {
+          "id": "ta-land",
+          "name": "Land",
+          "value": 182000,
+          "status": "financed",
+          "outstanding_balance": 182000,
+          "installment_frequency": "monthly",
+          "annual_rate": 1.75,
+          "installment_amount": 265.42,
+          "remaining_term": 63,
+          "remaining_term_unit": "months",
+          "sale": "at_specific_date",
+          "sale_year": 2030,
+          "sale_month": 12,
+          "value_over_time": "appreciate",
+          "value_rate": 5
+        },
+        {
+          "id": "ta-house",
+          "name": "House",
+          "value": 401000,
+          "status": "financed",
+          "outstanding_balance": 398297,
+          "installment_frequency": "monthly",
+          "annual_rate": 4.5,
+          "installment_amount": 2013.45,
+          "remaining_term": 362,
+          "remaining_term_unit": "months",
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
+        },
+        {
+          "id": "ta-car",
+          "name": "Car",
+          "value": 38700,
+          "status": "fully_owned",
+          "remaining_term_unit": "years",
+          "value_over_time": "depreciate",
+          "value_rate": 20
+        },
+        {
+          "id": "ta-car-2",
+          "name": "Second car",
+          "value": 5500,
+          "status": "fully_owned",
+          "remaining_term_unit": "years",
+          "value_over_time": "depreciate",
+          "value_rate": 5
+        }
+      ],
+      "liabilities": [
+        {
+          "id": "loan-flat",
+          "name": "Loan: Apartment",
+          "outstanding_balance": 16400,
+          "installment_frequency": "monthly",
+          "annual_rate": 0,
+          "installment_amount": 0,
+          "remaining_term": 0,
+          "pay_off": "at_specific_date",
+          "pay_off_year": 2025,
+          "pay_off_month": 12
+        }
+      ],
+      "incomes": [
+        {
+          "id": "past-income",
+          "name": "After-tax income (estimated from statements)",
+          "amount": 5840,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "immediately",
+          "end": "when_age_is",
+          "end_age": 40,
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        },
+        {
+          "id": "6da3c028-6679-4f1e-8f8a-daa3e056583f",
+          "name": "Income from age 40",
+          "amount": 2000,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 40,
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        },
+        {
+          "id": "2f27c4e7-456c-4adc-886b-6ac403b0f4ff",
+          "name": "Income from age 40 for the mortgage and pension savings",
+          "amount": 2173,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 40,
+          "end": "at_specific_date",
+          "end_year": 2055,
+          "end_month": 2,
+          "inflation_adjusted": false,
+          "change_over_time": "none"
+        }
+      ],
+      "expenses": [
+        {
+          "id": "past-expenses",
+          "name": "Expenses (matched to income)",
+          "amount": 3400,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "immediately",
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        }
+      ],
+      "transfers": [
+        {
+          "id": "273babbe-05df-4a2a-adb2-375969d06146",
+          "name": "Cash reserve",
+          "from_asset_id": "inv-crypto-eth",
+          "to_asset_id": "cash",
+          "amount": 26000,
+          "schedule": "one_time",
+          "transaction_year": 2025,
+          "transaction_month": 10
+        },
+        {
+          "id": "897e39a5-f59e-404f-8bc7-791ea32b3a48",
+          "name": "Sell the stocks",
+          "from_asset_id": "inv-all-seasons",
+          "to_asset_id": "cash",
+          "amount": 25200,
+          "schedule": "one_time",
+          "transaction_year": 2025,
+          "transaction_month": 12
+        },
+        {
+          "id": "df59db4d-cb87-40ad-a382-9eeb995a84aa",
+          "name": "Crypto to Long-term portfolio",
+          "from_asset_id": "inv-crypto-eth",
+          "to_asset_id": "4dcdfa2d-cd5c-49a6-9dd9-be0e2a3a0c53",
+          "amount": 240000,
+          "schedule": "one_time",
+          "transaction_year": 2025,
+          "transaction_month": 10
+        },
+        {
+          "id": "fbbc431a-70ac-4daa-bcb6-64d74c67f880",
+          "name": "Crypto to All Seasons portfolio",
+          "from_asset_id": "inv-crypto-btc",
+          "to_asset_id": "inv-all-seasons",
+          "amount": 92000,
+          "schedule": "one_time",
+          "transaction_year": 2025,
+          "transaction_month": 10
+        },
+        {
+          "id": "0a4a4870-0fd7-4411-8508-a51d3e152982",
+          "name": "Long-term to All Seasons",
+          "from_asset_id": "4dcdfa2d-cd5c-49a6-9dd9-be0e2a3a0c53",
+          "to_asset_id": "inv-all-seasons",
+          "amount": 1400,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "immediately",
+          "end": "never",
+          "change_over_time": "none"
+        },
+        {
+          "id": "5449fddb-cee9-43d6-8eff-64f892b865bb",
+          "name": "All Seasons to Short-term",
+          "from_asset_id": "inv-all-seasons",
+          "to_asset_id": "e941552f-70d4-4e8a-a194-821e8715c3bf",
+          "amount": 1400,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 37,
+          "end": "never",
+          "change_over_time": "none"
+        },
+        {
+          "id": "273f23bf-bc0e-47f4-9b96-960936a4d4f2",
+          "name": "Withdrawal",
+          "from_asset_id": "e941552f-70d4-4e8a-a194-821e8715c3bf",
+          "to_asset_id": "cash",
+          "amount": 1400,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 40,
+          "end": "never",
+          "change_over_time": "none"
+        },
+        {
+          "id": "4163ed42-41c3-4dd7-a835-66fd0659529e",
+          "name": "DPS contribution",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-dps",
+          "amount": 40,
+          "inflation_adjusted": false,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2025,
+          "start_month": 10,
+          "end": "when_age_is",
+          "end_age": 65,
+          "change_over_time": "none"
+        },
+        {
+          "id": "c334c50d-0125-4e52-a937-27dcd1b759ce",
+          "name": "DIP contribution",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-dip",
+          "amount": 120,
+          "inflation_adjusted": false,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2025,
+          "start_month": 12,
+          "end": "when_age_is",
+          "end_age": 65,
+          "change_over_time": "none"
+        },
+        {
+          "id": "bbcc40fc-f7e7-4bdf-8c6a-bc8ffb1f63c1",
+          "name": "DPS to Long-term portfolio",
+          "from_asset_id": "inv-dps",
+          "to_asset_id": "4dcdfa2d-cd5c-49a6-9dd9-be0e2a3a0c53",
+          "amount": 0,
+          "transfer_all": true,
+          "schedule": "one_time",
+          "transaction_year": 2054,
+          "transaction_month": 11
+        },
+        {
+          "id": "a51138ae-c30d-4518-9bc5-34b7d4625644",
+          "name": "DIP to Long-term portfolio",
+          "from_asset_id": "inv-dip",
+          "to_asset_id": "4dcdfa2d-cd5c-49a6-9dd9-be0e2a3a0c53",
+          "amount": 0,
+          "transfer_all": true,
+          "schedule": "one_time",
+          "transaction_year": 2054,
+          "transaction_month": 11
+        }
+      ],
+      "base": {
+        "cash_amount": 1709,
+        "investments": [
+          {
+            "id": "inv-all-seasons",
+            "name": "All Seasons portfolio",
+            "balance": 107148,
+            "apy": 5
+          },
+          {
+            "id": "inv-esg",
+            "name": "ESG equity fund",
+            "balance": 12440,
+            "apy": 7
+          },
+          {
+            "id": "inv-dps",
+            "name": "Pension savings (DPS)",
+            "balance": 164.08,
+            "apy": 6
+          },
+          {
+            "id": "inv-crypto-eth",
+            "name": "Ethereum (ETH)",
+            "balance": 287190,
+            "apy": 0
+          },
+          {
+            "id": "inv-crypto-btc",
+            "name": "Bitcoin (BTC)",
+            "balance": 109665,
+            "apy": 0
+          },
+          {
+            "id": "inv-crypto-other",
+            "name": "Other crypto",
+            "balance": 202.74,
+            "apy": 0
+          }
+        ],
+        "tangible_assets": [
+          {
+            "id": "ta-flat",
+            "name": "Apartment",
+            "value": 198000,
+            "status": "fully_owned",
+            "remaining_term_unit": "years"
+          },
+          {
+            "id": "ta-land",
+            "name": "Land",
+            "value": 182000,
+            "status": "financed",
+            "outstanding_balance": 182000,
+            "installment_frequency": "monthly",
+            "annual_rate": 1.75,
+            "installment_amount": 265.42,
+            "remaining_term": 63,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-house",
+            "name": "House",
+            "value": 401000,
+            "status": "financed",
+            "outstanding_balance": 398297,
+            "installment_frequency": "monthly",
+            "annual_rate": 4.5,
+            "installment_amount": 2013.45,
+            "remaining_term": 362,
+            "remaining_term_unit": "months"
+          },
+          {
+            "id": "ta-car",
+            "name": "Car",
+            "value": 38700,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "depreciate",
+            "value_rate": 20
+          },
+          {
+            "id": "ta-car-2",
+            "name": "Second car",
+            "value": 5500,
+            "status": "fully_owned",
+            "remaining_term_unit": "years",
+            "value_over_time": "depreciate",
+            "value_rate": 5
+          }
+        ],
+        "liabilities": [
+          {
+            "id": "loan-flat",
+            "name": "Loan: Apartment",
+            "outstanding_balance": 16400,
+            "installment_frequency": "monthly",
+            "annual_rate": 0,
+            "installment_amount": 0,
+            "remaining_term": 0
+          }
+        ],
+        "incomes": [
+          {
+            "id": "past-income",
+            "name": "After-tax income (estimated from statements)",
+            "amount": 5840,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "inflation_adjusted": true,
+            "change_over_time": "none"
+          }
+        ],
+        "expenses": [
+          {
+            "id": "past-expenses",
+            "name": "Expenses (estimated from statements)",
+            "amount": 4370,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "inflation_adjusted": true,
+            "change_over_time": "none"
+          }
+        ],
+        "transfers": []
+      }
+    }
+  ]
+}

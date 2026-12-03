@@ -568,6 +568,14 @@ export const profileInvestmentSchema = z
     apy: z.number(),
     // Total expense ratio (annual %): drag on compounding APY.
     ter: z.number().optional(),
+    // Success fee (%): the share of a year's gain, after the TER and the
+    // ongoing entry fee, that is taken as a fee. A year without a gain has none.
+    success_fee: z.number().optional(),
+    // Dividend yield (annual %): the share of the balance a projection pays
+    // out into cash each year, on top of the growth at `apy`.
+    dividend_yield: z.number().optional(),
+    // Tax rate (%) on the dividend: taken off each one before it reaches cash.
+    dividend_tax_rate: z.number().min(0).max(100).optional(),
     // Entry fee charged when money is transferred INTO this investment. The
     // payment type controls whether the fee is deducted up front from the
     // deposit, spread out over the holding period (ongoing), or split 40/60.
@@ -767,6 +775,12 @@ function isRealCalendarDate(dateOnly: string): boolean {
   )
 }
 
+// A zero-padded `YYYY-MM-DD` naming a real calendar day.
+const dateOnlySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isRealCalendarDate)
+
 // A point-in-time record of a user's finances: every balance that makes up net
 // worth, plus the recurring cash flows that were running on the date. The
 // profile itself holds the figures as they stood on the most recent snapshot's
@@ -786,12 +800,13 @@ export const snapshotSchema = z.object({
   // The components must also form a real calendar date — a shape-valid
   // `2026-13-40` would sort past December and roll into another month when
   // parsed, silently shifting history.
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .refine(isRealCalendarDate),
+  date: dateOnlySchema,
+  // A missing `cash_amount`, an investment entry with no `balance`, or a
+  // tangible asset entry with no `value`, records an unknown figure:
+  // `resolveSnapshots` in `snapshots.ts` calculates it on read. An investment
+  // or asset with no entry at all was not held.
   cash_amount: z.number().optional(),
-  investments: z.array(z.object({ id: z.string(), balance: z.number() })).optional(),
+  investments: z.array(z.object({ id: z.string(), balance: z.number().optional() })).optional(),
   // Financed assets carry their debt alongside the value so a snapshot's net
   // worth can be computed without consulting the current profile. The remaining
   // term rides along with every recorded debt: it moves with the balance —
@@ -803,7 +818,7 @@ export const snapshotSchema = z.object({
     .array(
       z.object({
         id: z.string(),
-        value: z.number(),
+        value: z.number().optional(),
         outstanding_balance: z.number().optional(),
         remaining_term: z.number().optional(),
         remaining_term_unit: remainingTermUnitSchema.optional(),
@@ -829,6 +844,20 @@ export const snapshotSchema = z.object({
     .optional(),
   expenses: z
     .array(z.object({ id: z.string(), amount: z.number(), frequency: frequencySchema }))
+    .optional(),
+  // Recurring transfers as they stood on the date, each a rate between two
+  // balances. They are taken to have run over the period the snapshot closes
+  // (docs/product/past-transfers.md).
+  transfers: z
+    .array(
+      z.object({
+        id: z.string(),
+        from_asset_id: z.string(),
+        to_asset_id: z.string(),
+        amount: z.number(),
+        frequency: frequencySchema,
+      }),
+    )
     .optional(),
 })
 
@@ -959,6 +988,73 @@ export const transferSchema = z
     }
   })
 
+// A transfer that happened: an amount that moved between two of the user's
+// balances on a date. History, like a snapshot: it explains the change between
+// two recorded balances and never moves one (docs/product/past-transfers.md).
+export const pastTransferSchema = z
+  .object({
+    id: z.string(),
+    date: dateOnlySchema,
+    name: z.string().optional(),
+    from_asset_id: z
+      .string()
+      .min(1, { error: () => get(_)('validation.transfer_endpoint_required') }),
+    to_asset_id: z
+      .string()
+      .min(1, { error: () => get(_)('validation.transfer_endpoint_required') }),
+    amount: z.number().positive(),
+  })
+  .superRefine((obj, ctx) => {
+    if (obj.from_asset_id === obj.to_asset_id) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['to_asset_id'],
+        message: get(_)('validation.transfer_same_endpoints'),
+      })
+    }
+  })
+
+// What an investment (`id`), held or past, held at the start of a date before
+// its first snapshot, zero for one opened that day. History: its past transfers are
+// measured from then on (docs/product/past-transfers.md).
+export const investmentOpeningSchema = z.object({
+  id: z.string(),
+  date: dateOnlySchema,
+  balance: z.number().min(0),
+})
+
+// What one investment (`investment_id`), held or past, was worth at the end of
+// a past date. History: a recorded balance its performance is measured
+// between, in no snapshot and no net worth figure
+// (docs/product/past-transfers.md).
+export const pastBalanceSchema = z.object({
+  id: z.string(),
+  investment_id: z.string().min(1),
+  date: dateOnlySchema,
+  balance: z.number().min(0),
+})
+
+// An investment the user no longer holds: closed on a date, with whatever was
+// left in it. History only: it is in no balance, snapshot or projection, and
+// is measured from its opening to its closing
+// (docs/product/past-transfers.md).
+export const pastInvestmentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  closed_on: dateOnlySchema,
+  // Absent means nothing was left.
+  closing_balance: z.number().min(0).optional(),
+})
+
+// The date up to which every transfer into and out of an investment (`id`) is
+// among the past transfers. Recurring transfers are not assumed up to it, so
+// a payment entered there is not counted twice
+// (docs/product/past-transfers.md).
+const transfersCompleteToSchema = z.object({
+  id: z.string(),
+  date: dateOnlySchema,
+})
+
 /** The 4% rule: the withdrawal rate the FI number assumes until the user sets one. */
 export const DEFAULT_FI_WITHDRAWAL_RATE = 4
 
@@ -1010,6 +1106,33 @@ export const profileFieldsSchema = z.object({
   // the inferred type, so `profileSchema` still converts to JSON Schema for the
   // MCP tools, which a transform makes impossible.
   snapshots: z.array(snapshotSchema).overwrite(normalizeSnapshots).optional(),
+  // Transfers that happened, kept beside the snapshots they explain. Not
+  // planned timing: `transfers` above stays recurring and running.
+  past_transfers: z.array(pastTransferSchema).optional(),
+  // One per investment at most. Kept off the investment itself, which a plan
+  // copies and compares.
+  investment_openings: z.array(investmentOpeningSchema).optional(),
+  past_investments: z.array(pastInvestmentSchema).optional(),
+  // One per investment at most, held or past.
+  past_transfers_complete_to: z.array(transfersCompleteToSchema).optional(),
+  // One per investment and date at most.
+  past_balances: z
+    .array(pastBalanceSchema)
+    .superRefine((balances, ctx) => {
+      const seen = new Set<string>()
+      balances.forEach((entry, index) => {
+        const key = `${entry.investment_id} ${entry.date}`
+        if (seen.has(key)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, 'date'],
+            message: get(_)('validation.past_balance_date_taken'),
+          })
+        }
+        seen.add(key)
+      })
+    })
+    .optional(),
 })
 
 // The financial data a plan holds: the cash it opens with and the items it
@@ -1133,6 +1256,11 @@ export type Profile = z.infer<typeof profileSchema>
 export type Portfolio = z.infer<typeof portfolioSchema>
 export type PlanData = z.infer<typeof planDataSchema>
 export type Transfer = z.infer<typeof transferSchema>
+export type PastTransfer = z.infer<typeof pastTransferSchema>
+export type InvestmentOpening = z.infer<typeof investmentOpeningSchema>
+export type PastInvestment = z.infer<typeof pastInvestmentSchema>
+export type PastBalance = z.infer<typeof pastBalanceSchema>
+export type TransfersCompleteTo = z.infer<typeof transfersCompleteToSchema>
 export type TransferSchedule = z.infer<typeof cashFlowScheduleSchema>
 export type CashFlowSchedule = z.infer<typeof cashFlowScheduleSchema>
 export type StoredData = z.infer<typeof storedDataSchema>

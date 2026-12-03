@@ -1,7 +1,11 @@
+import Decimal from 'decimal.js'
 import { describe, expect, it, vi } from 'vitest'
 
 import { snapshotFinancialData } from './plan-base'
 import {
+  applyEntryFee,
+  atNetReturn,
+  effectiveInvestmentApy,
   getYearlyPlanProjection,
   installmentAmountForLoan,
   summarizeCashFlow,
@@ -2322,6 +2326,61 @@ describe('getYearlyPlanProjection', () => {
     expect(result[0].investments).toBeCloseTo(1060, 6)
   })
 
+  it('takes the success fee off the gain left after the TER', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 1000, apy: 9, ter: 1, success_fee: 10 },
+    ]
+    const result = project(makePlan(), makeProfile({ investments }))
+    // 9 − 1 = 8 % after the TER, less a tenth of it: 7.2 %, from the first month.
+    expect(result[0].investments).toBeCloseTo(1072, 6)
+    expect(result[1].investments).toBeCloseTo(1072 * 1.072, 6)
+  })
+
+  it('takes the success fee off the gain left after an ongoing entry fee', () => {
+    const fund: ProfileInvestment = {
+      id: 'i1',
+      name: 'Fund',
+      balance: 1000,
+      apy: 9,
+      ter: 1,
+      entry_fee: 2,
+      entry_fee_type: 'ongoing',
+      success_fee: 50,
+    }
+    // 9 − 1 − 2 = 6 %, half of it kept.
+    expect(effectiveInvestmentApy(fund).toString()).toBe('3')
+  })
+
+  it('compounds 6.4 % with a 0.25 % TER and a 15 % success fee at 5.2275 %', () => {
+    const fund: ProfileInvestment = {
+      id: 'i1',
+      name: 'Fund',
+      balance: 0,
+      apy: 6.4,
+      ter: 0.25,
+      success_fee: 15,
+    }
+    expect(effectiveInvestmentApy(fund).toString()).toBe('5.2275')
+  })
+
+  it('charges no success fee in a year without a gain', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 1000, apy: 1, ter: 3, success_fee: 10 },
+    ]
+    const result = project(makePlan(), makeProfile({ investments }))
+    // 1 − 3 = −2 %: a loss, so nothing is taken.
+    expect(result[0].investments).toBeCloseTo(980, 6)
+  })
+
+  it('takes the whole gain and no more when the success fee is over 100 %', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 1000, apy: 5, success_fee: 150 },
+    ]
+    const result = project(makePlan(), makeProfile({ investments }))
+    expect(result[0].investments).toBeCloseTo(1000, 6)
+    expect(result[1].investments).toBeCloseTo(1000, 6)
+  })
+
   it('floors the effective APY at −100 % so extreme fees decay the balance to 0', () => {
     // TER + ongoing fee = 250 % ≫ 100 + APY: without the floor the yearly
     // multiplier would be 1 + (5 − 250)/100 = −1.45 and the balance would
@@ -2341,6 +2400,68 @@ describe('getYearlyPlanProjection', () => {
     for (const entry of result) {
       expect(entry.investments).toBe(0)
     }
+  })
+
+  it('grows an investment at a net return with no ongoing fee taken off', () => {
+    const fund: ProfileInvestment = {
+      id: 'i1',
+      name: 'Fund',
+      balance: 1000,
+      apy: 9,
+      ter: 1,
+      entry_fee: 2,
+      entry_fee_type: 'ongoing',
+      success_fee: 50,
+    }
+    const net = atNetReturn(fund, 6.84)
+    expect(effectiveInvestmentApy(net).toString()).toBe('6.84')
+    // An ongoing entry fee is all drag: nothing is left to take from a deposit.
+    expect(applyEntryFee(net, new Decimal(1000)).toString()).toBe('1000')
+    const result = project(makePlan(), makeProfile({ investments: [net] }))
+    expect(result[0].investments).toBeCloseTo(1068.4, 6)
+    expect(result[0].investmentFeesByItem).toEqual([])
+  })
+
+  it('keeps what a deposit is charged when an investment grows at a net return', () => {
+    const base = { id: 'i1', name: 'Fund', balance: 1000, apy: 9, entry_fee: 5 }
+    const upfront: ProfileInvestment = { ...base, entry_fee_type: 'upfront' }
+    const fortySixty: ProfileInvestment = { ...base, entry_fee_type: 'forty-sixty' }
+    for (const fund of [upfront, fortySixty]) {
+      const net = atNetReturn(fund, 4)
+      expect(effectiveInvestmentApy(net).toString()).toBe('4')
+      expect(applyEntryFee(net, new Decimal(1000)).toString()).toBe(
+        applyEntryFee(fund, new Decimal(1000)).toString(),
+      )
+    }
+    // 5 % upfront takes 50 of a 1,000 deposit; forty-sixty takes 40 % of that.
+    expect(applyEntryFee(atNetReturn(upfront, 4), new Decimal(1000)).toString()).toBe('950')
+    expect(applyEntryFee(atNetReturn(fortySixty, 4), new Decimal(1000)).toString()).toBe('980')
+  })
+
+  it('keeps the exit fee and the timing of an investment that grows at a net return', () => {
+    const fund: ProfileInvestment = {
+      id: 'i1',
+      name: 'Fund',
+      balance: 1000,
+      apy: 9,
+      ter: 1,
+      exit_fee: 2,
+      exit_fee_type: 'percentage',
+      exit: 'at_specific_date',
+      exit_year: 2028,
+      exit_month: 6,
+    }
+    expect(atNetReturn(fund, -3.5)).toEqual({
+      id: 'i1',
+      name: 'Fund',
+      balance: 1000,
+      apy: -3.5,
+      exit_fee: 2,
+      exit_fee_type: 'percentage',
+      exit: 'at_specific_date',
+      exit_year: 2028,
+      exit_month: 6,
+    })
   })
 
   it('splits a forty-sixty entry fee 40% upfront + 60% ongoing drag', () => {
@@ -3977,6 +4098,172 @@ describe('per-item cash flows and portfolio value of a year', () => {
     expect(result[0].investmentFeesByItem[0].value).toBeCloseTo(feesOver(0), 6)
     expect(result[0].investmentFeesByItem[0].value).toBeCloseTo(97.79, 2)
     expect(result[1].investmentFeesByItem[0].value).toBeCloseTo(101.71, 2)
+    expect(result[1].cashFlow).toBeCloseTo(-feesOver(12), 6)
+  })
+
+  it('pays a twelfth of the dividend yield into cash each month', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [{ id: 'inv1', name: 'ETF', balance: 12_000, apy: 0, dividend_yield: 2 }],
+      }),
+    )
+    // 2 % of 12 000 is 240 a year: 20 a month, from the first month.
+    expect(result[0].dividendsByItem).toEqual([{ id: 'inv1', name: 'ETF', value: 240 }])
+    expect(result[0].investments).toBeCloseTo(12_000, 6)
+    expect(result[0].cash).toBeCloseTo(240, 6)
+    expect(result[0].totalIncome).toBeCloseTo(240, 6)
+    expect(result[0].cashFlow).toBeCloseTo(240, 6)
+    expect(result[1].cash).toBeCloseTo(480, 6)
+  })
+
+  it('pays each dividend on the balance the month opened with, on top of its growth', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [{ id: 'inv1', name: 'ETF', balance: 10_000, apy: 8, dividend_yield: 2 }],
+      }),
+    )
+    const growth = Math.pow(1.08, 1 / 12)
+    const paidOver = (from: number) =>
+      Array.from(
+        { length: 12 },
+        (_, k) => (10_000 * Math.pow(growth, from + k) * 0.02) / 12,
+      ).reduce((a, b) => a + b)
+    expect(result[0].dividendsByItem[0].value).toBeCloseTo(paidOver(0), 6)
+    expect(result[0].dividendsByItem[0].value).toBeCloseTo(207.23, 2)
+    // The dividend leaves the growth alone: 8 % a year.
+    expect(result[0].investments).toBeCloseTo(10_800, 6)
+    expect(result[1].dividendsByItem[0].value).toBeCloseTo(223.81, 2)
+    expect(result[1].investments).toBeCloseTo(11_664, 6)
+    expect(result[1].cash).toBeCloseTo(paidOver(0) + paidOver(12), 6)
+    expect(result[1].cash).toBeCloseTo(431.04, 2)
+  })
+
+  it('pays a dividend for the months of a first year only', () => {
+    const result = project(
+      makePlan({ start_date: '2025-10-01' }),
+      makeProfile({
+        investments: [{ id: 'inv1', name: 'ETF', balance: 12_000, apy: 0, dividend_yield: 2 }],
+      }),
+    )
+    // October to December: three months at 20.
+    expect(result[0].dividendsByItem).toEqual([{ id: 'inv1', name: 'ETF', value: 60 }])
+    expect(result[1].dividendsByItem).toEqual([{ id: 'inv1', name: 'ETF', value: 240 }])
+  })
+
+  it('pays no dividend on money paid in during the month', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 12_000,
+        investments: [{ id: 'inv1', name: 'ETF', balance: 0, apy: 0, dividend_yield: 2 }],
+        transfers: [
+          {
+            id: 'tr1',
+            name: 'Buy',
+            from_asset_id: 'cash',
+            to_asset_id: 'inv1',
+            amount: 12_000,
+            schedule: 'one_time',
+            transaction_year: 2025,
+            transaction_month: 1,
+            change_over_time: 'none',
+          },
+        ],
+      }),
+    )
+    // Paid in in January, so it earns from February: eleven months at 20.
+    expect(result[0].dividendsByItem).toEqual([{ id: 'inv1', name: 'ETF', value: 220 }])
+  })
+
+  it('takes the dividend tax off a dividend before it reaches cash', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [
+          {
+            id: 'inv1',
+            name: 'ETF',
+            balance: 12_000,
+            apy: 0,
+            dividend_yield: 2,
+            dividend_tax_rate: 15,
+          },
+        ],
+      }),
+    )
+    // The dividend is listed whole; 15 % of its 240 is the tax.
+    expect(result[0].dividendsByItem).toEqual([{ id: 'inv1', name: 'ETF', value: 240 }])
+    expect(result[0].dividendTaxByItem).toEqual([{ id: 'inv1', name: 'ETF', value: 36 }])
+    expect(result[0].totalIncome).toBeCloseTo(240, 6)
+    expect(result[0].cash).toBeCloseTo(204, 6)
+    expect(result[0].cashFlow).toBeCloseTo(204, 6)
+    // The tax leaves the investment alone.
+    expect(result[0].investments).toBeCloseTo(12_000, 6)
+    expect(result[1].cash).toBeCloseTo(408, 6)
+  })
+
+  it('lists no dividend tax without a tax rate or without a dividend', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [
+          { id: 'inv1', name: 'ETF', balance: 12_000, apy: 0, dividend_yield: 2 },
+          { id: 'inv2', name: 'Bonds', balance: 10_000, apy: 3, dividend_tax_rate: 15 },
+        ],
+      }),
+    )
+    expect(result[0].dividendTaxByItem).toEqual([])
+    expect(result[0].cash).toBeCloseTo(240, 6)
+  })
+
+  it('lists no dividend for an investment without a dividend yield', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({ investments: [{ id: 'inv1', name: 'ETF', balance: 10_000, apy: 8 }] }),
+    )
+    expect(result[0].dividendsByItem).toEqual([])
+    expect(result[0].cash).toBeCloseTo(0, 6)
+  })
+
+  it('states each dividend in the money of the month the plan starts', () => {
+    const result = project(
+      makePlan({ inflation_rate: 0.1 }),
+      makeProfile({
+        investments: [{ id: 'inv1', name: 'ETF', balance: 10_000, apy: 0, dividend_yield: 12 }],
+      }),
+    )
+    // 100 a month, each over the prices of its month at 10 % inflation a year.
+    const prices = Math.pow(1.1, 1 / 12)
+    const paid = Array.from({ length: 12 }, (_, k) => 100 / Math.pow(prices, k)).reduce(
+      (a, b) => a + b,
+    )
+    expect(result[0].dividendsByItem[0].value).toBeCloseTo(paid, 6)
+    expect(result[0].dividendsByItem[0].value).toBeCloseTo(1_149.14, 2)
+  })
+
+  it('lists the success fee with the TER in the fees of the investment', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [
+          { id: 'inv1', name: 'ETF', balance: 10_000, apy: 9, ter: 1, success_fee: 10 },
+        ],
+      }),
+    )
+    // Each month the balance grows at 7.2 % a year instead of 9 %: the TER
+    // takes 1 of the 9 and the success fee a tenth of the 8 left.
+    const gross = Math.pow(1.09, 1 / 12)
+    const net = Math.pow(1.072, 1 / 12)
+    const feesOver = (from: number) =>
+      Array.from({ length: 12 }, (_, k) => 10_000 * Math.pow(net, from + k) * (gross - net)).reduce(
+        (a, b) => a + b,
+      )
+    expect(result[0].investmentFeesByItem).toHaveLength(1)
+    expect(result[0].investmentFeesByItem[0].value).toBeCloseTo(feesOver(0), 6)
+    expect(result[0].investmentFeesByItem[0].value).toBeCloseTo(173.06, 2)
+    expect(result[0].investments).toBeCloseTo(10_720, 6)
     expect(result[1].cashFlow).toBeCloseTo(-feesOver(12), 6)
   })
 

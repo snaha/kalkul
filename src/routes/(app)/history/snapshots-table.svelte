@@ -11,6 +11,7 @@
   import * as Table from '$lib/components/ui/table'
   import type { SnapshotRow } from '$lib/snapshot-rows'
   import { appStore } from '$lib/stores/app.svelte'
+  import { cn } from '$lib/utils'
 
   interface Props {
     rows: SnapshotRow[]
@@ -37,18 +38,20 @@
   </Table.Header>
   <Table.Body>
     {#each rows as row (row.date)}
+      <!-- A given figure is bold and a calculated one regular, as in the
+           chart's tooltip. -->
       <Table.Row>
         <Table.Cell class="font-medium">{appStore.formatDateOnly(row.date)}</Table.Cell>
-        <Table.Cell class="text-right tabular-nums">
+        <Table.Cell class={cn('text-right tabular-nums', row.given.totalAssets && 'font-bold')}>
           {appStore.formatNumber(Math.round(row.totalAssets))}
         </Table.Cell>
-        <Table.Cell class="text-right tabular-nums">
+        <Table.Cell class="text-right font-bold tabular-nums">
           {appStore.formatNumber(Math.round(row.liabilities))}
         </Table.Cell>
-        <Table.Cell class="text-right tabular-nums">
+        <Table.Cell class={cn('text-right tabular-nums', row.given.netWorth && 'font-bold')}>
           {appStore.formatNumber(Math.round(row.netWorth))}
         </Table.Cell>
-        <Table.Cell class="text-right tabular-nums">
+        <Table.Cell class={cn('text-right tabular-nums', row.given.fiPercent && 'font-bold')}>
           {row.fiPercent === undefined ? '—' : appStore.formatPercent(row.fiPercent, 0)}
         </Table.Cell>
         <Table.Cell class="p-0 text-right">

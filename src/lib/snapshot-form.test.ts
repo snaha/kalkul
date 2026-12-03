@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { getCurrentProfile } from '$lib/current-values'
 import type { Profile, Snapshot } from '$lib/schemas'
-import { captureSnapshot } from '$lib/snapshots'
+import { captureSnapshot, resolveSnapshots, withSavedSnapshot } from '$lib/snapshots'
 import { parseDateOnly } from '$lib/utils'
 
 import {
@@ -91,10 +91,17 @@ describe('buildSnapshotSections', () => {
 
   test('seeds each field from the snapshot', () => {
     expect(fieldsOf(sections, 'cash')).toEqual([
-      { key: 'cash', itemId: 'cash', label: '', kind: 'cash', value: 20_000 },
+      { key: 'cash', itemId: 'cash', label: '', kind: 'cash', value: 20_000, unknown: false },
     ])
     expect(fieldsOf(sections, 'investments')).toEqual([
-      { key: 'investments:inv1', itemId: 'inv1', label: 'ETF', kind: 'balance', value: 80_000 },
+      {
+        key: 'investments:inv1',
+        itemId: 'inv1',
+        label: 'ETF',
+        kind: 'balance',
+        value: 80_000,
+        unknown: false,
+      },
     ])
     expect(fieldsOf(sections, 'liabilities')).toEqual([
       {
@@ -111,8 +118,22 @@ describe('buildSnapshotSections', () => {
 
   test('gives a financed asset both a value and a debt field', () => {
     expect(fieldsOf(sections, 'tangible_assets')).toEqual([
-      { key: 'tangible_assets:t1', itemId: 't1', label: 'Car', kind: 'value', value: 10_000 },
-      { key: 'tangible_assets:t2', itemId: 't2', label: 'House', kind: 'value', value: 200_000 },
+      {
+        key: 'tangible_assets:t1',
+        itemId: 't1',
+        label: 'Car',
+        kind: 'value',
+        value: 10_000,
+        unknown: false,
+      },
+      {
+        key: 'tangible_assets:t2',
+        itemId: 't2',
+        label: 'House',
+        kind: 'value',
+        value: 200_000,
+        unknown: false,
+      },
       {
         key: 'tangible_assets:t2:debt',
         itemId: 't2',
@@ -285,6 +306,20 @@ describe('snapshotFromFields', () => {
   test('writes the edited amount and the carried frequency for a cash flow', () => {
     const result = snapshotFromFields(SOURCE, sections, { 'incomes:i1': 5_000 }, '2026-06-01')
     expect(result.incomes).toEqual([{ id: 'i1', amount: 5_000, frequency: 'monthly' }])
+  })
+
+  test('carries the recurring transfers the snapshot recorded through untouched', () => {
+    const saving = {
+      id: 'x1',
+      from_asset_id: 'cash',
+      to_asset_id: 'inv1',
+      amount: 950,
+      frequency: 'monthly' as const,
+    }
+    const recorded: Snapshot = { ...SOURCE, transfers: [saving] }
+    expect(snapshotFromFields(recorded, sections, {}, '2026-06-01').transfers).toEqual([saving])
+    const { transfers: _transfers, ...unrecorded } = SOURCE
+    expect(snapshotFromFields(unrecorded, sections, {}, '2026-06-01').transfers).toBeUndefined()
   })
 
   describe('on a snapshot whose cash flows were never recorded', () => {
@@ -477,7 +512,21 @@ describe('seedSnapshotOn', () => {
       liabilities: [],
       incomes: [],
       expenses: [],
+      transfers: [],
     })
+  })
+
+  test('opens a date between two snapshots with the recurring transfers of the later one', () => {
+    // The later snapshot records what ran over the period the new date splits.
+    const saving = {
+      id: 'x1',
+      from_asset_id: 'cash',
+      to_asset_id: 'inv1',
+      amount: 950,
+      frequency: 'monthly' as const,
+    }
+    const history: Profile = { ...STATIC, snapshots: [JAN, { ...JUN, transfers: [saving] }] }
+    expect(seedSnapshotOn(history, '2026-03-01').transfers).toEqual([saving])
   })
 
   test('leaves out an item the earlier snapshot never recorded', () => {
@@ -545,8 +594,22 @@ describe('buildSnapshotSections on a date the snapshot does not record', () => {
     // it, so a field opening at zero would wipe Gold on an untouched Confirm.
     const copy: Snapshot = { ...JAN, date: '2026-07-01' }
     expect(fieldsOf(buildSnapshotSections(HISTORY, copy, '2026-07-01'), 'investments')).toEqual([
-      { key: 'investments:inv1', itemId: 'inv1', label: 'ETF', kind: 'balance', value: 50_000 },
-      { key: 'investments:inv2', itemId: 'inv2', label: 'Gold', kind: 'balance', value: 500 },
+      {
+        key: 'investments:inv1',
+        itemId: 'inv1',
+        label: 'ETF',
+        kind: 'balance',
+        value: 50_000,
+        unknown: false,
+      },
+      {
+        key: 'investments:inv2',
+        itemId: 'inv2',
+        label: 'Gold',
+        kind: 'balance',
+        value: 500,
+        unknown: false,
+      },
     ])
   })
 
@@ -604,5 +667,213 @@ describe('openingDate', () => {
 
   test("keeps the snapshot's own date when editing it", () => {
     expect(openingDate('2026-08-01', ['2026-08-01'], '2026-08-01')).toBe('2026-08-01')
+  })
+})
+
+describe('unknown figures in the snapshot dialog', () => {
+  const investment = { id: 'inv1', name: 'ETF', balance: 3_000, apy: 5 }
+  const JAN: Snapshot = {
+    date: '2026-01-01',
+    cash_amount: 1_000,
+    investments: [{ id: 'inv1', balance: 1_000 }],
+  }
+  const MAR: Snapshot = { date: '2026-03-01', investments: [{ id: 'inv1' }] }
+  const MAY: Snapshot = {
+    date: '2026-05-01',
+    cash_amount: 2_200,
+    investments: [{ id: 'inv1', balance: 3_000 }],
+  }
+  const profile: Profile = {
+    name: 'Alice',
+    email: 'a@example.com',
+    cash_amount: 2_200,
+    investments: [investment],
+    snapshots: [JAN, MAR, MAY],
+  }
+  const fieldOf = (sections: ReturnType<typeof buildSnapshotSections>, key: string) =>
+    sections.flatMap((section) => section.fields).find((field) => field.key === key)
+
+  test('opens an unknown figure at its calculated value', () => {
+    const sections = buildSnapshotSections(profile, MAR, MAR.date)
+    expect(fieldOf(sections, 'cash')?.value).toBe(1_590)
+    expect(fieldOf(sections, 'investments:inv1')?.value).toBe(1_983)
+  })
+
+  test('keeps an untouched unknown figure unknown', () => {
+    const sections = buildSnapshotSections(profile, MAR, MAR.date)
+    const saved = snapshotFromFields(MAR, sections, {}, MAR.date)
+    expect(saved.cash_amount).toBeUndefined()
+    expect(saved.investments).toStrictEqual([{ id: 'inv1' }])
+  })
+
+  test('records a typed figure', () => {
+    const sections = buildSnapshotSections(profile, MAR, MAR.date)
+    const saved = snapshotFromFields(MAR, sections, { cash: 7, 'investments:inv1': 8 }, MAR.date)
+    expect(saved.cash_amount).toBe(7)
+    expect(saved.investments).toEqual([{ id: 'inv1', balance: 8 }])
+  })
+
+  test('seeds a date from the calculated value of the snapshot before it', () => {
+    expect(seedSnapshotOn(profile, '2026-03-02').cash_amount).toBe(1_590)
+  })
+
+  /** The sections of an edit of `source` re-dated to `date`, as the dialog builds them. */
+  const editSections = (history: Profile, source: Snapshot, date: string) =>
+    buildSnapshotSections(
+      history,
+      source,
+      date,
+      editEstimateDate(
+        source.date,
+        date,
+        (history.snapshots ?? []).map((snapshot) => snapshot.date),
+        source.date,
+      ),
+      source.date,
+    )
+
+  /** What History reads on `date` once `saved` is recorded there. */
+  const readsAfterSave = (saved: Snapshot, originalDate?: string) =>
+    resolveSnapshots(withSavedSnapshot(profile, saved, originalDate)).find(
+      (snapshot) => snapshot.date === saved.date,
+    )
+
+  test('opens a re-dated unknown figure at its calculated value on the new date', () => {
+    const sections = editSections(profile, MAR, '2026-04-01')
+    expect(fieldOf(sections, 'cash')?.value).toBe(1_900)
+    expect(fieldOf(sections, 'investments:inv1')?.value).toBe(2_500)
+  })
+
+  test('records a re-dated unknown figure as History reads it on the new date', () => {
+    const sections = editSections(profile, MAR, '2026-04-01')
+    const saved = { ...snapshotWithEdits(MAR, sections, {}), date: '2026-04-01' }
+    expect(saved.cash_amount).toBeUndefined()
+    expect(saved.investments).toStrictEqual([{ id: 'inv1' }])
+    const read = readsAfterSave(saved, MAR.date)
+    expect(read?.cash_amount).toBe(1_900)
+    expect(read?.investments).toEqual([{ id: 'inv1', balance: 2_500 }])
+  })
+
+  test('opens an unknown figure re-dated past the newest snapshot at the profile figure', () => {
+    const sections = editSections(profile, MAR, '2026-06-01')
+    expect(fieldOf(sections, 'cash')?.value).toBe(2_200)
+    expect(fieldOf(sections, 'investments:inv1')?.value).toBe(3_000)
+    const saved = { ...snapshotWithEdits(MAR, sections, {}), date: '2026-06-01' }
+    const read = readsAfterSave(saved, MAR.date)
+    expect(read?.cash_amount).toBe(2_200)
+    expect(read?.investments).toEqual([{ id: 'inv1', balance: 3_000 }])
+  })
+
+  test('records a figure typed over an unknown one in an edit', () => {
+    const sections = editSections(profile, MAR, MAR.date)
+    const saved = snapshotWithEdits(MAR, sections, { cash: 7 })
+    expect(saved.cash_amount).toBe(7)
+    expect(saved.investments).toStrictEqual([{ id: 'inv1' }])
+  })
+
+  test('opens a copied unknown figure at the profile figure on a date past the newest snapshot', () => {
+    const copy: Snapshot = { ...MAR, date: '2026-06-01' }
+    const sections = buildSnapshotSections(profile, copy, '2026-06-01')
+    expect(fieldOf(sections, 'cash')?.value).toBe(2_200)
+    expect(fieldOf(sections, 'investments:inv1')?.value).toBe(3_000)
+    const read = readsAfterSave(snapshotFromFields(copy, sections, {}, '2026-06-01'))
+    expect(read?.cash_amount).toBe(2_200)
+    expect(read?.investments).toEqual([{ id: 'inv1', balance: 3_000 }])
+  })
+
+  test('opens a copied unknown figure at its calculated value on an earlier date', () => {
+    const copy: Snapshot = { ...MAR, date: '2026-06-01' }
+    const sections = buildSnapshotSections(profile, copy, '2026-04-01')
+    expect(fieldOf(sections, 'cash')?.value).toBe(1_900)
+    expect(fieldOf(sections, 'investments:inv1')?.value).toBe(2_500)
+  })
+
+  test('vacates the original date when calculating a re-dated unknown figure', () => {
+    const newest: Snapshot = { date: '2026-05-01', investments: [{ id: 'inv1' }] }
+    const history: Profile = { ...profile, snapshots: [JAN, newest] }
+    const sections = editSections(history, newest, '2026-02-01')
+    expect(fieldOf(sections, 'cash')?.value).toBe(2_200)
+    expect(fieldOf(sections, 'investments:inv1')?.value).toBe(3_000)
+  })
+})
+
+describe('unknown asset values in the snapshot dialog', () => {
+  const house = {
+    id: 't2',
+    name: 'House',
+    value: 182_000,
+    status: 'financed' as const,
+    outstanding_balance: 78_000,
+    installment_frequency: 'monthly' as const,
+    annual_rate: 3,
+    installment_amount: 700,
+    remaining_term: 19,
+  }
+  const JAN: Snapshot = {
+    date: '2026-01-01',
+    cash_amount: 0,
+    tangible_assets: [
+      { id: 't2', value: 170_000, outstanding_balance: 80_000, remaining_term: 20 },
+    ],
+  }
+  const MAR: Snapshot = {
+    date: '2026-03-01',
+    cash_amount: 0,
+    tangible_assets: [{ id: 't2', outstanding_balance: 79_000, remaining_term: 19.8 }],
+  }
+  const MAY: Snapshot = {
+    date: '2026-05-01',
+    cash_amount: 0,
+    tangible_assets: [
+      { id: 't2', value: 182_000, outstanding_balance: 78_000, remaining_term: 19 },
+    ],
+  }
+  const profile: Profile = {
+    name: 'Alice',
+    email: 'a@example.com',
+    cash_amount: 0,
+    tangible_assets: [house],
+    snapshots: [JAN, MAR, MAY],
+  }
+  const sections = buildSnapshotSections(profile, MAR, MAR.date)
+
+  test('opens an unknown value at its calculated value', () => {
+    expect(fieldsOf(sections, 'tangible_assets')).toEqual([
+      {
+        key: 'tangible_assets:t2',
+        itemId: 't2',
+        label: 'House',
+        kind: 'value',
+        value: 175_900,
+        unknown: true,
+      },
+      {
+        key: 'tangible_assets:t2:debt',
+        itemId: 't2',
+        label: 'House',
+        kind: 'debt',
+        remaining_term: 19.8,
+        value: 79_000,
+      },
+    ])
+  })
+
+  test('keeps an untouched unknown value unknown, with its debt', () => {
+    const saved = snapshotFromFields(MAR, sections, {}, MAR.date)
+    expect(saved.tangible_assets).toStrictEqual([
+      {
+        id: 't2',
+        outstanding_balance: 79_000,
+        remaining_term: 19.8,
+        remaining_term_unit: undefined,
+      },
+    ])
+  })
+
+  test('records a typed value', () => {
+    const saved = snapshotFromFields(MAR, sections, { 'tangible_assets:t2': 180_000 }, MAR.date)
+    expect(saved.tangible_assets).toEqual([
+      { id: 't2', value: 180_000, outstanding_balance: 79_000, remaining_term: 19.8 },
+    ])
   })
 })

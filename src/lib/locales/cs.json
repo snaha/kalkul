@@ -52,6 +52,8 @@
         "income": "Příjmy",
         "liabilityInstallments": "Splátky závazků",
         "feesAndTaxes": "Poplatky a daně",
+        "dividendsOf": "{name} – dividendy",
+        "dividendTaxOf": "{name} – daň z dividend",
         "investmentFeesOf": "{name} – poplatky",
         "transferTaxOf": "{name} – daň",
         "propertyTaxOf": "{name} – daň z nemovitosti",
@@ -124,6 +126,11 @@
       "adjustForInflationDescription": "Každý rok zvýší částku o inflační míru projekce, aby si zachovala reálnou hodnotu v čase.",
       "totalExpenseRatio": "Celkové roční náklady",
       "totalExpenseRatioDescription": "Roční náklady fondu. Každý rok se odečítají z APY investice — APY 7 % s TER 1 % se úročí na 6 %.",
+      "dividendYield": "Dividendový výnos",
+      "dividendTaxRate": "Daň z dividend",
+      "dividendYieldDescription": "Podíl zůstatku, který se každý rok vyplatí do hotovosti, navíc k ročnímu výnosu — 10 000 s výnosem 2 % vyplatí za rok 200. Daň se z každé dividendy strhne dřív, než dorazí do hotovosti: při 15 % z těch 200 dorazí 170. Nechte prázdné, pokud se dividendy reinvestují a jsou už součástí ročního výnosu.",
+      "successFee": "Výkonnostní poplatek",
+      "successFeeDescription": "Podíl z ročního zisku, který si správce bere jako poplatek (success fee). Počítá se až po odečtení TER — APY 7 % s TER 1 % a výkonnostním poplatkem 10 % se úročí na 5,4 %. V roce bez zisku se neplatí.",
       "entryFee": "Vstupní poplatek",
       "entryFeePaymentType": "Způsob platby",
       "entryFeeOngoing": "Průběžně",
@@ -194,6 +201,17 @@
       "interestDescription": "Složený úrok se přičítá k předchozím úrokům podle zvolené frekvence; jednoduchý úrok se počítá pouze ze zůstatku jistiny. Denní úročení dává nejvyšší efektivní sazbu.",
       "insufficientFundsTooltip": "Zdroj nemá v některém roce této projekce dostatek prostředků.",
       "firstErrorTooltip": "První upozornění na nedostatek prostředků se objevuje v roce {year}.",
+      "recordedOn": "Zaznamenáno {date}",
+      "recorded": "Zaznamenáno",
+      "againstPlan": "Oproti plánu",
+      "actualReturns": {
+        "label": "Skutečné výnosy",
+        "description": "Každá investice zaznamenaná alespoň tři roky roste ročním výnosem, který ukazují její zůstatky, po poplatcích, místo ročního výnosu a poplatků, které jste zadali.",
+        "actual": "Skutečný",
+        "kept": "Investice zaznamenaná kratší dobu než tři roky, nebo vůbec, si ponechává svůj roční výnos.",
+        "perYearSince": "Skutečný výnos: {percent} ročně od {date}",
+        "soFarSince": "Skutečný výnos: {percent} dosud, od {date}"
+      },
       "transferStartDescription": "Kdy plánujete tento převod zahájit.",
       "transferEndDescription": "Kdy plánujete tento převod ukončit.",
       "transferChangeDescription": "Jak se částka tohoto převodu mění v průběhu projekce.",
@@ -487,6 +505,112 @@
         "sectionEmpty": "Není co zaznamenat — nejdřív přidejte položky ve svých finančních údajích.",
         "confirm": "Potvrdit",
         "resetValues": "Obnovit hodnoty"
+      },
+      "performance": {
+        "title": "Výkonnost investic",
+        "description": "Kolik každá investice vynesla mezi svým prvním a posledním zaznamenaným zůstatkem po odečtení peněz, které jste do ní vložili nebo z ní vybrali. Přidejte minulé zůstatky nebo počáteční zůstatek, aby měření sahalo před první snímek.",
+        "investment": "Investice",
+        "paidIn": "Vloženo",
+        "costBasis": "Pořizovací cena",
+        "gain": "Zisk",
+        "return": "Výnos",
+        "since": "Od {date}",
+        "perYear": "{percent} ročně",
+        "soFar": "{percent} dosud",
+        "recurringUnrecorded": "Některé snímky byly uloženy dříve, než se začaly zaznamenávat pravidelné převody, takže jejich vklady nejsou započteny. Přidejte je jako minulé převody, aby čísla odpovídala.",
+        "notMeasured": "Potřebuje dva zaznamenané zůstatky nebo počáteční zůstatek",
+        "sinceOpening": "Od {date} (počáteční zůstatek)",
+        "measuredTo": "Měřeno do {date}: pozdější převody nejsou známé",
+        "rowActions": "Akce pro položku {name}",
+        "setOpening": "Nastavit počáteční zůstatek",
+        "editOpening": "Upravit počáteční zůstatek",
+        "removeOpening": "Odebrat počáteční zůstatek",
+        "openingDialog": {
+          "title": "Počáteční zůstatek položky {name}",
+          "description": "Kolik tato investice držela na začátku dne před svým prvním zaznamenaným zůstatkem. Minulé převody od toho dne se pak započítají. Zadejte 0, pokud jste ji ten den založili.",
+          "balance": "Zůstatek",
+          "dateTooLate": "Datum musí být před prvním zaznamenaným zůstatkem této investice ({date}).",
+          "dateInFuture": "Počáteční zůstatek nemůže mít datum v budoucnosti."
+        },
+        "addPast": "Přidat minulou investici",
+        "closedPeriod": "{from} – {to}, uzavřeno",
+        "deletePastConfirm": "Smazat položku {name}? Její minulé převody zůstanou v seznamu.",
+        "pastDialog": {
+          "addTitle": "Přidat minulou investici",
+          "editTitle": "Upravit minulou investici",
+          "description": "Investice, kterou už nedržíte. Měří se od otevření po uzavření s minulými převody mezi nimi a nezapočítává se do žádného zůstatku ani čistého jmění.",
+          "name": "Název",
+          "openedOn": "Otevřeno",
+          "openingBalance": "Zůstatek při otevření",
+          "closedOn": "Uzavřeno",
+          "closingBalance": "Zůstatek při uzavření",
+          "datesInverted": "Datum uzavření musí být po datu otevření.",
+          "closedInFuture": "Minulá investice nemůže být uzavřena v budoucnosti."
+        },
+        "completeTo": "Převody úplné do {date}",
+        "completeToMenu": "Převody úplné do",
+        "clearCompleteTo": "Zrušit úplnost převodů",
+        "completeDialog": {
+          "title": "Minulé převody položky {name} jsou úplné do",
+          "description": "Všechny převody do této investice a z ní až do tohoto data jsou v seznamu minulých převodů. Pravidelné převody se pak před tímto datem nepředpokládají, takže se nic nezapočítá dvakrát.",
+          "dateInFuture": "Datum nemůže být v budoucnosti."
+        },
+        "showDetails": "Zobrazit zůstatky a minulé převody položky {name}",
+        "hideDetails": "Skrýt zůstatky a minulé převody položky {name}",
+        "transfersHeading": "Minulé převody ({count})",
+        "noTransfers": "Tato investice zatím nemá žádné minulé převody.",
+        "transferIn": "Z: {name}",
+        "transferOut": "Do: {name}",
+        "balances": {
+          "heading": "Zaznamenané zůstatky ({count})",
+          "add": "Přidat zůstatek",
+          "empty": "Tato investice zatím nemá žádný zaznamenaný zůstatek.",
+          "balance": "Zůstatek",
+          "source": {
+            "opening": "Počáteční zůstatek",
+            "snapshot": "Snímek",
+            "closing": "Uzavření"
+          },
+          "chartLabel": "Zůstatek položky {name} v čase",
+          "legendBalance": "Zůstatek",
+          "legendInvested": "Počáteční zůstatek plus vloženo",
+          "rowActions": "Akce pro zůstatek z {date}",
+          "deleteConfirm": "Smazat zůstatek z {date}? Tuto akci nelze vrátit zpět.",
+          "uncounted": "Nezapočteno: stejný den zaznamenává snímek, nebo datum není před uzavřením.",
+          "dialog": {
+            "addTitle": "Přidat minulý zůstatek položky {name}",
+            "editTitle": "Upravit minulý zůstatek položky {name}",
+            "description": "Jakou hodnotu měla tato investice na konci některého minulého dne, například podle výpisu. Měření se k tomuto datu rozdělí a nezmění se žádný zůstatek, snímek ani čisté jmění.",
+            "balance": "Zůstatek na konci dne",
+            "dateInFuture": "Minulý zůstatek nemůže mít datum v budoucnosti.",
+            "dateTaken": "Tato investice už má k tomuto datu minulý zůstatek.",
+            "dateOnSnapshot": "Tuto investici k tomuto datu už zaznamenává snímek.",
+            "dateBeforeOpening": "Datum musí být po počátečním zůstatku ({date}).",
+            "dateAfterClosing": "Datum musí být před uzavřením ({date})."
+          }
+        }
+      },
+      "transfers": {
+        "title": "Minulé převody",
+        "description": "Peníze, které jste přesunuli mezi hotovostí a investicemi mimo pravidelné převody. Minulý převod vysvětluje změnu mezi dvěma snímky a nikdy nemění zůstatek.",
+        "add": "Přidat převod",
+        "empty": "Zatím žádné minulé převody.",
+        "transfer": "Převod",
+        "amount": "Částka",
+        "rowActions": "Akce pro převod z {date}",
+        "deleteConfirm": "Smazat převod z {date}? Tuto akci nelze vrátit zpět.",
+        "removedInvestment": "Odstraněná investice",
+        "dialog": {
+          "addTitle": "Přidat minulý převod",
+          "editTitle": "Upravit minulý převod",
+          "description": "Zaznamenejte peníze, které jste k danému datu přesunuli mezi dvěma zůstatky.",
+          "dateInFuture": "Převod nemůže mít datum v budoucnosti.",
+          "from": "Z",
+          "to": "Do",
+          "select": "Vyberte",
+          "note": "Poznámka",
+          "notePlaceholder": "Nepovinné"
+        }
       }
     },
     "financialData": {
@@ -793,6 +917,14 @@
       "getStarted": "Začít"
     }
   },
+  "sampleOffer": {
+    "title": "Načíst ukázková data?",
+    "description": "Tento náhled přidává minulé převody, pořizovací cenu a dividendy. Ukázkový profil s deseti lety zaznamenané historie a čtyřmi projekcemi je předvede v praxi. Načíst ho můžete i později z vývojářské stránky.",
+    "warning": "Načtením se přepíšou všechna data uložená v tomto prohlížeči. Chcete-li je později obnovit, nejdřív je exportujte do souboru.",
+    "dismiss": "Teď ne",
+    "export": "Exportovat",
+    "load": "Načíst ukázková data"
+  },
   "dev": {
     "confirm": {
       "title": "Nahradit všechna vaše data?",
@@ -825,6 +957,7 @@
     "no_down_payment_in_financial_data": "Finanční data nemají akontaci; nastavte ji v projekci",
     "required_for_recurring_cash_flow": "Povinné pro opakovanou položku",
     "transfer_endpoint_required": "Odkud a Kam musí být obojí vybráno",
-    "transfer_same_endpoints": "Odkud a Kam musí být různá aktiva"
+    "transfer_same_endpoints": "Odkud a Kam musí být různá aktiva",
+    "past_balance_date_taken": "Investice může mít k jednomu datu jen jeden minulý zůstatek"
   }
 }

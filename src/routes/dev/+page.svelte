@@ -1,5 +1,6 @@
 <!-- localization-exclude -->
 <script lang="ts">
+  import { onMount } from 'svelte'
   import { _ } from 'svelte-i18n'
 
   import FileDown from '@lucide/svelte/icons/file-down'
@@ -12,11 +13,12 @@
   import * as Dialog from '$lib/components/ui/dialog'
   import downloadBackup from '$lib/download-backup'
   import routes from '$lib/routes'
+  import { sampleOffer } from '$lib/sample-offer.svelte'
   import type { StoredData } from '$lib/schemas'
   import storageKeys from '$lib/storage-keys'
   import { appStore } from '$lib/stores/app.svelte'
 
-  import { type DevPreset, getDevPresets } from './presets'
+  import { type DevPreset, PAST_TRANSFERS_PRESET, getDevPresets } from './presets'
 
   const colorCategories = [
     { name: 'Cash', colors: [CATEGORY_COLORS.cash] },
@@ -66,6 +68,13 @@
     confirmOpen = false
     applyPreset(preset)
   }
+
+  // The preview's sample data offer was accepted: its dialog already asked.
+  onMount(() => {
+    if (!sampleOffer.take()) return
+    const preset = presets.find((candidate) => candidate.name === PAST_TRANSFERS_PRESET)
+    if (preset) applyPreset(preset)
+  })
 
   const profileJson = $derived(JSON.stringify(appStore.profile.toJSON(), undefined, 2))
 </script>

@@ -3,9 +3,23 @@
 
   import { daysBetween } from '$lib/@snaha/kalkul-maths'
   import { labelsWithYear, monthTicks, niceAxisBounds } from '$lib/chart-axis'
-  import type { HistoryPoint } from '$lib/history-series'
+  import { CATEGORY_COLORS } from '$lib/chart-colors'
+  import {
+    type HistoryCategory,
+    type HistoryPoint,
+    RESTS_ON,
+    isGiven,
+    stackCategories,
+  } from '$lib/history-series'
   import { RUNWAY_CAP_YEARS } from '$lib/runway'
   import { cn, parseDateOnly } from '$lib/utils'
+
+  const COLORS: Record<HistoryCategory, string> = {
+    cash: CATEGORY_COLORS.cash,
+    investments: CATEGORY_COLORS.investments[0],
+    tangibleAssets: CATEGORY_COLORS.tangibleAssets[0],
+    liabilities: CATEGORY_COLORS.liabilities[0],
+  }
 
   interface Props {
     points: HistoryPoint[]
@@ -26,6 +40,8 @@
      * with no snapshot yet — so the caller can offer to record one.
      */
     onAdd?: () => void
+    /** Adds the legend under the chart, which names and hides the categories. */
+    legend?: boolean
     class?: string
   }
 
@@ -40,6 +56,7 @@
     ariaLabel,
     onSelect,
     onAdd,
+    legend = false,
     class: className,
   }: Props = $props()
 
@@ -85,7 +102,37 @@
   // Gap between a hovered dot and its tooltip.
   const TOOLTIP_GAP = 12
 
-  const bounds = $derived(niceAxisBounds(points.map((p) => p.netWorth)))
+  // Listed from the top of the stack down. A category the history never held
+  // has no band worth drawing.
+  const categories = $derived(
+    [
+      { key: 'cash' as const, label: $_('page.plan.cash') },
+      { key: 'investments' as const, label: $_('page.plan.investments') },
+      { key: 'tangibleAssets' as const, label: $_('page.plan.tangibleAssets') },
+      { key: 'liabilities' as const, label: $_('page.plan.liabilities') },
+    ].filter((category) => points.some((point) => point[category.key] !== 0)),
+  )
+
+  // Bands switched off in the legend. The axis covers only what is drawn.
+  let hidden = $state<HistoryCategory[]>([])
+  const drawn = $derived(
+    categories.map((category) => category.key).filter((key) => !hidden.includes(key)),
+  )
+
+  function toggle(key: HistoryCategory) {
+    hidden = hidden.includes(key) ? hidden.filter((other) => other !== key) : [...hidden, key]
+  }
+
+  // Where each drawn category runs on every date: the assets stacked up from
+  // zero, liabilities down from it. Every date lists the same categories in
+  // the same order.
+  const stacks = $derived(points.map((point) => stackCategories(point, drawn)))
+
+  const bounds = $derived(
+    niceAxisBounds(
+      points.flatMap((point, i) => [point.netWorth, ...stacks[i].map((band) => band.to)]),
+    ),
+  )
 
   const firstDate = $derived(points[0]?.date ?? '')
   const lastDate = $derived(points.at(-1)?.date ?? '')
@@ -128,7 +175,7 @@
   const actualSegment = $derived(plotted.slice(0, lastActualIndex + 1))
   const projectedSegment = $derived(plotted.slice(lastActualIndex))
 
-  const toLine = (segment: typeof plotted) =>
+  const toLine = (segment: { x: number; y: number }[]) =>
     segment.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
 
   // Recorded points get a dot each, plus one for "now" at the end of the tail.
@@ -143,8 +190,52 @@
   let activeDate = $state<string | undefined>(undefined)
   const active = $derived(dots.find((point) => point.date === activeDate))
 
+  // The plot is split into one column per dot, each reaching halfway to its
+  // neighbours, so the tooltip follows the pointer anywhere over the chart.
+  const columns = $derived(
+    dots.map((point, i) => {
+      const left = i === 0 ? 0 : (dots[i - 1].x + point.x) / 2
+      const right = i === dots.length - 1 ? plotWidth : (point.x + dots[i + 1].x) / 2
+      return { point, left, width: right - left }
+    }),
+  )
+
+  function select(point: HistoryPoint) {
+    if (point.projected) onAdd?.()
+    else onSelect?.(point.date)
+  }
+
+  // The tooltip sits at the middle of the plot's height, whatever the dot's,
+  // so it moves only sideways as the pointer does.
+  const tooltipY = $derived(plotHeight / 2)
+
   const actualLine = $derived(actualSegment.length > 1 ? toLine(actualSegment) : '')
   const projectedLine = $derived(projectedSegment.length > 1 ? toLine(projectedSegment) : '')
+
+  // One band per drawn category: filled over the recorded dates, with its
+  // outer edge drawn as a line that runs on, dashed, through the projected tail.
+  const bands = $derived(
+    (stacks[0] ?? []).map(({ key }, band) => {
+      const inner = plotted.map((point, i) => ({
+        x: point.x,
+        y: yFraction(stacks[i][band].from) * plotHeight,
+      }))
+      const outer = plotted.map((point, i) => ({
+        x: point.x,
+        y: yFraction(stacks[i][band].to) * plotHeight,
+      }))
+      const recorded = lastActualIndex + 1
+      return {
+        key,
+        area:
+          recorded > 1
+            ? `${toLine([...outer.slice(0, recorded), ...inner.slice(0, recorded).reverse()])} Z`
+            : '',
+        actual: recorded > 1 ? toLine(outer.slice(0, recorded)) : '',
+        projected: outer.length - lastActualIndex > 1 ? toLine(outer.slice(lastActualIndex)) : '',
+      }
+    }),
+  )
   const areaPath = $derived(
     actualSegment.length > 1
       ? `${toLine(actualSegment)} L ${actualSegment.at(-1)?.x} ${baselineY} L ${actualSegment[0].x} ${baselineY} Z`
@@ -172,10 +263,26 @@
   })
 </script>
 
-{#snippet row(label: string, value: string)}
+{#snippet swatch(color: string)}
+  <span class="size-3 shrink-0 rounded-[2px]" style:background-color={color}></span>
+{/snippet}
+
+<!-- A given figure is bold and a calculated one regular, as in Quick update. -->
+{#snippet row(label: string, value: string, bold: boolean, color?: string, negative = false)}
   <div class="flex items-center gap-2">
+    {#if color}
+      {@render swatch(color)}
+    {/if}
     <span class="min-w-0 flex-1 truncate text-sm">{label}</span>
-    <span class="shrink-0 text-right text-base font-medium">{value}</span>
+    <span
+      class={cn(
+        'shrink-0 text-right text-base',
+        bold ? 'font-bold' : 'font-normal',
+        negative && 'text-destructive',
+      )}
+    >
+      {value}
+    </span>
   </div>
 {/snippet}
 
@@ -211,9 +318,33 @@
 
       {#if plotWidth > 0 && plotHeight > 0}
         <svg class="absolute inset-0 size-full overflow-visible" role="img" aria-label={ariaLabel}>
-          {#if areaPath}
+          {#if areaPath && bands.length === 0}
             <path d={areaPath} class="fill-muted" />
           {/if}
+          {#each bands as band (band.key)}
+            {#if band.area}
+              <path d={band.area} fill={COLORS[band.key]} fill-opacity="0.35" />
+            {/if}
+            {#if band.actual}
+              <path
+                d={band.actual}
+                fill="none"
+                stroke={COLORS[band.key]}
+                stroke-width="1.5"
+                stroke-linejoin="round"
+              />
+            {/if}
+            {#if band.projected}
+              <path
+                d={band.projected}
+                fill="none"
+                stroke={COLORS[band.key]}
+                stroke-width="1.5"
+                stroke-dasharray="4 3"
+                stroke-linejoin="round"
+              />
+            {/if}
+          {/each}
           {#if actualLine}
             <path
               d={actualLine}
@@ -242,17 +373,42 @@
             class="pointer-events-none absolute inset-y-0 w-px bg-foreground"
             style:left="{active.x}px"
           ></div>
+          {#each stackCategories(active, drawn) as band (band.key)}
+            <span
+              class="pointer-events-none absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-background"
+              style:left="{active.x}px"
+              style:top="{yFraction(band.to) * plotHeight}px"
+              style:background-color={COLORS[band.key]}
+            ></span>
+          {/each}
         {/if}
+
+        {#each columns as column (column.point.date)}
+          <!-- Pointer only: the dot above it is the control a keyboard or a
+               screen reader reaches. -->
+          <button
+            type="button"
+            tabindex="-1"
+            aria-hidden="true"
+            class={cn(
+              'absolute inset-y-0',
+              (column.point.projected ? onAdd : onSelect) ? 'cursor-pointer' : 'cursor-default',
+            )}
+            style:left="{column.left}px"
+            style:width="{column.width}px"
+            onmouseenter={() => (activeDate = column.point.date)}
+            onmouseleave={() => (activeDate = undefined)}
+            onclick={() => select(column.point)}
+          ></button>
+        {/each}
 
         {#each dots as point (point.date)}
           <!-- Recorded points are solid; the projected "now" point is hollow.
-               A button, so the tooltip also opens on focus; the pseudo-element
-               widens the hit area past the 8px dot. -->
+               A button, so the tooltip also opens on focus. -->
           <button
             type="button"
             class={cn(
               'absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-foreground',
-              "before:absolute before:-inset-2 before:content-['']",
               point.projected ? 'bg-background' : 'bg-foreground',
               (point.projected ? onAdd : onSelect) ? 'cursor-pointer' : 'cursor-default',
             )}
@@ -265,10 +421,7 @@
             onmouseleave={() => (activeDate = undefined)}
             onfocus={() => (activeDate = point.date)}
             onblur={() => (activeDate = undefined)}
-            onclick={() => {
-              if (point.projected) onAdd?.()
-              else onSelect?.(point.date)
-            }}
+            onclick={() => select(point)}
           ></button>
         {/each}
 
@@ -276,7 +429,7 @@
           <!-- Beside the dot, on whichever side has more room. -->
           <div
             class="pointer-events-none absolute z-10 flex w-72 -translate-y-1/2 flex-col gap-2 rounded-lg border bg-popover p-[9px] text-popover-foreground shadow-md"
-            style:top="{active.y}px"
+            style:top="{tooltipY}px"
             style:left={active.x < plotWidth / 2 ? `${active.x + TOOLTIP_GAP}px` : undefined}
             style:right={active.x < plotWidth / 2
               ? undefined
@@ -296,14 +449,31 @@
               {@render row(
                 $_('page.dashboard.finances.history.tooltip.netWorth'),
                 formatAmount(active.netWorth),
+                isGiven(active, RESTS_ON.netWorth),
+                categories.length > 0 ? 'var(--foreground)' : undefined,
               )}
+              {#each categories as category (category.key)}
+                {@const debt = category.key === 'liabilities' && active.liabilities > 0}
+                {@render row(
+                  category.label,
+                  formatAmount(debt ? -active.liabilities : active[category.key]),
+                  isGiven(active, [category.key]),
+                  COLORS[category.key],
+                  debt,
+                )}
+              {/each}
+              {#if categories.length > 0}
+                <div class="my-1 border-t"></div>
+              {/if}
               {@render row(
                 $_('page.dashboard.finances.history.tooltip.runway'),
                 formatYears(active.runwayYears),
+                isGiven(active, RESTS_ON.portfolio),
               )}
               {@render row(
                 $_('page.dashboard.finances.history.tooltip.fi'),
                 active.fiPercent === undefined ? '—' : formatPercent(active.fiPercent, 0),
+                isGiven(active, RESTS_ON.portfolio),
               )}
             </div>
           </div>
@@ -326,4 +496,29 @@
       <span class="absolute right-0 whitespace-nowrap font-medium text-foreground">{nowLabel}</span>
     </div>
   </div>
+
+  {#if legend && categories.length > 0}
+    <!-- Legend, indented to the plot's left edge. Net worth is always drawn. -->
+    <div class="flex flex-wrap gap-x-4 gap-y-1 pt-1 pl-14 text-xs leading-none">
+      <span class="flex items-center gap-1.5">
+        {@render swatch('var(--foreground)')}
+        {$_('page.dashboard.finances.history.tooltip.netWorth')}
+      </span>
+      {#each categories as category (category.key)}
+        {@const shown = !hidden.includes(category.key)}
+        <button
+          type="button"
+          class={cn(
+            'flex cursor-pointer items-center gap-1.5',
+            !shown && 'text-muted-foreground line-through',
+          )}
+          aria-pressed={shown}
+          onclick={() => toggle(category.key)}
+        >
+          {@render swatch(shown ? COLORS[category.key] : 'var(--border)')}
+          {category.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
 </div>

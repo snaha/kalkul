@@ -193,6 +193,7 @@ describe('appStore.updateProfile snapshot recording', () => {
         liabilities: [],
         incomes: [],
         expenses: [],
+        transfers: [],
       },
     ])
   })
@@ -202,6 +203,74 @@ describe('appStore.updateProfile snapshot recording', () => {
     appStore.updateProfile({ cash_amount: 16_000 })
     expect(appStore.profile.snapshots).toHaveLength(1)
     expect(appStore.profile.snapshots?.[0].cash_amount).toBe(16_000)
+  })
+
+  it('keeps a past transfer without moving a balance or recording a snapshot', () => {
+    appStore.updateProfile({
+      cash_amount: 15_000,
+      investments: [{ id: 'etf', name: 'ETF', balance: 100_000, apy: 7 }],
+    })
+    const recorded = appStore.profile.snapshots
+    const moved = {
+      id: 'p1',
+      date: '2026-03-10',
+      from_asset_id: 'cash',
+      to_asset_id: 'etf',
+      amount: 5_000,
+    }
+    appStore.updateProfile({ past_transfers: [moved] })
+    expect(appStore.profile.toJSON().past_transfers).toEqual([moved])
+    expect(appStore.profile.cash_amount).toBe(15_000)
+    expect(appStore.profile.investments?.[0].balance).toBe(100_000)
+    expect(appStore.profile.snapshots).toEqual(recorded)
+  })
+
+  it('keeps an opening balance without marking a plan outdated or recording a snapshot', () => {
+    appStore.updateProfile({
+      cash_amount: 15_000,
+      investments: [{ id: 'etf', name: 'ETF', balance: 100_000, apy: 7 }],
+    })
+    const recorded = appStore.profile.snapshots
+    const investments = appStore.profile.toJSON().investments
+    const opening = { id: 'etf', date: '2019-03-01', balance: 0 }
+    appStore.updateProfile({ investment_openings: [opening] })
+    expect(appStore.profile.toJSON().investment_openings).toEqual([opening])
+    // The investment itself is untouched, so a plan's base still matches it.
+    expect(appStore.profile.toJSON().investments).toEqual(investments)
+    expect(appStore.profile.snapshots).toEqual(recorded)
+  })
+
+  it('keeps a past investment out of the balances and the snapshots', () => {
+    appStore.updateProfile({ cash_amount: 15_000 })
+    const recorded = appStore.profile.snapshots
+    const sold = { id: 'old', name: 'Old broker', closed_on: '2023-01-01' }
+    appStore.updateProfile({ past_investments: [sold] })
+    expect(appStore.profile.toJSON().past_investments).toEqual([sold])
+    expect(appStore.profile.investments).toBeUndefined()
+    expect(appStore.profile.snapshots).toEqual(recorded)
+  })
+
+  it('keeps the date past transfers are complete to without recording a snapshot', () => {
+    appStore.updateProfile({ cash_amount: 15_000 })
+    const recorded = appStore.profile.snapshots
+    const stated = [{ id: 'etf', date: '2026-05-31' }]
+    appStore.updateProfile({ past_transfers_complete_to: stated })
+    expect(appStore.profile.toJSON().past_transfers_complete_to).toEqual(stated)
+    expect(appStore.profile.snapshots).toEqual(recorded)
+  })
+
+  it('keeps a past balance without touching a balance or recording a snapshot', () => {
+    appStore.updateProfile({
+      cash_amount: 15_000,
+      investments: [{ id: 'etf', name: 'ETF', balance: 100_000, apy: 7 }],
+    })
+    const recorded = appStore.profile.snapshots
+    const investments = appStore.profile.toJSON().investments
+    const stated = [{ id: 'b1', investment_id: 'etf', date: '2024-01-01', balance: 80_000 }]
+    appStore.updateProfile({ past_balances: stated })
+    expect(appStore.profile.toJSON().past_balances).toEqual(stated)
+    expect(appStore.profile.toJSON().investments).toEqual(investments)
+    expect(appStore.profile.snapshots).toEqual(recorded)
   })
 
   it('leaves history alone when an edit does not touch a balance', () => {
@@ -227,6 +296,7 @@ describe('appStore.updateProfile snapshot recording', () => {
         liabilities: [],
         incomes: [],
         expenses: [],
+        transfers: [],
       },
     ])
   })
@@ -251,6 +321,7 @@ describe('appStore.confirmBalances', () => {
     liabilities: [],
     incomes: [],
     expenses: [],
+    transfers: [],
   }
 
   beforeEach(() => {
@@ -266,20 +337,51 @@ describe('appStore.confirmBalances', () => {
     vi.useRealTimers()
   })
 
+  it('records figures that were not entered as unknown', () => {
+    appStore.updateProfile({
+      cash_amount: 15_000,
+      investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
+      snapshots: [{ ...STALE, investments: [{ id: 'inv1', balance: 100_000 }] }],
+    })
+    const stored = appStore.profile.toJSON()
+
+    appStore.confirmBalances(
+      { cash_amount: 16_000, investments: stored.investments },
+      { cash: true, investmentIds: new Set() },
+    )
+
+    const recorded = appStore.profile.snapshots?.at(-1)
+    expect(recorded?.cash_amount).toBe(16_000)
+    expect(recorded?.investments).toEqual([{ id: 'inv1' }])
+    expect(appStore.profile.investments?.[0].balance).toBe(184_974)
+  })
+
+  it('does not read an unknown baseline figure as a moved balance', () => {
+    appStore.updateProfile({ cash_amount: 15_000, snapshots: [STALE] })
+    appStore.confirmBalances({}, { cash: false, investmentIds: new Set() })
+    const dates = appStore.profile.snapshots?.map((s) => s.date)
+    expect(appStore.profile.snapshots?.at(-1)?.cash_amount).toBeUndefined()
+
+    appStore.updateProfile({ name: 'Renamed' })
+
+    expect(appStore.profile.snapshots?.map((s) => s.date)).toEqual(dates)
+    expect(appStore.profile.snapshots?.at(-1)?.cash_amount).toBeUndefined()
+  })
+
   it('re-dates the baseline to today even when no balance changed', () => {
     appStore.updateProfile({ cash_amount: 15_000, snapshots: [STALE] })
     // Nothing moved, so the plain update left the stale baseline alone.
     expect(appStore.profile.snapshots?.map((s) => s.date)).toEqual(['2020-01-01'])
 
-    appStore.confirmBalances({ cash_amount: 15_000 })
+    appStore.confirmBalances({ cash_amount: 15_000 }, { cash: true })
 
     expect(appStore.profile.snapshots).toEqual([STALE, { ...STALE, date: TODAY }])
   })
 
   it('records edited values under today, replacing an existing entry for today', () => {
     appStore.updateProfile({ cash_amount: 15_000, snapshots: [STALE] })
-    appStore.confirmBalances({ cash_amount: 15_000 })
-    appStore.confirmBalances({ cash_amount: 16_000 })
+    appStore.confirmBalances({ cash_amount: 15_000 }, { cash: true })
+    appStore.confirmBalances({ cash_amount: 16_000 }, { cash: true })
 
     expect(appStore.profile.snapshots).toEqual([
       STALE,
@@ -395,6 +497,7 @@ describe('appStore.updateProfile on a stale profile', () => {
       // carry-forward — they are rates, not values that accrue.
       incomes: [{ id: 'i1', amount: 5_000, frequency: 'monthly' }],
       expenses: [{ id: 'e1', amount: 3_000, frequency: 'monthly' }],
+      transfers: [],
     })
   })
 
@@ -402,10 +505,13 @@ describe('appStore.updateProfile on a stale profile', () => {
     // The user looked at the Quick update suggestion, decided their cash really
     // is still 15,000 and typed it back. That is a statement about today, so it
     // has to be persisted verbatim rather than replaced by the projection.
-    appStore.confirmBalances({
-      cash_amount: 15_000,
-      investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
-    })
+    appStore.confirmBalances(
+      {
+        cash_amount: 15_000,
+        investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
+      },
+      { cash: true, investmentIds: new Set(['inv1']) },
+    )
 
     expect(appStore.profile.cash_amount).toBe(15_000)
     expect(appStore.profile.investments?.[0].balance).toBe(100_000)
@@ -413,10 +519,13 @@ describe('appStore.updateProfile on a stale profile', () => {
   })
 
   it('amortizes loans the confirmation does not mention with its own clock', () => {
-    appStore.confirmBalances({
-      cash_amount: 15_000,
-      investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
-    })
+    appStore.confirmBalances(
+      {
+        cash_amount: 15_000,
+        investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
+      },
+      { cash: true, investmentIds: new Set(['inv1']) },
+    )
 
     expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(5_118)
     expect(appStore.profile.liabilities?.[0].remaining_term).toBe(2.58)
@@ -976,7 +1085,7 @@ describe('appStore re-baselining a loan', () => {
   })
 
   it('shortens the term with the balance when Quick update confirms today', () => {
-    appStore.confirmBalances({ cash_amount: 5_000 })
+    appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
     expect(loan()?.outstanding_balance).toBe(8_000)
     expect(loan()?.remaining_term).toBe(8)
   })
@@ -998,7 +1107,7 @@ describe('appStore re-baselining a loan', () => {
     // The inverse: rewinding to January restores 12,000 outstanding, so it has
     // to restore the twelve installments that pay it off — a rewound balance
     // against a shortened term would end the loan on a balloon payment.
-    appStore.confirmBalances({ cash_amount: 5_000 })
+    appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
     appStore.deleteSnapshot(TODAY)
     expect(loan()?.outstanding_balance).toBe(12_000)
     expect(loan()?.remaining_term).toBe(12)

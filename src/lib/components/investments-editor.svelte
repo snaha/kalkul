@@ -4,20 +4,32 @@
 
   import Plus from '@lucide/svelte/icons/plus'
 
+  import { actualReturns } from '$lib/actual-returns'
   import EditableItemCard from '$lib/components/editable-item-card.svelte'
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
   import InvestmentFields from '$lib/components/investment-fields.svelte'
+  import InvestmentPastTransfers from '$lib/components/investment-past-transfers.svelte'
   import { Button } from '$lib/components/ui/button'
   import { createListEditor } from '$lib/list-editor.svelte'
   import type { CashFlowStart, EntryFeeType, ExitFeeType, ProfileInvestment } from '$lib/schemas'
   import { appStore } from '$lib/stores/app.svelte'
+
+  interface Props {
+    /** Whether each stored investment's card also states its actual return and lists its past transfers. */
+    pastTransfers?: boolean
+  }
+
+  let { pastTransfers = false }: Props = $props()
 
   interface InvestmentUI {
     id: string
     name: string
     balance: number | undefined
     apy: number | undefined
+    dividend_yield: number | undefined
+    dividend_tax_rate: number | undefined
     ter: number | undefined
+    success_fee: number | undefined
     entry_fee: number | undefined
     entry_fee_type: EntryFeeType
     exit_fee: number | undefined
@@ -46,7 +58,10 @@
       name: inv.name,
       balance: inv.balance > 0 ? inv.balance : undefined,
       apy: inv.apy > 0 ? inv.apy : undefined,
+      dividend_yield: positive(inv.dividend_yield),
+      dividend_tax_rate: positive(inv.dividend_tax_rate),
       ter: positive(inv.ter),
+      success_fee: positive(inv.success_fee),
       entry_fee: positive(inv.entry_fee),
       entry_fee_type: inv.entry_fee_type ?? 'ongoing',
       exit_fee: positive(inv.exit_fee),
@@ -59,6 +74,7 @@
       // the plan dialog are not hidden here.
       showAdvanced:
         positive(inv.ter) !== undefined ||
+        positive(inv.success_fee) !== undefined ||
         positive(inv.entry_fee) !== undefined ||
         positive(inv.exit_fee) !== undefined,
       editing: false,
@@ -68,7 +84,10 @@
       name: $_('page.setup.investments.defaultName', { values: { index } }),
       balance: undefined,
       apy: undefined,
+      dividend_yield: undefined,
+      dividend_tax_rate: undefined,
       ter: undefined,
+      success_fee: undefined,
       entry_fee: undefined,
       entry_fee_type: 'ongoing',
       exit_fee: undefined,
@@ -90,7 +109,11 @@
       name: i.name,
       balance: i.balance ?? 0,
       apy: i.apy ?? 0,
+      dividend_yield: positive(i.dividend_yield),
+      // The schema takes a rate up to 100.
+      dividend_tax_rate: positive(Math.min(i.dividend_tax_rate ?? 0, 100)),
       ter: positive(i.ter),
+      success_fee: positive(i.success_fee),
       entry_fee: positive(i.entry_fee),
       // Only store a type when its fee is set and the type is not the default.
       entry_fee_type:
@@ -115,6 +138,12 @@
   onDestroy(editor.flushSave)
 
   let currencyLabel = $derived(appStore.profile.currencyOrDefault)
+
+  // Past transfers name an investment by its id, so only a stored one has any.
+  const storedIds = $derived((appStore.profile.investments ?? []).map((i) => i.id))
+  const returns = $derived(
+    pastTransfers ? actualReturns(appStore.profile.toJSON()) : new Map<string, never>(),
+  )
 
   function formatBalance(balance: number | undefined): string {
     if (balance === undefined || balance === 0) return ''
@@ -145,8 +174,14 @@
             amountLabel={$_('page.setup.investments.currentBalance')}
             showAdvanced={investment.showAdvanced}
             {currencyLabel}
+            actualReturn={returns.get(investment.id)}
             formatNumber={appStore.formatNumber}
           />
+          {#if pastTransfers && storedIds.includes(investment.id)}
+            <div class="border-t pt-4">
+              <InvestmentPastTransfers investmentId={investment.id} />
+            </div>
+          {/if}
         {/snippet}
       </EditableItemCard>
       <EditorItemErrors messages={editor.errors[investment.id]} />
