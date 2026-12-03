@@ -56,8 +56,9 @@
         href={resolve(routes.SETTINGS)}
         aria-label={$_('navbar.settings')}
         onclick={(e: MouseEvent) => {
-          // Already in Settings: no second history entry, so its close button
-          // still goes back to the page Settings was opened from.
+          // Already in Settings: a navigation to the same page would make it
+          // look opened from the app even after a direct load, and its close
+          // button would then go back out of the app.
           if (page.route.id === routes.SETTINGS) e.preventDefault()
         }}
       >
