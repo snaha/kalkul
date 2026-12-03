@@ -200,7 +200,18 @@
             label: $_('page.plan.details.income'),
             value: inflow(year.totalIncome),
             valueClass: year.totalIncome > 0 ? 'text-success' : undefined,
-            rows: year.incomesByItem.map((i) => row(i, inflow(i.value))),
+            // An investment's dividend is listed after the incomes, named after it.
+            rows: [
+              ...year.incomesByItem.map((i) => row(i, inflow(i.value))),
+              ...year.dividendsByItem.map((i) => ({
+                ...row(
+                  i,
+                  inflow(i.value),
+                  $_('page.plan.details.dividendsOf', { values: { name: i.name } }),
+                ),
+                id: `dividends-${i.id}`,
+              })),
+            ],
           },
           outflowGroup(
             'expense',
@@ -223,6 +234,9 @@
               ...labelled(year.investmentFeesByItem, 'fees', (name) =>
                 $_('page.plan.details.investmentFeesOf', { values: { name } }),
               ),
+              ...labelled(year.dividendTaxByItem, 'dividendTax', (name) =>
+                $_('page.plan.details.dividendTaxOf', { values: { name } }),
+              ),
               ...labelled(year.transferTaxByItem, 'transferTax', (name) =>
                 $_('page.plan.details.transferTaxOf', { values: { name } }),
               ),
@@ -231,6 +245,7 @@
               ),
             ],
             sum(year.investmentFeesByItem) +
+              sum(year.dividendTaxByItem) +
               sum(year.transferTaxByItem) +
               sum(year.propertyTaxByItem),
           ),

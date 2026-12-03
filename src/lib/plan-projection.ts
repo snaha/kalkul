@@ -89,6 +89,11 @@ export interface YearlyProjection {
   // fee taken off its growth, plus the upfront entry fee on what is paid in and
   // the exit fee on what is taken out, planned buys and sells included.
   investmentFeesByItem: YearlyProjectionItem[]
+  // The dividend each investment with a dividend yield paid into cash in the
+  // year. Part of `totalIncome` and `cashFlow`; not in `incomesByItem`.
+  dividendsByItem: YearlyProjectionItem[]
+  // The tax taken off each of those dividends before it reached cash.
+  dividendTaxByItem: YearlyProjectionItem[]
   // The tax each of the plan's own transfers deducts in the year.
   transferTaxByItem: YearlyProjectionItem[]
   // The year's cash flow: income less expenses, property tax, installments,
@@ -1282,12 +1287,13 @@ function birthOf(dateString: string | undefined): Birth | undefined {
 }
 
 /**
- * Effective APY = APY − TER − ongoing portion of the entry fee. The ongoing
+ * Effective APY = APY − TER − ongoing portion of the entry fee, less the
+ * success fee's share of what is left when that is a gain. The ongoing
  * entry-fee component models the year-after-year drag (whole fee for
- * 'ongoing', 60% for 'forty-sixty', 0 for 'upfront'). Floored at −100% (a
- * total loss) so the yearly multiplier bottoms out at 0 — fees exceeding
- * 100 + APY would otherwise flip the multiplier negative and make the
- * balance oscillate in sign.
+ * 'ongoing', 60% for 'forty-sixty', 0 for 'upfront'). The success fee takes
+ * at most the whole gain. Floored at −100% (a total loss) so the yearly
+ * multiplier bottoms out at 0 — fees exceeding 100 + APY would otherwise flip
+ * the multiplier negative and make the balance oscillate in sign.
  */
 export function effectiveInvestmentApy(investment: ProfileInvestment): Decimal {
   const apy = new Decimal(investment.apy)
@@ -1296,7 +1302,10 @@ export function effectiveInvestmentApy(investment: ProfileInvestment): Decimal {
   let ongoingDrag = DECIMAL_0
   if (investment.entry_fee_type === 'ongoing') ongoingDrag = entryFee
   else if (investment.entry_fee_type === 'forty-sixty') ongoingDrag = entryFee.mul(0.6)
-  return Decimal.max(apy.minus(ter).minus(ongoingDrag), DECIMAL_MINUS_100)
+  const afterCosts = apy.minus(ter).minus(ongoingDrag)
+  if (afterCosts.lessThanOrEqualTo(0)) return Decimal.max(afterCosts, DECIMAL_MINUS_100)
+  const successShare = Decimal.min(Decimal.max(investment.success_fee ?? 0, 0), 100).div(100)
+  return afterCosts.mul(DECIMAL_1.minus(successShare))
 }
 
 /**
@@ -1325,13 +1334,35 @@ export function applyExitFee(investment: ProfileInvestment | undefined, amount: 
  * `undefined` (cash, or an id that is not an investment) is free to pay into.
  */
 export function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
-  if (!investment || !investment.entry_fee) return amount
-  const entryFee = new Decimal(investment.entry_fee)
-  let upfrontPct = DECIMAL_0
-  if (investment.entry_fee_type === 'upfront') upfrontPct = entryFee
-  else if (investment.entry_fee_type === 'forty-sixty') upfrontPct = entryFee.mul(0.4)
+  if (!investment) return amount
+  const upfrontPct = upfrontEntryFeePercent(investment)
   if (upfrontPct.isZero()) return amount
   return Decimal.max(amount.mul(DECIMAL_1.minus(upfrontPct.div(100))), DECIMAL_0)
+}
+
+/** The part of the entry fee, in percent, taken out of each deposit. */
+function upfrontEntryFeePercent(investment: ProfileInvestment): Decimal {
+  const entryFee = new Decimal(investment.entry_fee ?? 0)
+  if (investment.entry_fee_type === 'upfront') return entryFee
+  if (investment.entry_fee_type === 'forty-sixty') return entryFee.mul(0.4)
+  return DECIMAL_0
+}
+
+/**
+ * The investment growing at `netApy` percent a year: a return its balances
+ * had, which the TER, the success fee and the ongoing part of an entry fee
+ * are already out of. What a deposit or a withdrawal is charged stays.
+ */
+export function atNetReturn(investment: ProfileInvestment, netApy: number): ProfileInvestment {
+  const upfrontPct = upfrontEntryFeePercent(investment)
+  return {
+    ...investment,
+    apy: netApy,
+    ter: undefined,
+    success_fee: undefined,
+    entry_fee: upfrontPct.isZero() ? undefined : upfrontPct.toNumber(),
+    entry_fee_type: upfrontPct.isZero() ? undefined : 'upfront',
+  }
 }
 
 export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): YearlyProjection[] {
@@ -1474,6 +1505,23 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
   const investmentGrossMonthlyGrowth = new Map<string, Decimal>(
     investments.map((i) => [i.id, DECIMAL_1.plus(new Decimal(i.apy).div(100)).pow(ONE_TWELFTH)]),
   )
+  // What an investment pays out each month, as a share of the balance the
+  // month opens with: a twelfth of its dividend yield. And the share of each
+  // dividend its tax takes, never more than the dividend.
+  const investmentMonthlyDividend = new Map<string, Decimal>(
+    investments.map((i) => [
+      i.id,
+      Decimal.max(i.dividend_yield ?? 0, 0)
+        .div(100)
+        .div(12),
+    ]),
+  )
+  const investmentDividendTaxShare = new Map<string, Decimal>(
+    investments.map((i) => [
+      i.id,
+      Decimal.min(Decimal.max(i.dividend_tax_rate ?? 0, 0), 100).div(100),
+    ]),
+  )
   const tangibleMonthlyGrowth = new Map<string, Decimal>(
     tangibleAssets.map((a) => {
       if (a.value_over_time === undefined) return [a.id, planStart.monthly]
@@ -1584,6 +1632,9 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
     // What each investment loses to fees this year, and each transfer to tax.
     const investmentFeesReal = new Map<string, Decimal>()
     const transferTaxReal = new Map<string, Decimal>()
+    // What each investment pays out as a dividend this year, and its tax.
+    const dividendReal = new Map<string, Decimal>()
+    const dividendTaxReal = new Map<string, Decimal>()
     const addPositive = (map: Map<string, Decimal>, id: string, amount: Decimal) => {
       if (amount.greaterThan(0)) addTo(map, id, amount)
     }
@@ -1597,10 +1648,20 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
 
       // 1. Growth: the balances held at the start of the month earn it.
       //    The fee drag is what the balance would have grown by at the gross APY.
+      let dividendsNetNominal = DECIMAL_0
       for (const [id, balance] of invBalancesNominal) {
         const grown = balance.mul(investmentMonthlyGrowth.get(id) ?? DECIMAL_1)
         const grossGrown = balance.mul(investmentGrossMonthlyGrowth.get(id) ?? DECIMAL_1)
         addPositive(investmentFeesReal, id, grossGrown.minus(grown).div(priceLevel))
+        // The dividend is a twelfth of the yield on the balance the month
+        // opened with, paid on top of its growth. Its tax is a share of it.
+        const dividend = balance.mul(investmentMonthlyDividend.get(id) ?? DECIMAL_0)
+        if (dividend.greaterThan(0)) {
+          const tax = dividend.mul(investmentDividendTaxShare.get(id) ?? DECIMAL_0)
+          addTo(dividendReal, id, dividend.div(priceLevel))
+          addPositive(dividendTaxReal, id, tax.div(priceLevel))
+          dividendsNetNominal = dividendsNetNominal.plus(dividend).minus(tax)
+        }
         invBalancesNominal.set(id, grown)
       }
       for (const [id, value] of tangValuesNominal) {
@@ -1619,6 +1680,8 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
         cashNominal = cashNominal.plus(amount)
       }
       cashNominal = cashNominal.plus(borrowedByMonth.get(at) ?? DECIMAL_0)
+      // Dividends are earnings and arrive with the income, less their tax.
+      cashNominal = cashNominal.plus(dividendsNetNominal)
 
       // 3. Transfers, before the cash check: a transfer into cash (drawing
       //    from an investment to fund an expense) then covers that expense
@@ -1885,7 +1948,7 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
       investmentsByItem,
       tangibleAssetsByItem,
       liabilitiesByItem,
-      totalIncome: incomesReal.toNumber(),
+      totalIncome: incomesReal.plus(sumOf(dividendReal)).toNumber(),
       totalExpenses: expensesReal.toNumber(),
       incomesByItem: items(
         incomeSpans.map(({ item }) => item),
@@ -1916,14 +1979,24 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
         investments.filter((i) => investmentFeesReal.has(i.id)),
         investmentFeesReal,
       ),
+      dividendsByItem: items(
+        investments.filter((i) => dividendReal.has(i.id)),
+        dividendReal,
+      ),
+      dividendTaxByItem: items(
+        investments.filter((i) => dividendTaxReal.has(i.id)),
+        dividendTaxReal,
+      ),
       transferTaxByItem: items(
         plan.transfers.filter((t) => transferTaxReal.has(t.id)),
         transferTaxReal,
       ),
       cashFlow: incomesReal
+        .plus(sumOf(dividendReal))
         .minus(expensesReal)
         .minus(installmentsReal)
         .minus(sumOf(investmentFeesReal))
+        .minus(sumOf(dividendTaxReal))
         .minus(sumOf(transferTaxReal))
         .toNumber(),
       transfersByItem: items(

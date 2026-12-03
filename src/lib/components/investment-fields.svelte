@@ -3,6 +3,8 @@
 
   import Percent from '@lucide/svelte/icons/percent'
 
+  import type { ActualReturn } from '$lib/actual-returns'
+  import ActualReturnNote from '$lib/components/actual-return-note.svelte'
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
@@ -21,7 +23,10 @@
   export interface InvestmentFieldsItem {
     balance: number | undefined
     apy: number | undefined
+    dividend_yield: number | undefined
+    dividend_tax_rate: number | undefined
     ter: number | undefined
+    success_fee: number | undefined
     entry_fee: number | undefined
     entry_fee_type: EntryFeeType
     exit_fee: number | undefined
@@ -48,6 +53,8 @@
     range?: PlanRange
     months?: { value: string; label: string }[]
     birthDateSet?: boolean
+    /** What the investment has returned by its recorded balances, stated under the Annual return. */
+    actualReturn?: ActualReturn
     formatNumber: (n: number) => string
   }
 
@@ -61,6 +68,7 @@
     range,
     months = [],
     birthDateSet = true,
+    actualReturn,
     formatNumber,
   }: Props = $props()
 
@@ -126,6 +134,38 @@
 {#if imported}
   <p class="-mt-2 text-xs text-muted-foreground">{$_('page.plan.initialBalanceDescription')}</p>
 {/if}
+{#if actualReturn}
+  <ActualReturnNote actual={actualReturn} />
+{/if}
+
+<!-- Dividend yield and the tax on it -->
+<div class="flex items-end gap-2">
+  <div class="flex flex-1 flex-col gap-2">
+    <Label for="{idPrefix}-dividendYield">{$_('page.plan.dividendYield')}</Label>
+    <SuffixedInput
+      id="{idPrefix}-dividendYield"
+      value={item.dividend_yield}
+      suffix="%"
+      {formatNumber}
+      onValueChange={(v) => {
+        item.dividend_yield = v
+      }}
+    />
+  </div>
+  <div class="flex flex-1 flex-col gap-2">
+    <Label for="{idPrefix}-dividendTaxRate">{$_('page.plan.dividendTaxRate')}</Label>
+    <SuffixedInput
+      id="{idPrefix}-dividendTaxRate"
+      value={item.dividend_tax_rate}
+      suffix="%"
+      {formatNumber}
+      onValueChange={(v) => {
+        item.dividend_tax_rate = v
+      }}
+    />
+  </div>
+  <HelpTooltip text={$_('page.plan.dividendYieldDescription')} class="mb-2" />
+</div>
 
 {#snippet feeRows()}
   <!-- Total expense ratio -->
@@ -143,6 +183,23 @@
       />
     </div>
     <HelpTooltip text={$_('page.plan.totalExpenseRatioDescription')} class="mb-2" />
+  </div>
+
+  <!-- Success fee -->
+  <div class="flex items-end gap-2">
+    <div class="flex flex-1 flex-col gap-2">
+      <Label for="{idPrefix}-successFee">{$_('page.plan.successFee')}</Label>
+      <SuffixedInput
+        id="{idPrefix}-successFee"
+        value={item.success_fee}
+        suffix="%"
+        {formatNumber}
+        onValueChange={(v) => {
+          item.success_fee = v
+        }}
+      />
+    </div>
+    <HelpTooltip text={$_('page.plan.successFeeDescription')} class="mb-2" />
   </div>
 
   <!-- Entry fee + payment type -->

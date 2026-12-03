@@ -34,11 +34,12 @@ Runway card on the dashboard and its settings dialog.
 - Selling a financed asset nets the asset's value less what the loan still
   owes at that point, settles the loan and ends its installments. An asset
   worth less than its loan is not sold.
-- Investments grow by their effective APY (after TER and ongoing fees), applied
-  monthly, only when "Include investment growth" is on. Tangible assets follow
-  their own value-over-time rate, appreciation or depreciation, only when
-  "Include value growth" is on; an asset with no rate set stays put. Nothing
-  else moves: expenses and income stay flat, and there is no inflation.
+- Investments grow by their effective APY (after TER, ongoing fees and the
+  success fee, `projections.md`), applied monthly, only when "Include
+  investment growth" is on. Tangible assets follow their own value-over-time
+  rate, appreciation or depreciation, only when "Include value growth" is on;
+  an asset with no rate set stays put. Nothing else moves: expenses and income
+  stay flat, and there is no inflation.
 - Tax applies to the gain accrued since today only, since today's balance is
   the only cost basis Kalkul has. A sale of an investment nets the amount sold
   less the tax rate times its gain share; a sale of an asset nets its value

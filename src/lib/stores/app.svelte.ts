@@ -77,6 +77,11 @@ function enrichProfile({
   runway_tangible_asset_growth,
   runway_tangible_asset_tax_rate,
   snapshots,
+  past_transfers,
+  investment_openings,
+  past_investments,
+  past_transfers_complete_to,
+  past_balances,
 }: Profile): ProfileStore {
   return {
     name,
@@ -105,6 +110,11 @@ function enrichProfile({
     runway_tangible_asset_growth,
     runway_tangible_asset_tax_rate,
     snapshots,
+    past_transfers,
+    investment_openings,
+    past_investments,
+    past_transfers_complete_to,
+    past_balances,
     get birthDate() {
       return birth_date ? parseDateOnly(birth_date) : undefined
     },
@@ -139,6 +149,11 @@ function enrichProfile({
         runway_tangible_asset_growth,
         runway_tangible_asset_tax_rate,
         snapshots,
+        past_transfers,
+        investment_openings,
+        past_investments,
+        past_transfers_complete_to,
+        past_balances,
       }
     },
   }

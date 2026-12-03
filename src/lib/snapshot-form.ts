@@ -113,7 +113,9 @@ export function buildSnapshotSections(
   const sourceInvestments = byId(source.investments)
   const investmentEntry = lookup(source.investments, estimate.investments)
   const calculatedEntry = lookup(calculated?.investments, estimate.investments)
+  const sourceAssets = byId(source.tangible_assets)
   const assetEntry = lookup(source.tangible_assets, estimate.tangible_assets)
+  const calculatedAsset = lookup(calculated?.tangible_assets, estimate.tangible_assets)
   const liabilityEntry = lookup(source.liabilities, estimate.liabilities)
 
   // Incomes and expenses are the same shape and the same rules; one section
@@ -138,12 +140,14 @@ export function buildSnapshotSections(
 
   const tangibleFields = (profile.tangible_assets ?? []).flatMap((asset): SnapshotField[] => {
     const entry = assetEntry(asset.id)
+    const recorded = sourceAssets.get(asset.id)
     const value: SnapshotField = {
       key: `tangible_assets:${asset.id}`,
       itemId: asset.id,
       label: asset.name,
       kind: 'value',
-      value: entry?.value ?? 0,
+      value: entry?.value ?? calculatedAsset(asset.id)?.value ?? 0,
+      unknown: recorded !== undefined && recorded.value === undefined,
     }
     // A snapshot that recorded debt keeps its field even once the asset is paid
     // off, so the figure stays the user's to correct instead of disappearing on
@@ -222,7 +226,8 @@ export function buildSnapshotSections(
  * missing or cleared falls back to the field's seeded value — an empty box
  * means "I have not said", the same convention Quick update uses. Recording a
  * balance of zero therefore takes a typed `0`; clearing the box does not do it.
- * An unknown cash or investment figure stays unknown unless the user typed one.
+ * An unknown cash, investment or asset value figure stays unknown unless the
+ * user typed one.
  */
 export function snapshotFromFields(
   base: Snapshot,
@@ -246,9 +251,10 @@ export function snapshotFromFields(
       const debt = tangibleFields.find(
         (other) => other.itemId === field.itemId && other.kind === 'debt',
       )
+      const value = figureOf(field)
       return {
         id: field.itemId,
-        value: valueOf(field),
+        ...(value === undefined ? {} : { value }),
         outstanding_balance: debt ? valueOf(debt) : undefined,
         remaining_term: debt?.remaining_term,
         remaining_term_unit: debt?.remaining_term_unit,
@@ -297,6 +303,8 @@ export function snapshotFromFields(
     ),
     incomes: cashFlows('incomes'),
     expenses: cashFlows('expenses'),
+    // The dialog has no fields for transfers; what was recorded stays.
+    ...(base.transfers === undefined ? {} : { transfers: base.transfers }),
   }
 }
 
@@ -310,7 +318,7 @@ export function snapshotFromFields(
  * snapshot never recorded is left out, so it opens at zero — it did not exist
  * yet. A date before the first snapshot opens at that snapshot's figures, there
  * being nothing earlier to wind back from; a profile with no history opens at
- * its own.
+ * its own. Its recurring transfers are those of the next snapshot.
  *
  * On or after the newest snapshot the profile itself is the baseline: it holds
  * that snapshot's balances by construction, and — unlike the snapshot — the
@@ -326,7 +334,12 @@ export function seedSnapshotOn(profile: Profile, date: string): Snapshot {
   }
   const base = snapshots.findLast((snapshot) => snapshot.date <= date) ?? snapshots[0]
   const asOfBase: Profile = { ...profileAtSnapshot(profile, base), snapshots: [base] }
-  return captureSnapshot(getCurrentProfile(asOfBase, parseDateOnly(date)), date)
+  const seed = captureSnapshot(getCurrentProfile(asOfBase, parseDateOnly(date)), date)
+  // The next snapshot recorded the transfers that ran over the period this
+  // date splits, so the new one records the same.
+  const closing = snapshots.find((snapshot) => snapshot.date > date)
+  const { transfers: _current, ...rest } = seed
+  return closing?.transfers === undefined ? rest : { ...rest, transfers: closing.transfers }
 }
 
 /**

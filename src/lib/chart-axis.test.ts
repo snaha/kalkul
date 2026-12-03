@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { labelsWithYear, monthTicks, niceAxisBounds } from './chart-axis'
+import { labelsWithYear, monthTicks, niceAxisBounds, yearTicks } from './chart-axis'
 
 describe('niceAxisBounds', () => {
   test('rounds the top of the axis up to a round step above the data', () => {
@@ -71,6 +71,29 @@ describe('monthTicks', () => {
 
   test('returns nothing when the range is inverted', () => {
     expect(monthTicks('2026-03-01', '2026-01-01')).toEqual([])
+  })
+})
+
+describe('yearTicks', () => {
+  test('lists the first of January of each year inside the range', () => {
+    expect(yearTicks('2017-04-01', '2020-10-01')).toEqual([
+      '2018-01-01',
+      '2019-01-01',
+      '2020-01-01',
+    ])
+  })
+
+  test('includes a range that starts or ends on the first of January', () => {
+    expect(yearTicks('2024-01-01', '2026-01-01')).toEqual([
+      '2024-01-01',
+      '2025-01-01',
+      '2026-01-01',
+    ])
+  })
+
+  test('is empty inside a single year, or for an inverted range', () => {
+    expect(yearTicks('2025-02-01', '2025-11-30')).toEqual([])
+    expect(yearTicks('2026-01-01', '2024-01-01')).toEqual([])
   })
 })
 

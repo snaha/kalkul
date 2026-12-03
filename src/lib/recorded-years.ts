@@ -206,6 +206,8 @@ function recordedYear(
     installmentsByItem: [],
     totalInstallments: inPlanMoney(installments),
     investmentFeesByItem: [],
+    dividendsByItem: [],
+    dividendTaxByItem: [],
     transferTaxByItem: [],
     cashFlow: inPlanMoney(new Decimal(income).minus(expenses).minus(installments)),
     transfersByItem: [],

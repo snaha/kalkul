@@ -141,17 +141,17 @@ current year, clamped to the plan's range, and the year moves with the slider,
 the previous and next buttons, or a click on a bar. Every amount is in the
 chart's terms: real, deflated to the plan's first year.
 
-| UI label               | Field / code                                                     | Meaning                                                                                                                  |
-| ---------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Net worth              | `netWorth`                                                       | As in `net-worth.md`                                                                                                     |
-| Cash flow              | `cashFlow`                                                       | Income less what the year costs                                                                                          |
-| Income                 | `totalIncome`, `incomesByItem`                                   | The incomes that fire in the year                                                                                        |
-| Expenses               | `expensesByItem`                                                 | The expenses that fire in the year                                                                                       |
-| Liability installments | `installmentsByItem`, `totalInstallments`                        | The installments paid on each loan in the year                                                                           |
-| Fees and taxes         | `investmentFeesByItem`, `transferTaxByItem`, `propertyTaxByItem` | Investment fees, transfer tax and property tax paid in the year                                                          |
-| Transfers              | `transfersByItem`                                                | What left the source of each of the plan's transfers                                                                     |
-| FIRE portfolio         | `portfolioValue`                                                 | The portfolio value of `net-worth.md`                                                                                    |
-| Runway                 | `runwayYears`                                                    | Portfolio value over the year's outflows: expenses, property tax and installments; fees and transfer tax are not counted |
+| UI label               | Field / code                                                                          | Meaning                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Net worth              | `netWorth`                                                                            | As in `net-worth.md`                                                                                                     |
+| Cash flow              | `cashFlow`                                                                            | Income less what the year costs                                                                                          |
+| Income                 | `totalIncome`, `incomesByItem`                                                        | The incomes that fire in the year                                                                                        |
+| Expenses               | `expensesByItem`                                                                      | The expenses that fire in the year                                                                                       |
+| Liability installments | `installmentsByItem`, `totalInstallments`                                             | The installments paid on each loan in the year                                                                           |
+| Fees and taxes         | `investmentFeesByItem`, `dividendTaxByItem`, `transferTaxByItem`, `propertyTaxByItem` | Investment fees, dividend tax, transfer tax and property tax paid in the year                                            |
+| Transfers              | `transfersByItem`                                                                     | What left the source of each of the plan's transfers                                                                     |
+| FIRE portfolio         | `portfolioValue`                                                                      | The portfolio value of `net-worth.md`                                                                                    |
+| Runway                 | `runwayYears`                                                                         | Portfolio value over the year's outflows: expenses, property tax and installments; fees and transfer tax are not counted |
 
 - Net worth lists cash, investments, tangible assets and liabilities, the last
   three opening to one row per item. The rows add up to the headline.
@@ -165,16 +165,18 @@ chart's terms: real, deflated to the plan's first year.
   each loan was repaid, named after the loan: a standalone loan by its name,
   the loan behind a financed asset by the asset's.
 - Fees and taxes lists, in this order:
-  - "<investment> fees": what an investment lost to fees in the year, its TER
-    and ongoing entry fee taken off its growth plus the upfront entry fee on
-    what was paid in and the exit fee on what was taken out, the planned buy
-    and sell of the investment included. The TER is charged each month the
-    balance grows, the first year's months included.
+  - "<investment> fees": what an investment lost to fees in the year, its TER,
+    ongoing entry fee and success fee taken off its growth plus the upfront
+    entry fee on what was paid in and the exit fee on what was taken out, the
+    planned buy and sell of the investment included. The TER and the success
+    fee are charged each month the balance grows, the first year's months
+    included.
+  - "<investment> dividend tax": the tax taken off an investment's dividend.
   - "<transfer> tax": the estimated tax a transfer deducted.
   - "<asset> property tax": the property tax of a taxed asset.
 - A row opens the dialog of its item, the same one its row in the left
-  sidebar opens: Cash opens the cash balance, a fees row its investment, a
-  tax row its transfer, and a property tax row, the loan behind a financed
+  sidebar opens: Cash opens the cash balance, a fees or dividend tax row its
+  investment, a tax row its transfer, and a property tax row, the loan behind a financed
   asset and its installments open the asset. On the Current projection,
   where nothing can be edited, the rows open nothing.
 - Only what is active in the year is listed among the cash flows: an income or
@@ -254,6 +256,74 @@ opens at the price less the balance owed. Financial data does not store a
 down payment: `profileSchema` rejects it, and the MCP `update_profile` and
 `upsert_plan_item` descriptions say which copy carries which field.
 
+### A success fee takes a share of an investment's gain
+
+| UI label    | Field         | Meaning                                             |
+| ----------- | ------------- | --------------------------------------------------- |
+| Success fee | `success_fee` | The percent of a year's gain that is taken as a fee |
+
+- An investment grows at its effective return, a yearly rate applied month
+  by month: the annual return less the TER and the ongoing part of the entry
+  fee and, when what is left is a gain, less the success fee's share of it.
+- The success fee is counted after the TER. A fund's price already has its
+  TER in it, so the gain a platform charges on is net of it.
+- A year without a gain has no success fee.
+- A success fee over 100% takes the whole gain and no more.
+- Money paid into an investment is not a gain and is not charged.
+- The success fee is part of "<investment> fees" in the right sidebar, with
+  the TER.
+- It is set beside the TER in the Fees fields, on an investment in financial
+  data and on a plan's copy.
+- The effective return is the one rate an investment grows at: in every
+  month of a projection, in the runway's investment growth
+  (`runway.md`) and in the projected point after the newest snapshot.
+
+### Actual returns are a way of looking at a projection
+
+The plan page's Actual returns switch draws a projection with each
+investment recorded for three years or more growing at the return its
+recorded balances show, in place of its Annual return and ongoing fees
+(`past-transfers.md`). It is not part of the
+projection: nothing is stored, the projection's items and `base` are as they
+were, and the engine is handed a changed copy of the plan. The dashboard and
+the MCP tools always project the Annual returns.
+
+### A dividend yield pays a share of an investment into cash
+
+| UI label         | Field               | Meaning                                                   |
+| ---------------- | ------------------- | --------------------------------------------------------- |
+| Dividend yield   | `dividend_yield`    | The percent of the balance paid out into cash over a year |
+| Tax on dividends | `dividend_tax_rate` | The percent of each dividend taken as tax, 0 to 100       |
+
+- The dividend is on top of the annual return. The annual return of an
+  investment with a dividend yield is its price return; one whose dividends
+  are reinvested has no dividend yield and states its total return.
+- Each month pays a twelfth of the yield on the balance the month opened with
+  into cash, and the investment grows at its effective return as it would
+  without it. A first year pays for its own months only.
+- Money paid into the investment during a month earns no dividend until the
+  next.
+- The dividend arrives with the month's income, so it can cover that month's
+  expenses and transfers.
+- It is listed under Income in the right sidebar as "<investment> dividends"
+  and counts in the Income total and in the year's cash flow. It is not one
+  of the plan's incomes: nothing in the left sidebar edits it but the
+  investment.
+- The tax on dividends is that percent of each dividend. It is taken off
+  before the dividend reaches cash, so cash receives the rest. The dividend
+  stays listed whole under Income; the tax is listed under Fees and taxes as
+  "<investment> dividend tax" and comes off the year's cash flow. It never
+  touches the investment's balance or its growth.
+- An investment without a tax on dividends pays them whole, and a tax rate on
+  an investment without a dividend yield does nothing.
+- No fee is taken from a dividend.
+- A negative yield pays nothing.
+- Both are set under the Annual return, side by side, on an investment in
+  financial data and on a plan's copy.
+- Only a projection pays it. The runway and the projected point after the
+  newest snapshot grow an investment at its effective return and pay no
+  dividend.
+
 ### An age is reached in the birthday month
 
 A start or end "when your age is N" on an income, expense or transfer resolves
@@ -283,12 +353,13 @@ its last year: the last year always runs through December.
 Each month, in this order:
 
 1. Investments and tangible assets grow by a month: (1 + yearly rate)^(1/12).
-   An investment's rate is its APY net of TER and the ongoing entry fee; an
+   An investment's rate is its APY net of TER, the ongoing entry fee and the
+   success fee; an
    asset's is its value rate, or inflation when it has none. What a balance
    holds at the start of the month earns that month, so money moved in during
    a month earns from the next.
-2. Income is paid into cash, and so is the principal of a loan the plan takes
-   on that month.
+2. Income is paid into cash, and so are the month's dividends, less their
+   tax, and the principal of a loan the plan takes on that month.
 3. Transfers run, the planned buy of an asset first and its planned sale last.
    A transfer the source cannot cover that month is skipped.
 4. Expenses, loan installments and a twelfth of each year's property tax are
@@ -441,7 +512,6 @@ rather than papering over it.
     "100" and "102 EUR", each "(100 EUR in today's money)". A salary of 1,000
     a month that adjusts for inflation pays 1,001.65 in December 2026 and
     1,003.31 in January 2027, and the right sidebar shows 12,000 of income in 2027.
-
 12. **A plan that starts in November.** It opens with 10,000 of cash, a
     salary of 1,000 a month, rent of 400 a month and a transfer of 500 a
     month into an ETF, all starting "immediately", and a car loan of 12,000
@@ -465,7 +535,6 @@ rather than papering over it.
     11 days at 24,000 a year, 10,000 + 24,000 × 11 / 365.25 = 10,723. Its first
     year has December only: Income +5,000, Expenses −3,000, cash 12,723. On
     1 November it would start that day, with November and December.
-
 15. **Growth by the month.** A plan starts in November 2026 with an ETF of
     10,000 at 6%. At the end of 2026 it holds 10,000 × 1.06^(2/12) = 10,097.6,
     and at the end of 2027 10,000 × 1.06^(14/12). A transfer of 1,000 into it
@@ -483,8 +552,48 @@ rather than papering over it.
     no cash. The ETF is sold in March 2025, the month the rent starts: nothing
     is flagged and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
 
+18. **Success fee.** An ETF of 10,000 at 9% with a 1% TER and a 10% success
+    fee: 8% is left after the TER and a tenth of that is the fee, so it grows
+    at 7.2% a year, compounded monthly. A first year from January ends at
+    10,720 and lists "ETF fees" at 173.06, the second at 185.52: the TER and
+    the success fee together. With an ongoing entry fee of 2% and a success
+    fee of 50%, 9 − 1 − 2 = 6% is left and half is kept: 3%. At 6.4% with a
+    0.25% TER and a 15% success fee the effective return is 5.2275%. At 1%
+    with a 3% TER the ETF loses 2% a year and pays no success fee. At 5% with
+    a success fee of 150% it stays at 10,000.
+
+19. **Dividend yield.** An ETF of 12,000 at 0% with a 2% dividend yield pays
+    20 into cash each month, 240 a year, listed as "ETF dividends" under
+    Income; a plan that starts in October pays 60 in its first year. With a
+    15% tax on dividends the year still lists 240 under Income and "ETF
+    dividend tax" of 36 under Fees and taxes, so cash holds 204. An ETF of
+    10,000 at 8% with a 2% dividend yield pays on a balance that grows: a
+    first year from January ends at 10,800 and pays 207.23, the second ends
+    at 11,664 and pays 223.81, so cash holds 431.04. The same ETF with
+    dividends reinvested is entered at 10% with no dividend yield and ends
+    its second year at 12,100. Money paid into an ETF in January earns its
+    first dividend in February.
+
 ## Open questions
 
+- The tax on dividends is one flat rate per investment, entered by the user.
+  Nothing derives it from the profile's country, and a tax-free allowance, a
+  foreign withholding credit or a rate that changes over the years is not
+  modelled.
+- The runway and the projected point after the newest snapshot ignore the
+  dividend yield, so both understate an investment that pays one.
+- An actual return is measured from balances and transfers. A dividend the
+  user records as a past transfer out is in it, so a projection at actual
+  returns pays the dividend yield on top of a return that already has it.
+- The investment fields have no Figma frame for the dividend yield or the tax
+  on dividends. Their row sits under the Annual return.
+
+- A success fee is charged every year on that year's gain. A real one is
+  usually charged only above the highest value reached so far, which matters
+  once returns vary from year to year. A projection's return is the same
+  every year.
+- The Fees fields have no Figma frame for the success fee. Its row follows
+  the TER's.
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
@@ -531,6 +640,15 @@ rather than papering over it.
   fed by `itemSections` in the page beside it.
 - The right sidebar is `src/routes/(app)/plan/[id]/plan-details-panel.svelte`;
   the badge's change is `yearChange` in `src/lib/year-change.ts`.
+- The dividend is paid, and its tax taken, in each month's growth step of
+  `getYearlyPlanProjection`; they are reported as `dividendsByItem` and
+  `dividendTaxByItem`.
+- `effectiveInvestmentApy` in `src/lib/plan-projection.ts` is the effective
+  return, the success fee included; `src/lib/runway.ts` and
+  `src/lib/current-values.ts` grow investments with it. The field is in
+  `src/lib/components/investment-fields.svelte`.
+- `withActualReturns` in `src/lib/actual-returns.ts` is the copy of a plan
+  the Actual returns switch projects.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.

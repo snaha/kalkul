@@ -16,7 +16,7 @@ import type { Profile, ProfileLiability, RemainingTermUnit } from '$lib/schemas'
 import { latestSnapshot } from '$lib/snapshots'
 import { toDateOnlyString } from '$lib/utils'
 
-const DAYS_PER_YEAR = 365.25
+export const DAYS_PER_YEAR = 365.25
 /**
  * Projected balances are rounded to whole currency units. Compounding a
  * fraction of a year leaves a long tail of digits that is pure noise at money

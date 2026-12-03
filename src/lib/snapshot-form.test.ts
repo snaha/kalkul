@@ -118,8 +118,22 @@ describe('buildSnapshotSections', () => {
 
   test('gives a financed asset both a value and a debt field', () => {
     expect(fieldsOf(sections, 'tangible_assets')).toEqual([
-      { key: 'tangible_assets:t1', itemId: 't1', label: 'Car', kind: 'value', value: 10_000 },
-      { key: 'tangible_assets:t2', itemId: 't2', label: 'House', kind: 'value', value: 200_000 },
+      {
+        key: 'tangible_assets:t1',
+        itemId: 't1',
+        label: 'Car',
+        kind: 'value',
+        value: 10_000,
+        unknown: false,
+      },
+      {
+        key: 'tangible_assets:t2',
+        itemId: 't2',
+        label: 'House',
+        kind: 'value',
+        value: 200_000,
+        unknown: false,
+      },
       {
         key: 'tangible_assets:t2:debt',
         itemId: 't2',
@@ -292,6 +306,20 @@ describe('snapshotFromFields', () => {
   test('writes the edited amount and the carried frequency for a cash flow', () => {
     const result = snapshotFromFields(SOURCE, sections, { 'incomes:i1': 5_000 }, '2026-06-01')
     expect(result.incomes).toEqual([{ id: 'i1', amount: 5_000, frequency: 'monthly' }])
+  })
+
+  test('carries the recurring transfers the snapshot recorded through untouched', () => {
+    const saving = {
+      id: 'x1',
+      from_asset_id: 'cash',
+      to_asset_id: 'inv1',
+      amount: 950,
+      frequency: 'monthly' as const,
+    }
+    const recorded: Snapshot = { ...SOURCE, transfers: [saving] }
+    expect(snapshotFromFields(recorded, sections, {}, '2026-06-01').transfers).toEqual([saving])
+    const { transfers: _transfers, ...unrecorded } = SOURCE
+    expect(snapshotFromFields(unrecorded, sections, {}, '2026-06-01').transfers).toBeUndefined()
   })
 
   describe('on a snapshot whose cash flows were never recorded', () => {
@@ -484,7 +512,21 @@ describe('seedSnapshotOn', () => {
       liabilities: [],
       incomes: [],
       expenses: [],
+      transfers: [],
     })
+  })
+
+  test('opens a date between two snapshots with the recurring transfers of the later one', () => {
+    // The later snapshot records what ran over the period the new date splits.
+    const saving = {
+      id: 'x1',
+      from_asset_id: 'cash',
+      to_asset_id: 'inv1',
+      amount: 950,
+      frequency: 'monthly' as const,
+    }
+    const history: Profile = { ...STATIC, snapshots: [JAN, { ...JUN, transfers: [saving] }] }
+    expect(seedSnapshotOn(history, '2026-03-01').transfers).toEqual([saving])
   })
 
   test('leaves out an item the earlier snapshot never recorded', () => {
@@ -752,5 +794,86 @@ describe('unknown figures in the snapshot dialog', () => {
     const sections = editSections(history, newest, '2026-02-01')
     expect(fieldOf(sections, 'cash')?.value).toBe(2_200)
     expect(fieldOf(sections, 'investments:inv1')?.value).toBe(3_000)
+  })
+})
+
+describe('unknown asset values in the snapshot dialog', () => {
+  const house = {
+    id: 't2',
+    name: 'House',
+    value: 182_000,
+    status: 'financed' as const,
+    outstanding_balance: 78_000,
+    installment_frequency: 'monthly' as const,
+    annual_rate: 3,
+    installment_amount: 700,
+    remaining_term: 19,
+  }
+  const JAN: Snapshot = {
+    date: '2026-01-01',
+    cash_amount: 0,
+    tangible_assets: [
+      { id: 't2', value: 170_000, outstanding_balance: 80_000, remaining_term: 20 },
+    ],
+  }
+  const MAR: Snapshot = {
+    date: '2026-03-01',
+    cash_amount: 0,
+    tangible_assets: [{ id: 't2', outstanding_balance: 79_000, remaining_term: 19.8 }],
+  }
+  const MAY: Snapshot = {
+    date: '2026-05-01',
+    cash_amount: 0,
+    tangible_assets: [
+      { id: 't2', value: 182_000, outstanding_balance: 78_000, remaining_term: 19 },
+    ],
+  }
+  const profile: Profile = {
+    name: 'Alice',
+    email: 'a@example.com',
+    cash_amount: 0,
+    tangible_assets: [house],
+    snapshots: [JAN, MAR, MAY],
+  }
+  const sections = buildSnapshotSections(profile, MAR, MAR.date)
+
+  test('opens an unknown value at its calculated value', () => {
+    expect(fieldsOf(sections, 'tangible_assets')).toEqual([
+      {
+        key: 'tangible_assets:t2',
+        itemId: 't2',
+        label: 'House',
+        kind: 'value',
+        value: 175_900,
+        unknown: true,
+      },
+      {
+        key: 'tangible_assets:t2:debt',
+        itemId: 't2',
+        label: 'House',
+        kind: 'debt',
+        remaining_term: 19.8,
+        value: 79_000,
+      },
+    ])
+  })
+
+  test('keeps an untouched unknown value unknown, with its debt', () => {
+    const saved = snapshotFromFields(MAR, sections, {}, MAR.date)
+    expect(saved.tangible_assets).toStrictEqual([
+      {
+        id: 't2',
+        outstanding_balance: 79_000,
+        remaining_term: 19.8,
+        remaining_term_unit: undefined,
+      },
+    ])
+  })
+
+  test('records a typed value', () => {
+    const saved = snapshotFromFields(MAR, sections, { 'tangible_assets:t2': 180_000 }, MAR.date)
+    expect(saved.tangible_assets).toEqual([
+      { id: 't2', value: 180_000, outstanding_balance: 79_000, remaining_term: 19.8 },
+    ])
   })
 })

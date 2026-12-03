@@ -14,6 +14,9 @@ yet.
 | Investment, bold           | `investments: [{ id, balance: 1000 }]`       | The figure the user gave    |
 | Investment, regular        | `investments: [{ id }]`                      | Unknown: calculated on read |
 | None                       | No entry for the investment in `investments` | Not held on the date        |
+| Property or car value      | `tangible_assets: [{ id, value: 1000 }]`     | The figure the user gave    |
+| Property or car value      | `tangible_assets: [{ id }]`                  | Unknown: calculated on read |
+| None                       | No entry for the asset in `tangible_assets`  | Not held on the date        |
 
 ## Rules
 
@@ -27,12 +30,20 @@ yet.
   investments. An AI client can write the same forms through `update_profile`.
 - A missing `cash_amount` is unknown in every snapshot, whoever wrote it: the
   app, a backup or an AI client. No cash is `cash_amount: 0`.
+- The value of a property or a car can be unknown as well. The app never
+  writes one: it comes from an AI client or a restored backup.
+- A debt is always a number, on a financed asset and on a liability. An asset
+  entry can hold an unknown value beside its debt and term.
 - An unknown figure is calculated when read, linearly by date between its
   nearest known values, rounded to whole currency units.
 - On the newest date the profile states the figure, so it counts as known for
   calculating earlier dates.
 - With no earlier number the figure counts as 0, including right after a date
   the investment was not held.
+- An asset value with no earlier number takes its next known value instead,
+  including right after a date the asset was not held. Cash and an investment
+  build up from nothing; an asset is bought whole. With no known value on
+  either side it counts as 0.
 - With no later number the figure keeps its last known value, including right
   before a date the investment was not held. A sold position stays at its last
   known value up to the sale.
@@ -71,10 +82,20 @@ entered at 10,000 on all three dates. It is sold on 15 July, leaving cash at
 60,000 and no entry for the ETF. History shows the ETF at 50,000 on both unknown
 dates, so net worth stays at 60,000 throughout.
 
+A flat is 100,000 on 1 January and 112,000 on 1 May. On 1 March its value is
+unknown and its mortgage is entered at 79,000. History shows the flat at
+100,000 + 12,000 x 59 / 120 = 105,900 and the mortgage at 79,000.
+
+A car has no entry on 1 January, an unknown value on 1 February and 1 March,
+and 18,000 on 1 May. History shows it at 18,000 on both unknown dates and
+counts nothing for it on 1 January.
+
 ## Open questions
 
-- Should the History chart and table mark calculated figures? Today they read as
-  any other figure, and the net worth card says "Actual data" (#372).
+- The History chart's tooltip and the Snapshots table show a calculated figure
+  at regular weight (`net-worth.md`). Should the chart's line and dots mark one
+  too? There it reads as any other figure, and the net worth card says "Actual
+  data" (#372).
 - An unknown with no earlier number reads as 0, so history backfilled without a
   cash figure draws cash at 0 on every past date. Should the item be left out
   and the date marked incomplete instead (#372)?
@@ -85,10 +106,19 @@ dates, so net worth stays at 60,000 throughout.
 - Should the snapshot dialog have a control to make a figure unknown?
 - Does one unknown concept also cover cash flows never recorded on old snapshots
   (#287)?
+- Should a debt be able to be unknown, on a financed asset and on a liability?
+  A missing asset debt already means owned outright, so it needs its own
+  marker, and a loan's own terms may estimate it better than a straight line.
+- Should an unknown asset value with a number on one side only follow the
+  asset's own yearly change (`value_rate`) from it? Today it holds that number.
+- Quick update and a financial data edit record an asset's value as a number
+  on every new snapshot, so a value corrected once in three years draws a
+  step. Should a value left untouched be unknown, as cash and investments are?
 
 ## In the code
 
-- `src/lib/snapshots.ts`: `resolveSnapshots`, `withUnknownBalances`
+- `src/lib/snapshots.ts`: `resolveSnapshots`, `withUnknownBalances`,
+  `unknownCategories`
 - `src/lib/schemas.ts`: `snapshotSchema`
 - `src/routes/(app)/quick-update-dialog.svelte`, `quick-update-confirm.ts`
 - `src/lib/snapshot-form.ts`: the snapshot dialog

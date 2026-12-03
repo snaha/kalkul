@@ -10,6 +10,7 @@ import {
   type ProfileLiability,
   type ProfileTangibleAsset,
   type Snapshot,
+  type Transfer,
   normalizeSnapshots,
 } from '$lib/schemas'
 import { toDateOnlyString } from '$lib/utils'
@@ -64,6 +65,7 @@ export function captureSnapshot(profile: Profile, date: string): Snapshot {
     ...snapshotBalances(profile),
     incomes: recordedFlows(profile.incomes),
     expenses: recordedFlows(profile.expenses),
+    transfers: recordedTransfers(profile.transfers),
   }
 }
 
@@ -86,6 +88,55 @@ function recordedFlows(flows: CashFlow[] | undefined): SnapshotCashFlow[] {
 }
 
 /**
+ * The transfers a snapshot records: the recurring ones with an amount. A
+ * sweep of the whole balance has no rate, so it is left out.
+ */
+function recordedTransfers(transfers: Transfer[] | undefined): SnapshotTransfer[] {
+  return (transfers ?? []).flatMap((transfer) => {
+    const { id, from_asset_id, to_asset_id, amount, frequency } = transfer
+    if (transfer.schedule !== 'recurring' || transfer.transfer_all || frequency === undefined)
+      return []
+    return [{ id, from_asset_id, to_asset_id, amount, frequency }]
+  })
+}
+
+/** A snapshot's balances added up by category, each a positive amount. */
+export interface CategoryTotals {
+  cash: number
+  investments: number
+  /** The assets' values, before the debt secured against them. */
+  tangibleAssets: number
+  /** Every debt, the one secured against a financed asset included. */
+  liabilities: number
+}
+
+/** The parts net worth is made of. */
+export function snapshotCategoryTotals(snapshot: SnapshotBalances): CategoryTotals {
+  const total = (figures: (number | undefined)[]) =>
+    figures.reduce<Decimal>((sum, figure) => sum.plus(figure ?? 0), DECIMAL_0).toNumber()
+  return {
+    cash: snapshot.cash_amount ?? 0,
+    investments: total((snapshot.investments ?? []).map((i) => i.balance)),
+    tangibleAssets: total((snapshot.tangible_assets ?? []).map((a) => a.value)),
+    liabilities: total([
+      ...(snapshot.liabilities ?? []).map((l) => l.outstanding_balance),
+      ...(snapshot.tangible_assets ?? []).map((a) => a.outstanding_balance),
+    ]),
+  }
+}
+
+/** The categories in which the snapshot holds a figure as unknown. A debt is always a number. */
+export function unknownCategories(snapshot: SnapshotBalances): (keyof CategoryTotals)[] {
+  const unknown: (keyof CategoryTotals)[] = []
+  if (snapshot.cash_amount === undefined) unknown.push('cash')
+  if (snapshot.investments?.some((entry) => entry.balance === undefined))
+    unknown.push('investments')
+  if (snapshot.tangible_assets?.some((entry) => entry.value === undefined))
+    unknown.push('tangibleAssets')
+  return unknown
+}
+
+/**
  * Net worth as recorded: assets less every debt, including the debt secured
  * against a financed asset.
  *
@@ -95,18 +146,8 @@ function recordedFlows(flows: CashFlow[] | undefined): SnapshotCashFlow[] {
  * drift apart.
  */
 export function snapshotNetWorth(snapshot: SnapshotBalances): number {
-  const total = (figures: (number | undefined)[]) =>
-    figures.reduce<Decimal>((sum, figure) => sum.plus(figure ?? 0), DECIMAL_0)
-  const assets = total([
-    snapshot.cash_amount,
-    ...(snapshot.investments ?? []).map((i) => i.balance),
-    ...(snapshot.tangible_assets ?? []).map((a) => a.value),
-  ])
-  const liabilities = total([
-    ...(snapshot.liabilities ?? []).map((l) => l.outstanding_balance),
-    ...(snapshot.tangible_assets ?? []).map((a) => a.outstanding_balance),
-  ])
-  return assets.minus(liabilities).toNumber()
+  const { cash, investments, tangibleAssets, liabilities } = snapshotCategoryTotals(snapshot)
+  return new Decimal(cash).plus(investments).plus(tangibleAssets).minus(liabilities).toNumber()
 }
 
 /**
@@ -116,32 +157,39 @@ export function snapshotNetWorth(snapshot: SnapshotBalances): number {
 export function hasAnyBalance(snapshot: SnapshotBalances): boolean {
   if ((snapshot.cash_amount ?? 0) > 0) return true
   if ((snapshot.investments ?? []).some((i) => (i.balance ?? 0) > 0)) return true
-  if ((snapshot.tangible_assets ?? []).some((a) => a.value > 0)) return true
+  if ((snapshot.tangible_assets ?? []).some((a) => (a.value ?? 0) > 0)) return true
   if ((snapshot.liabilities ?? []).some((l) => l.outstanding_balance > 0)) return true
   return false
 }
 
-/** An investment with no entry on a date. */
+/** An investment or asset with no entry on a date. */
 const NOT_HELD = 'not held'
+
+/** What an unknown figure reads with no number before it: `unanchored`, or the next known value. */
+type Leading = 'unanchored' | 'next'
 
 /**
  * A figure's value on every date, in date order, with each unknown calculated:
- * linearly by date between the nearest known values. With no number before it
- * the figure is `unanchored`, and with no number after it the earlier value holds.
+ * linearly by date between the nearest known values. With no number after it
+ * the earlier value holds. With none before it, `leading` decides: the next
+ * known value, or `unanchored`, which also stands when there is no next one.
  */
 function withUnknownsCalculated(
   dates: string[],
   figures: (number | undefined | typeof NOT_HELD)[],
   unanchored: number | undefined,
+  leading: Leading = 'unanchored',
 ): (number | undefined)[] {
   return figures.map((figure, index) => {
     if (figure === NOT_HELD) return undefined
     if (figure !== undefined) return figure
     const before = figures.findLastIndex((f, i) => i < index && f !== undefined)
-    const from = figures[before]
-    if (typeof from !== 'number') return unanchored
     const after = figures.findIndex((f, i) => i > index && f !== undefined)
+    const from = figures[before]
     const to = figures[after]
+    if (typeof from !== 'number') {
+      return leading === 'next' && typeof to === 'number' ? to : unanchored
+    }
     if (typeof to !== 'number') return from
     return new Decimal(from)
       .plus(
@@ -156,17 +204,54 @@ function withUnknownsCalculated(
 }
 
 /**
+ * The figure on every date of each item that is unknown on some date, by item
+ * id. `sections` lists one date's entries each, in date order; `stated` reads
+ * the figure the profile holds for an item, which stands on the newest date.
+ */
+function calculatedByItem<E extends { id: string }>(
+  dates: string[],
+  sections: (E[] | undefined)[],
+  figureOf: (entry: E) => number | undefined,
+  stated: (id: string) => number | undefined,
+  unanchored: number | undefined,
+  leading: Leading,
+): Map<string, (number | undefined)[]> {
+  const newest = sections.length - 1
+  const entries = sections.map((section) => byId(section))
+  const unknownIds = new Set(
+    sections.flatMap((section) =>
+      (section ?? []).filter((entry) => figureOf(entry) === undefined).map((entry) => entry.id),
+    ),
+  )
+  return new Map(
+    [...unknownIds].map((id) => [
+      id,
+      withUnknownsCalculated(
+        dates,
+        entries.map((byItem, index) => {
+          const entry = byItem.get(id)
+          if (!entry) return NOT_HELD
+          const figure = figureOf(entry)
+          return index === newest ? (figure ?? stated(id)) : figure
+        }),
+        unanchored,
+        leading,
+      ),
+    ]),
+  )
+}
+
+/**
  * The history in date order with every unknown figure calculated. The profile
- * holds the figures as of the newest date, so it states any unknown there. An
- * unknown with no number before it is `unanchored`.
+ * holds the figures as of the newest date, so it states any unknown there.
+ *
+ * Cash and an investment build up from nothing, so with no earlier number they
+ * are `unanchored`. An asset is bought whole, so its value reads the next known
+ * one, and is `unanchored` only when there is none.
  */
 function calculatedSnapshots(profile: Profile, unanchored: number | undefined): Snapshot[] {
   const snapshots = normalizeSnapshots(profile.snapshots ?? [])
-  const hasUnknown = snapshots.some(
-    (snapshot) =>
-      snapshot.cash_amount === undefined ||
-      snapshot.investments?.some((entry) => entry.balance === undefined),
-  )
+  const hasUnknown = snapshots.some((snapshot) => unknownCategories(snapshot).length > 0)
   if (!hasUnknown) return snapshots
 
   const dates = snapshots.map((snapshot) => snapshot.date)
@@ -181,25 +266,23 @@ function calculatedSnapshots(profile: Profile, unanchored: number | undefined): 
   )
 
   const held = byId(profile.investments)
-  const entries = snapshots.map((snapshot) => byId(snapshot.investments))
-  const unknownIds = new Set(
-    snapshots.flatMap((snapshot) =>
-      (snapshot.investments ?? []).filter((i) => i.balance === undefined).map((i) => i.id),
-    ),
+  const balances = calculatedByItem(
+    dates,
+    snapshots.map((snapshot) => snapshot.investments),
+    (entry) => entry.balance,
+    (id) => held.get(id)?.balance,
+    unanchored,
+    'unanchored',
   )
-  const balances = new Map(
-    [...unknownIds].map((id) => [
-      id,
-      withUnknownsCalculated(
-        dates,
-        entries.map((byItem, index) => {
-          const entry = byItem.get(id)
-          if (!entry) return NOT_HELD
-          return index === newest ? (entry.balance ?? held.get(id)?.balance) : entry.balance
-        }),
-        unanchored,
-      ),
-    ]),
+
+  const owned = byId(profile.tangible_assets)
+  const values = calculatedByItem(
+    dates,
+    snapshots.map((snapshot) => snapshot.tangible_assets),
+    (entry) => entry.value,
+    (id) => owned.get(id)?.value,
+    unanchored,
+    'next',
   )
 
   return snapshots.map((snapshot, index) => ({
@@ -208,6 +291,10 @@ function calculatedSnapshots(profile: Profile, unanchored: number | undefined): 
     investments: snapshot.investments?.map((entry) => ({
       ...entry,
       balance: entry.balance ?? balances.get(entry.id)?.[index],
+    })),
+    tangible_assets: snapshot.tangible_assets?.map((entry) => ({
+      ...entry,
+      value: entry.value ?? values.get(entry.id)?.[index],
     })),
   }))
 }
@@ -292,8 +379,8 @@ function sameEntries<T extends { id: string }>(
  * empty list. Reading those omissions as "changed" made a rename record a
  * snapshot and re-date the projection baseline.
  *
- * Reads a missing cash or investment figure as 0, so an unknown has to be
- * calculated first (`resolveSnapshots`).
+ * Reads a missing cash or investment figure as 0 and compares a missing asset
+ * value as it is, so an unknown has to be calculated first (`resolveSnapshots`).
  */
 export function hasSameBalances(
   previous: SnapshotBalances | undefined,
@@ -346,6 +433,7 @@ type SnapshotInvestment = NonNullable<Snapshot['investments']>[number]
 type SnapshotTangibleAsset = NonNullable<Snapshot['tangible_assets']>[number]
 type SnapshotLiability = NonNullable<Snapshot['liabilities']>[number]
 type SnapshotCashFlow = NonNullable<Snapshot['incomes']>[number]
+type SnapshotTransfer = NonNullable<Snapshot['transfers']>[number]
 
 /**
  * One profile item wearing the figures a snapshot recorded for it.
@@ -391,13 +479,14 @@ const withRecordedValue = (
   // carry today's mortgage back onto a date it was owned outright. Financing
   // fields left over from the other state are harmless — the schema only
   // requires them while the status is 'financed'.
+  const value = entry.value ?? item.value
   if (!recordsDebt(entry)) {
-    return { ...item, value: entry.value, status: 'fully_owned', outstanding_balance: undefined }
+    return { ...item, value, status: 'fully_owned', outstanding_balance: undefined }
   }
   return {
     ...item,
     ...recordedTerm(entry),
-    value: entry.value,
+    value,
     status: 'financed',
     outstanding_balance: entry.outstanding_balance,
     // The terms are descriptive and stay on the profile — unless the asset has

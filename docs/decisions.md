@@ -10,6 +10,388 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-03 A dividend is paid by the month, a twelfth of the yield on the balance the month opens with
+
+**Context.** The dividend yield was written for a projection that stepped by
+whole years: each year paid the yield's share of the balance the year opened
+with, and the first year, which was not compounded, paid nothing. The
+projection now runs month by month ("The projection runs month by month",
+below).
+
+**Decision.** Each month pays a twelfth of the dividend yield on the balance
+the month opened with, the months of a first year included, and the tax on
+dividends is taken off each payment. The success fee needs no rule of its
+own: it is part of the effective return, which is applied month by month like
+the TER.
+
+**Why.** A yield is quoted as a year's dividends over the current price, so a
+twelfth a month on the current balance is what it says: 2% on a flat 12,000
+is 20 a month. The monthly rate that compounds to the yield, the way growth
+is split, pays 19.82 there, and a dividend that is paid out does not
+compound. Paying once a year on the opening balance would have kept the old
+figures but has no answer for a first year of a few months. Supersedes "the
+balance the year opened with" in the entry on the dividend yield below.
+
+## 2026-12-03 A dividend can be taxed at a rate set on its investment
+
+**Context.** A dividend reached cash whole, so a plan living on dividends
+overstated what it could spend; the entry below left the tax open.
+
+**Decision.** An investment has a tax on dividends in percent. A projection
+takes that share off each dividend before it reaches cash and lists it under
+Fees and taxes as the investment's dividend tax; the dividend stays whole
+under Income. The rule is in `docs/product/projections.md`.
+
+**Why.** A rate per investment, because the rate depends on where a fund is
+domiciled and how it is held, and the transfer tax is already a rate the user
+enters on the item. Listed apart from the dividend, like every other tax of a
+plan, so Income shows what was earned and Fees and taxes what it cost. This
+supersedes "untaxed" in the entry below.
+
+## 2026-12-03 An investment can pay a dividend yield into cash
+
+**Context.** An investment had one return and everything it earned stayed in
+its balance. A distributing fund could only be entered at its price return,
+with the dividends appearing nowhere, so a plan that lives on dividends could
+not be drawn and it could not be compared with the same fund reinvesting.
+
+**Decision.** An investment has a dividend yield in percent. Each compounded
+year of a projection pays that share of the balance the year opened with into
+cash, on top of the growth at its annual return, and lists it under Income as
+the investment's dividends. The rule is in `docs/product/projections.md`.
+
+**Why.** On top of the annual return, not out of it: price return and yield
+are the two figures a fund states, and reinvesting is then the same fund with
+the yield added to its return. Into cash, because cash is where every flow of
+a plan runs. Untaxed and projection-only for now; both are open questions.
+
+## 2026-12-03 Cost basis follows average cost
+
+**Context.** Paid in subtracts every withdrawal in full, so an investment
+that was partly sold after it grew shows a negative figure: the Bitcoin holding
+of the sample profile reads −17,418 paid in while still worth 79,471. That is the
+right input for the gain and the return, but it does not say what the money
+still invested cost.
+
+**Decision.** History shows a cost basis beside Paid in. The first recorded
+balance is its own cost, money paid in adds its amount, and a withdrawal takes
+off the share of the basis it takes of the balance, estimated on its date from
+the return of the period it falls in. Average cost was chosen over taking a
+withdrawal off the basis first, which understates the basis after an early
+sale, and over lots, which need purchases Kalkul does not record. It is shown
+only; nothing is taxed or projected from it. The rule is in
+`docs/product/past-transfers.md`.
+
+## 2026-12-03 An actual return is measured only as far as the transfers are known, and a projection uses it from three years on
+
+**Context.** The actual returns (entry below) were checked the same day
+against the statements behind a real history. The arithmetic held, and so did
+the inputs of the funds whose statements were at hand. Two kinds of figure
+were still not fit to grow a projection at. One had a balance recorded months
+after the date its past transfers were entered to, so everything paid in
+since counted as gain. The other was a fund recorded for just over a year:
+its yearly rate moved by several points from one month's balance to the next.
+
+**Decision.** An investment that states the date its past transfers are
+complete to is measured to its last recorded balance before the first
+stretch, after that date, whose snapshot recorded no recurring transfers. The
+balances after it are listed without figures, and its row on History says
+where the measurement stops. When nothing is known past the first balance it
+is measured over all of them and reported as unrecorded, as before. A
+projection grows an investment at its actual return only when that return is
+measured over 1,095 days or more. A shorter one is still shown beside the
+Annual return. This replaces "every investment with a yearly actual return"
+and "under a year" in the entry below.
+
+**Why.** A return that counts unknown contributions as gain is wrong, not
+imprecise, and it is the one figure the user cannot check by eye. Stopping
+where the record stops keeps a smaller figure that is true. It applies only
+where a date is stated: that is where the user says how far the transfers are
+known, and without one nothing marks the point, so the investment is measured
+and reported as unrecorded as it was. Three years is a judgement, not a
+derived number. Over one year the rate depends on which month it is read in,
+and a projection compounds it for decades. The threshold for showing a yearly
+rate stays at a year: as history the figure is true. Not decided here: a
+choice per investment, a cap for volatile holdings, and money that reaches an
+investment from outside the user's balances (a state or employer
+contribution), which no past transfer can record.
+
+## 2026-12-03 A projection can be drawn at the investments' actual returns, as a switch that is not stored
+
+**Context.** History measures what each investment returned between its
+recorded balances (2026-11-26), and a projection grows it at the Annual
+return the user entered. The two were never side by side, and nothing showed
+where the user's finances go if their investments keep doing what they did.
+Asked for on 2026-12-03 with two conditions: the performance is always
+measured over the whole time the investment was held, and money paid in or
+taken out must not count as performance.
+
+**Decision.** An investment's actual return is the return History already
+shows: money-weighted, from its first recorded balance to its last. It is
+stated under the Annual return in the investment's Financial data card and in
+a projection's dialog for an imported investment. The plan page has an Actual
+returns switch that grows every investment with a yearly actual return at it,
+with no TER, success fee or ongoing entry fee taken off. An investment
+recorded for under a year keeps its Annual return. The switch is page state:
+not stored, off on every visit, and it changes nothing on the projection.
+
+**Why.** Money-weighted, not time-weighted: it is the Annual return that,
+entered on the first date with the same transfers, would have landed on the
+closing balance, which is the question a projection asks. A time-weighted
+return, linked over the periods between recorded balances, was tried against
+real history the same day. For funds with steady contributions the two agreed
+within about a point. For volatile holdings with irregular transfers the
+linked figure moved by tens of points and changed sign, because a period with
+little money in counts as much as one with a lot and one balance or transfer
+that is slightly off carries through every later period. Net of fees: a
+recorded balance is what was left after them, so taking them off again would
+count them twice. Not under a year: a few months turned into a yearly rate
+and compounded for decades is noise. Not stored: a projection does not follow
+financial data (`projections.md`), and a stored switch would either follow
+the history or need its rates copied, which nobody has decided. That the
+switch takes every investment at once is the first thing real data argued
+against (`past-transfers.md`, open questions).
+
+## 2026-12-02 An investment can carry a success fee, a share of each year's gain after the TER
+
+**Context.** Some platforms charge a success fee, a share of the gain, on top
+of the TER of the funds they hold. An investment had a return, a TER and entry
+and exit fees, so a plan stated with a return, a TER and a success fee could
+only be entered with the return lowered by hand.
+
+**Decision.** An investment has a success fee in percent. Each year it takes
+that share of the gain left after the TER and the ongoing entry fee. A year
+without a gain has none, and a fee over 100% takes the whole gain. It lowers
+the effective return wherever an investment grows and is listed in the
+investment's fees with the TER.
+
+**Why.** After the TER, not before it: a fund's price already has its TER in
+it, so the gain a platform sees and charges on is net of it. Charged on each
+year's gain with no high-water mark: a projection's return is the same every
+year, so the mark would never hold a fee back.
+
+## 2026-12-02 The Snapshots table marks given and calculated figures as the tooltip does
+
+**Context.** The History chart's tooltip shows a given figure bold and a
+calculated one at regular weight (2026-12-02). The Snapshots table under the
+chart printed the same dates with every figure alike.
+
+**Decision.** The table marks its figures the same way. Total assets and
+net worth are bold when cash, investments and tangible assets are all given
+on the date, FI when cash and investments are, and liabilities always.
+
+**Why.** The table and the tooltip state the same figures for the same
+dates, so one of them marking an estimate and the other not would read as
+two different figures. With nothing unknown every figure in the table is
+bold, which departs from the table's Figma frame.
+
+## 2026-12-02 The History tooltip shows a given figure bold and a calculated one at regular weight
+
+**Context.** A snapshot can hold a figure as unknown, and History calculates
+it between the known ones (2026-11-05, 2026-11-27). The chart's tooltip
+printed every figure alike, so a straight-line estimate could not be told
+from a figure the user gave.
+
+**Decision.** In the tooltip a category is bold when every figure in it was
+given on the date and at regular weight when any was calculated. Net worth
+is bold only when every category is. Runway and FI are bold when cash and
+investments are. The projected point after the newest snapshot is at regular
+weight throughout.
+
+**Why.** Quick update already shows a typed figure bold and an estimate at
+regular weight, so the mark means the same in both places. A total is only
+as known as its parts, so one unknown item makes its category and net worth
+calculated. Runway and FI are measured on cash and investments, so an
+unknown property value does not touch them. The chart's line and dots and
+the History table are left as they were; whether they mark a calculated
+figure stays an open question.
+
+## 2026-12-02 The History chart stacks the categories behind net worth
+
+**Context.** The History chart drew net worth alone. A house bought on a
+mortgage, a market gain and saved cash all moved the one line, so the chart
+showed that net worth changed and not what changed it. The tooltip opened
+only on a dot of that line.
+
+**Decision.** The History chart draws cash, investments and tangible assets
+as bands stacked up from zero and liabilities as a band running down from
+it, with the net worth line over them. The tooltip lists the categories for
+the date nearest the pointer anywhere over the chart. On the History page a
+legend hides and shows each category. The dashboard's History card draws the
+same chart without the legend.
+
+**Why.** Stacked, the top edge reads total assets and each band's thickness
+reads that category's amount, so the picture adds up to the net worth line
+the way the projection chart's bars do; the stacking order is that chart's.
+A free-standing line per category was tried first and set aside: the lines
+crossed and could not be added up by eye. A financed asset is split into its
+value and its loan, as net worth already counts them, so buying a house shows
+as a band appearing on each side of zero and not as no change. The dashboard
+card leaves the legend out because it has no height to spare and the Net
+worth card above it names the same colours.
+
+## 2026-11-27 A property or car value can be unknown, and reads its next known value before the first
+
+**Context.** A snapshot could hold cash or an investment as unknown
+(2026-11-05), but an asset entry had to state a value. Backfilled history
+knows a flat's purchase price and what it is worth today, and nothing in
+between, so every date between had to carry a guess entered as a figure.
+
+**Decision.** A tangible asset entry with no `value` is unknown and is
+calculated on read by the same straight line between its nearest known
+values. With no earlier number it takes its next known value, where cash and
+an investment read 0. Debts stay numbers, on a financed asset and on a
+liability.
+
+**Why.** A guess stored as a figure cannot be told from one the user gave,
+and it does not move when a real figure arrives beside it. The leading rule
+differs because of how the things come to be held: cash and an investment
+build up from nothing, while an asset is bought whole, so 0 on the first
+dates after a purchase would draw a net worth that drops by the price and
+climbs back. Holding the next known value also matches how asset values are
+carried to today, unchanged until edited. The asset's own yearly change was
+set aside: it is a planning assumption, and between two known values it
+would miss the later one. Debts were left out because a missing asset debt
+already means owned outright, so an unknown one needs a marker of its own.
+
+## 2026-11-26 A figure a snapshot holds as unknown is not a recorded balance
+
+**Context.** A snapshot can hold cash or an investment as unknown, and
+History calculates the figure between the known ones on either side
+(2026-11-05). Investment performance read every snapshot of an investment as
+a balance, so an unknown one counted as zero: a crash and a recovery that
+never happened.
+
+**Decision.** Investment performance takes only figures that were given. A
+snapshot that holds the investment as unknown is not one of its recorded
+balances: the measurement does not start, end or split there. It still
+closes the period of the recurring transfers it records.
+
+**Why.** The calculated figure is a straight line between two others, so
+measuring to it would report the interpolation as a result, the same reason
+the measurement stops at the newest snapshot and not at today's estimate.
+The recurring transfers are a different record on the same snapshot: they
+were running on its date whether or not the balance was checked.
+
+## 2026-11-26 A known balance of one investment is its own record, not a partial snapshot
+
+**Context.** Statements and price histories give what one investment was
+worth on dates long before the first snapshot: a broker's year-end value, a
+wallet's holdings times the day's price. A snapshot could not hold them. It
+records everything the user has on its date and reads what is missing as not
+held (#372), so a snapshot carrying one investment would put a net worth on
+the History chart that is only that investment. The opening balance could
+not either: it is one date per investment.
+
+**Decision.** The profile holds `past_balances`: what one investment was
+worth at the end of a past date, any number per investment. They join the
+snapshots that record the investment, its opening and its closing as its
+recorded balances, between which it is measured period by period. A past
+balance is in no net worth figure, no snapshot and no projection. A snapshot
+that records the investment on the same date wins. The opening balance stays
+as it is.
+
+**Why.** It lets the history of one investment go as far back as its
+statements do without claiming anything about the rest of the user's money
+on those dates, and it gives the return of each period where one opening and
+one closing gave a single figure. Partial snapshots would need an unknown
+value and a rule for drawing an incomplete net worth, which #372 still
+leaves open; this does not block it, since a snapshot that can say "unknown"
+could later take these balances in. The opening is kept apart because it is
+the balance at the start of a day, zero for an investment opened that day,
+which a balance at the end of a day cannot say.
+
+## 2026-11-26 Past transfers stated complete are not topped up with recurring ones
+
+**Context.** A snapshot records the recurring transfers running on its date,
+and they are assumed to have run over the period it closes. A bank export
+loaded as past transfers holds the same standing order payment by payment, so
+every period after the first snapshot counted it twice. Two fixes were
+weighed: linking each entered payment to the recurring transfer it belongs
+to, or stating how far the entered transfers are complete.
+
+**Decision.** An investment may state the date its past transfers are complete
+to. Up to that date only past transfers count; the recurring assumption
+covers only what lies after it. Nothing is stated by default.
+
+**Why.** Completeness is what the user actually knows: an export or a
+statement ends on a day. One date per investment is one statement to make and
+to keep true, where a link on every payment is hundreds, and a period with
+only some payments linked would still be wrong. It is per investment because
+sources differ: a bank export, a broker statement and a wallet export end on
+different days. After the date the recurring transfers take over again, which
+is the estimate wanted until the next export.
+
+## 2026-11-26 A past investment is history, not financial data
+
+**Context.** The past transfers prototype measured only investments held in
+financial data. A position closed before the first snapshot, often the
+largest part of someone's history, had nowhere to be: financial data is what
+the user has today, and an investment kept there at zero would show up in
+snapshots, Quick update and every projection's copy.
+
+**Decision.** The profile holds `past_investments`: a name, the date it
+closed and the balance left. A past investment is measured from its opening
+to its closing with the past transfers that name it, and is listed after the
+investments held. It is in no balance, snapshot or projection. It is entered
+by hand on the History page; turning a held investment into a past one when
+it is sold is left open.
+
+**Why.** It keeps financial data to what the user has, and puts everything
+about the past beside the snapshots, where past transfers and opening
+balances already are. A stated closing, like a stated opening, is the user's
+word on a date the snapshots do not cover. Converting a held investment
+touches the financial-data pages and the baseline snapshot, so it waits for a
+decision of its own.
+
+## 2026-11-26 An investment can state an opening balance before its first snapshot
+
+**Context.** The past transfers prototype measured an investment from its
+first snapshot only. Bank statements give years of dated transfers and no
+valuations, so someone starting Kalkul today has the flow history of an
+investment and one balance, and none of that history counted. Reading the
+first transfer on record as the start would misread a partial record as an
+investment that began empty.
+
+**Decision.** An investment may state one opening balance: what it held at
+the start of a date before its first snapshot, zero for one opened that day.
+It is measured from there, with every past transfer from that date on. Only
+past transfers count before the first snapshot. Openings are kept in
+`investment_openings` beside the snapshots, not on the investment.
+
+**Why.** Only the user knows whether the record is complete, so they say so
+instead of the app guessing. Off the investment, because a projection copies
+and compares investments, and stating an opening would mark every projection
+as outdated. One date and balance covers the two cases met so far, an
+investment opened on a known day and a balance known from a statement;
+several known balances wait for #372.
+
+## 2026-11-26 Past transfers are a dated ledger beside the snapshots
+
+**Context.** Kalkul records what each balance was (snapshots) but not what
+moved between balances, so a contribution and a gain look the same and the
+only return an investment has is the one the user typed. Cost basis was built
+(#254) and removed (#386) for the same missing fact, and #484 asks for it
+again. Two shapes were weighed: one "paid in" number per investment per
+snapshot, or a list of dated transfers.
+
+**Decision.** A prototype of the dated list. The profile holds
+`past_transfers`, each an amount that moved between cash and an investment, or
+between two investments, on a past date. A past transfer explains the change
+between two snapshots and never changes a balance. Each snapshot also records
+the recurring transfers running on its date, which are taken to have run over
+the period it closes. From the two, the History page shows per investment
+what was paid in, the gain and a money-weighted return, measured between
+recorded balances only. The rules and what is still open are in
+`docs/product/past-transfers.md`.
+
+**Why.** A list also gives an overview of what happened and can later take
+purchases, sales and loans, which one number per snapshot cannot. Recording
+the recurring transfers in the snapshot means a regular saver enters nothing.
+Keeping balances in snapshots alone avoids counting a move twice, once in
+Quick update and once as a transfer. It is history, so the rule that financial
+data carries no planned timing stands.
+
 ## 2026-11-27 An unknown figure puts no invented number on the profile and follows its snapshot's date
 
 **Context.** Review of the unknown figures of 2026-11-05 found two cases where

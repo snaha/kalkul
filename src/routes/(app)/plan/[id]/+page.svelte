@@ -13,6 +13,7 @@
   import { resolve } from '$app/paths'
   import { page } from '$app/state'
 
+  import { actualReturns, withActualReturns } from '$lib/actual-returns'
   import { CATEGORY_COLORS } from '$lib/chart-colors'
   import AddProjectionDialog from '$lib/components/add-projection-dialog.svelte'
   import ChartTooltipContent, {
@@ -55,6 +56,7 @@
   import { trackToday } from '$lib/today.svelte'
   import { notImplemented } from '$lib/utils'
 
+  import ActualReturnsSwitch, { type ReturnRow } from './actual-returns-switch.svelte'
   import AddAssetDialog, { type AssetKind as AddAssetKind } from './add-asset-dialog.svelte'
   import AddCashFlowDialog from './add-cash-flow-dialog.svelte'
   import AssetEditDialog, { type AssetTarget } from './asset-edit-dialog.svelte'
@@ -249,8 +251,24 @@
   function listOf<K extends PlanListKey>(key: K): Portfolio[K] {
     return plan ? plan[key] : []
   }
+  // What each investment has returned by its recorded balances. Read off the
+  // stored profile: today's estimates are grown at the Annual return itself.
+  const returns = $derived(actualReturns(appStore.profile.toJSON()))
+  const returnRows = $derived<ReturnRow[]>(
+    listOf('investments').map(({ id, name, apy }) => ({
+      id,
+      name,
+      entered: apy,
+      actual: returns.get(id),
+    })),
+  )
+  // A way of looking at the projection, kept off the plan: its investments
+  // grow at their actual yearly returns in place of the Annual returns.
+  let useActualReturns = $state(false)
+  const hasActualReturns = $derived(returnRows.some((row) => row.actual?.projectable))
+  const projectedPlan = $derived(plan && useActualReturns ? withActualReturns(plan, returns) : plan)
   // Yearly projection (real / inflation-adjusted values)
-  const projection = $derived(plan ? getYearlyPlanProjection(plan, profile) : [])
+  const projection = $derived(projectedPlan ? getYearlyPlanProjection(projectedPlan, profile) : [])
   // The Current projection is preceded by everything the user recorded, drawn
   // as lines through each snapshot, so it reads as a continuation of their
   // history. A saved plan is a scenario starting on its own date; there the
@@ -548,7 +566,9 @@
     if (!hoverPosition || !pageContainerRef) return undefined
     const containerRect = pageContainerRef.getBoundingClientRect()
     const left = hoverPosition.x - containerRect.left
-    const top = hoverPosition.y - containerRect.top
+    // The middle of the chart's height, whatever the bar's: a tooltip hung
+    // from the top of a short bar ran off the bottom of the page.
+    const top = hoverPosition.chartMiddleY - containerRect.top
     const isRightSide = left > containerRect.width / 2
     return { left, top, isRightSide }
   })
@@ -647,6 +667,9 @@
             {/if}
           {/if}
         </div>
+        {#if hasActualReturns}
+          <ActualReturnsSwitch bind:checked={useActualReturns} rows={returnRows} />
+        {/if}
         {#if readOnly}
           <Button size="sm" onclick={() => (modelChangesOpen = true)}>
             {$_('page.plan.modelChanges')}
@@ -809,8 +832,8 @@
       <div
         class="pointer-events-none absolute z-50 w-[320px] rounded-lg border bg-popover p-2.5 text-popover-foreground shadow-md"
         style="left: {tooltipPosition.left}px; top: {tooltipPosition.top}px; transform: {tooltipPosition.isRightSide
-          ? 'translate(-100%, 0) translateY(8px)'
-          : 'translateY(8px)'};"
+          ? 'translate(calc(-100% - 8px), -50%)'
+          : 'translate(8px, -50%)'};"
       >
         {#if hoveredSampleData}
           <ChartTooltipContent

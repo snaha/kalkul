@@ -52,6 +52,8 @@
         "income": "Income",
         "liabilityInstallments": "Liability installments",
         "feesAndTaxes": "Fees and taxes",
+        "dividendsOf": "{name} dividends",
+        "dividendTaxOf": "{name} dividend tax",
         "investmentFeesOf": "{name} fees",
         "transferTaxOf": "{name} tax",
         "propertyTaxOf": "{name} property tax",
@@ -124,6 +126,11 @@
       "adjustForInflationDescription": "Grows the amount each year by the projection's inflation rate, so it keeps its real value over time.",
       "totalExpenseRatio": "Total expense ratio",
       "totalExpenseRatioDescription": "Annual fund cost. Subtracted from the investment's APY each year — so a 7 % APY with a 1 % TER compounds at 6 %.",
+      "dividendYield": "Dividend yield",
+      "dividendTaxRate": "Tax on dividends",
+      "dividendYieldDescription": "Share of the balance paid out into cash each year, on top of the annual return — so 10 000 at a 2 % yield pays 200 in a year. The tax is taken off each dividend before it reaches cash: at 15 %, 170 of those 200 arrive. Leave empty when dividends are reinvested and already in the annual return.",
+      "successFee": "Success fee",
+      "successFeeDescription": "Share of each year's gain taken as a fee, counted after the TER — so a 7 % APY with a 1 % TER and a 10 % success fee compounds at 5.4 %. A year without a gain has no fee.",
       "entryFee": "Entry fee",
       "entryFeePaymentType": "Payment type",
       "entryFeeOngoing": "Ongoing",
@@ -197,6 +204,14 @@
       "recordedOn": "Recorded {date}",
       "recorded": "Recorded",
       "againstPlan": "Against plan",
+      "actualReturns": {
+        "label": "Actual returns",
+        "description": "Grows each investment recorded for at least three years at the yearly return its balances show, after fees, in place of the Annual return and fees you entered.",
+        "actual": "Actual",
+        "kept": "An investment recorded for under three years, or not at all, keeps its Annual return.",
+        "perYearSince": "Actual return: {percent} a year since {date}",
+        "soFarSince": "Actual return: {percent} so far, since {date}"
+      },
       "transferStartDescription": "When you plan to start this transfer.",
       "transferEndDescription": "When you plan to stop this transfer.",
       "transferChangeDescription": "How this transfer amount changes throughout the projection period.",
@@ -490,6 +505,112 @@
         "sectionEmpty": "Nothing to record here — add items in your financial data first.",
         "confirm": "Confirm",
         "resetValues": "Reset values"
+      },
+      "performance": {
+        "title": "Investment performance",
+        "description": "What each investment gained between its first and latest recorded balance, after taking off the money you moved in and out. Add past balances or an opening balance to go back before your first snapshot.",
+        "investment": "Investment",
+        "paidIn": "Paid in",
+        "costBasis": "Cost basis",
+        "gain": "Gain",
+        "return": "Return",
+        "since": "Since {date}",
+        "perYear": "{percent} a year",
+        "soFar": "{percent} so far",
+        "recurringUnrecorded": "Some snapshots were saved before recurring transfers were recorded, so their contributions are not counted. Add them as past transfers to correct the figures.",
+        "notMeasured": "Needs two recorded balances or an opening balance",
+        "sinceOpening": "Since {date} (opening balance)",
+        "measuredTo": "Measured to {date}: later transfers are not known",
+        "rowActions": "Actions for {name}",
+        "setOpening": "Set opening balance",
+        "editOpening": "Edit opening balance",
+        "removeOpening": "Remove opening balance",
+        "openingDialog": {
+          "title": "Opening balance of {name}",
+          "description": "What this investment held at the start of a day before its first recorded balance. Past transfers from that day on are then counted. Enter 0 if you opened it that day.",
+          "balance": "Balance",
+          "dateTooLate": "The date must be before this investment's first recorded balance ({date}).",
+          "dateInFuture": "An opening balance cannot be dated in the future."
+        },
+        "addPast": "Add past investment",
+        "closedPeriod": "{from} – {to}, closed",
+        "deletePastConfirm": "Delete {name}? Its past transfers stay in the list.",
+        "pastDialog": {
+          "addTitle": "Add past investment",
+          "editTitle": "Edit past investment",
+          "description": "An investment you no longer hold. It is measured from its opening to its closing with the past transfers in between, and counts in no balance or net worth figure.",
+          "name": "Name",
+          "openedOn": "Opened on",
+          "openingBalance": "Balance at opening",
+          "closedOn": "Closed on",
+          "closingBalance": "Balance left at closing",
+          "datesInverted": "The closing date must be after the opening date.",
+          "closedInFuture": "A past investment cannot close in the future."
+        },
+        "completeTo": "Transfers complete to {date}",
+        "completeToMenu": "Transfers complete to",
+        "clearCompleteTo": "Clear transfers complete to",
+        "completeDialog": {
+          "title": "Past transfers of {name} are complete to",
+          "description": "Every transfer into and out of this investment up to this date is in the list of past transfers. Recurring transfers are then not assumed before it, so nothing is counted twice.",
+          "dateInFuture": "The date cannot be in the future."
+        },
+        "showDetails": "Show balances and past transfers of {name}",
+        "hideDetails": "Hide balances and past transfers of {name}",
+        "transfersHeading": "Past transfers ({count})",
+        "noTransfers": "No past transfers for this investment yet.",
+        "transferIn": "From {name}",
+        "transferOut": "To {name}",
+        "balances": {
+          "heading": "Recorded balances ({count})",
+          "add": "Add balance",
+          "empty": "No balance of this investment is recorded yet.",
+          "balance": "Balance",
+          "source": {
+            "opening": "Opening balance",
+            "snapshot": "Snapshot",
+            "closing": "Closing"
+          },
+          "chartLabel": "Balance of {name} over time",
+          "legendBalance": "Balance",
+          "legendInvested": "Opening balance plus paid in",
+          "rowActions": "Actions for the balance from {date}",
+          "deleteConfirm": "Delete the balance from {date}? This cannot be undone.",
+          "uncounted": "Not counted: a snapshot records the same day, or the date is not before the closing.",
+          "dialog": {
+            "addTitle": "Add past balance of {name}",
+            "editTitle": "Edit past balance of {name}",
+            "description": "What this investment was worth at the end of a past day, from a statement for instance. It splits the measurement at that date and changes no balance, snapshot or net worth figure.",
+            "balance": "Balance at the end of the day",
+            "dateInFuture": "A past balance cannot be dated in the future.",
+            "dateTaken": "This investment already has a past balance on this date.",
+            "dateOnSnapshot": "A snapshot already records this investment on this date.",
+            "dateBeforeOpening": "The date must be after the opening balance ({date}).",
+            "dateAfterClosing": "The date must be before the closing ({date})."
+          }
+        }
+      },
+      "transfers": {
+        "title": "Past transfers",
+        "description": "Money you moved between cash and your investments outside your recurring transfers. A past transfer explains a change between two snapshots and never changes a balance.",
+        "add": "Add transfer",
+        "empty": "No past transfers yet.",
+        "transfer": "Transfer",
+        "amount": "Amount",
+        "rowActions": "Actions for the transfer from {date}",
+        "deleteConfirm": "Delete the transfer from {date}? This cannot be undone.",
+        "removedInvestment": "Removed investment",
+        "dialog": {
+          "addTitle": "Add past transfer",
+          "editTitle": "Edit past transfer",
+          "description": "Record money you moved between two balances on a date.",
+          "dateInFuture": "A transfer cannot be dated in the future.",
+          "from": "From",
+          "to": "To",
+          "select": "Select",
+          "note": "Note",
+          "notePlaceholder": "Optional"
+        }
       }
     },
     "financialData": {
@@ -828,6 +949,7 @@
     "no_down_payment_in_financial_data": "Financial data has no down payment; set it in a projection",
     "required_for_recurring_cash_flow": "Required for a recurring item",
     "transfer_endpoint_required": "From and To must both be chosen",
-    "transfer_same_endpoints": "From and To must be different assets"
+    "transfer_same_endpoints": "From and To must be different assets",
+    "past_balance_date_taken": "An investment can have one past balance per date"
   }
 }

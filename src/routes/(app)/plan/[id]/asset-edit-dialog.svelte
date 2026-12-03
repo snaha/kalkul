@@ -3,6 +3,7 @@
 
   import Trash2 from '@lucide/svelte/icons/trash-2'
 
+  import { actualReturns } from '$lib/actual-returns'
   import InvestmentFields from '$lib/components/investment-fields.svelte'
   import TangibleAssetFields from '$lib/components/tangible-asset-fields.svelte'
   import { Button } from '$lib/components/ui/button'
@@ -67,6 +68,12 @@
       src.initial?.id,
     )
   const imported = $derived(isImported(target))
+  // An imported investment is one of financial data, whose history measures it.
+  const actualReturn = $derived(
+    imported && target.kind === 'investment' && target.initial
+      ? actualReturns(appStore.profile.toJSON()).get(target.initial.id)
+      : undefined,
+  )
 
   interface FormState {
     id: string
@@ -74,7 +81,10 @@
     // Investment
     balance: number | undefined
     apy: number | undefined
+    dividend_yield: number | undefined
+    dividend_tax_rate: number | undefined
     ter: number | undefined
+    success_fee: number | undefined
     entry_fee: number | undefined
     entry_fee_type: EntryFeeType
     exit_fee: number | undefined
@@ -138,7 +148,10 @@
       name: defaultName,
       balance: undefined,
       apy: undefined,
+      dividend_yield: undefined,
+      dividend_tax_rate: undefined,
       ter: undefined,
+      success_fee: undefined,
       entry_fee: undefined,
       entry_fee_type: 'ongoing',
       exit_fee: undefined,
@@ -182,6 +195,14 @@
       f.balance = inv.balance > 0 ? inv.balance : undefined
       f.apy = inv.apy > 0 ? inv.apy : undefined
       f.ter = inv.ter !== undefined && inv.ter > 0 ? inv.ter : undefined
+      f.dividend_yield =
+        inv.dividend_yield !== undefined && inv.dividend_yield > 0 ? inv.dividend_yield : undefined
+      f.dividend_tax_rate =
+        inv.dividend_tax_rate !== undefined && inv.dividend_tax_rate > 0
+          ? inv.dividend_tax_rate
+          : undefined
+      f.success_fee =
+        inv.success_fee !== undefined && inv.success_fee > 0 ? inv.success_fee : undefined
       f.entry_fee = inv.entry_fee !== undefined && inv.entry_fee > 0 ? inv.entry_fee : undefined
       f.entry_fee_type = inv.entry_fee_type ?? 'ongoing'
       f.exit_fee = inv.exit_fee !== undefined && inv.exit_fee > 0 ? inv.exit_fee : undefined
@@ -262,7 +283,10 @@
         // never hides values that drive the math.
         const inv = target.initial
         showAdvanced =
-          inv?.ter !== undefined || inv?.entry_fee !== undefined || inv?.exit_fee !== undefined
+          inv?.ter !== undefined ||
+          inv?.success_fee !== undefined ||
+          inv?.entry_fee !== undefined ||
+          inv?.exit_fee !== undefined
       }
     }
     wasOpen = open
@@ -282,6 +306,13 @@
       balance: f.balance ?? 0,
       apy: f.apy ?? 0,
       ter: f.ter && f.ter > 0 ? f.ter : undefined,
+      dividend_yield: f.dividend_yield && f.dividend_yield > 0 ? f.dividend_yield : undefined,
+      // The schema takes a rate up to 100.
+      dividend_tax_rate:
+        f.dividend_tax_rate && f.dividend_tax_rate > 0
+          ? Math.min(f.dividend_tax_rate, 100)
+          : undefined,
+      success_fee: f.success_fee && f.success_fee > 0 ? f.success_fee : undefined,
       entry_fee: f.entry_fee && f.entry_fee > 0 ? f.entry_fee : undefined,
       entry_fee_type:
         f.entry_fee && f.entry_fee > 0 && f.entry_fee_type !== 'ongoing'
@@ -440,6 +471,7 @@
       {range}
       {months}
       birthDateSet={appStore.profile.birth_date !== undefined}
+      {actualReturn}
       formatNumber={appStore.formatNumber}
     />
   {:else}
