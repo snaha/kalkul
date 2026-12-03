@@ -6,7 +6,7 @@ import tereza from '$examples/tereza-svobodova-cz-20yo.kalkul.json'
 import Decimal from 'decimal.js'
 
 import { getCurrentProfile } from '$lib/current-values'
-import { createPlan } from '$lib/plan-defaults'
+import { createPlan, defaultPlanStart } from '$lib/plan-defaults'
 import {
   INSTALLMENT_PERIODS_PER_YEAR,
   financingToLiability,
@@ -346,11 +346,12 @@ function withYearSkipped(profile: Profile, year: number): Profile {
 }
 
 /**
- * The first of the month `yearsAgo` years before `today`: when a plan set up
- * that long ago starts.
+ * When a plan set up `yearsAgo` years before `today` starts: the default start
+ * of a projection taken then.
  */
 function planStart(today: Date, yearsAgo = 0): string {
-  return toDateOnlyString(new Date(today.getFullYear() - yearsAgo, today.getMonth(), 1))
+  const start = defaultPlanStart(today)
+  return toDateOnlyString(new Date(start.getFullYear() - yearsAgo, start.getMonth(), 1))
 }
 
 /**

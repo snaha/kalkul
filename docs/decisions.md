@@ -10,6 +10,107 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-03 A month cash cannot cover carries its shortfall
+
+**Context.** With the cash check monthly, a month cash could not cover had
+its expenses counted as paid while cash was held at 0, so the shortfall never
+left cash. A plan with no cash, rent of 1,000 a month and 12,000 of income in
+December ended the year with 11,000 (review of #489).
+
+**Decision.** The shortfall is carried: the next inflows repay it before cash
+holds anything again. While it is open, cash shows 0, it is not subtracted
+from net worth, and a transfer out of cash is skipped.
+
+**Why.** Money counted as paid has to come from somewhere, or every later
+balance is overstated and the year's cash flow no longer explains the change
+in net worth. Stopping the projection at its first error (#67) is the
+long-term answer; until then this keeps the balances honest.
+
+## 2026-12-03 A purchase or sale timed by an age happens in the birthday month
+
+**Context.** A flow timed by an age starts in the birthday month, but a
+purchase timed by an age fell in January and a sale in December. Rent from 60
+with a March birthday started nine months before the sale meant to pay for it
+(review of #489).
+
+**Decision.** A planned purchase or sale timed by an age happens in the
+birthday month. A standalone loan timed by an age stays in January until its
+months are read (#456).
+
+**Why.** One age names one month, whatever it times. Supersedes "a planned
+purchase, sale or loan timed by age is still a whole-year event" in the
+2026-11-25 entry on ages.
+
+## 2026-11-26 A projection taken now starts on the first of the next month
+
+**Context.** A new plan, the Current projection and "Now" in a plan's
+settings started on the first of the current month, while the balances they
+open with are today's. With the first year counting from the start month, a
+projection taken on 26 November paid all of November again on top of
+balances that already held 26 days of it.
+
+**Decision.** A projection taken now starts on the first of the next month,
+or today when today is the first. A start the user picks is unchanged.
+
+The Current projection opens with the balances carried forward to that start,
+as the dashboard carries them to today.
+
+**Why.** The projection pays a month's flows from the month's first day, so
+it cannot start mid-month, and the current month is already in the balances.
+Carrying the balances to the start leaves no day uncounted. A saved plan
+still copies the balances as last recorded; carrying those needs a decision
+on its base, listed as an open question in `docs/product/projections.md`.
+
+## 2026-11-26 A partial first year's FI % and runway use a year of outflows
+
+**Context.** A projection's first year has only the months from its start
+month, so its outflows are a few months' worth. FI % and runway divide the
+portfolio value by the year's outflows: a plan starting in November with
+120,000 of cash and rent of 1,000 a month showed a 59-year runway and FI
+236% in its first year, the year the right sidebar opens on.
+
+**Decision.** For FI % and runway the first year's outflows are scaled to
+twelve months: × 12 / the months in the year. The figures shown under Cash
+flow stay what was actually paid.
+
+**Why.** Both measures compare wealth with a yearly outflow level, not with
+what happened to be paid in a short year.
+
+## 2026-11-25 The projection runs month by month
+
+**Context.** The projection stepped a year at a time: balances grew once a
+year from the second year on, money moved in during a year earned nothing
+until the next, and the cash check looked at the year as a whole (#487).
+
+**Decision.** The projection steps month by month and reports per year.
+Balances grow by (1 + yearly rate)^(1/12) a month from the start month,
+income, transfers and outflows run in their month, and the cash check is
+monthly. Loan installments fall on their cadence from the loan's first month.
+A year's balances are those at the end of December, deflated by the price
+level then; every payment is deflated by its own month. The last year always
+runs through December. A recurring amount is still spread evenly over its
+months.
+
+**Why.** A plan starts in the current month, and its first months, a
+transfer's timing and a mid-year shortfall all matter at that resolution.
+Supersedes the yearly growth and cash check of the earlier engine.
+
+## 2026-11-25 A projection's first year starts at its start month
+
+**Context.** A projection usually starts in the current month, but its first
+year counted every month from January: a salary starting "immediately" paid
+twelve times, on top of opening cash that already held what was paid before
+(#487). Loans paid twelve installments and property tax a whole year.
+
+**Decision.** Nothing is paid or received in the first year before the start
+month. Recurring flows run from it, one-time items dated before it do not
+happen, a loan pays the whole installments in the remaining months and
+follows on with the rest of its term, and property tax is prorated by month.
+
+**Why.** The balances a plan opens with are as of its start month, so
+counting the earlier months again would count them twice. A loan's remaining
+term counts from today as well, so its schedule moves with the start.
+
 ## 2026-11-25 Inflation counts months from the projection's start month
 
 **Context.** An amount that adjusts for inflation rose once a year, from the
