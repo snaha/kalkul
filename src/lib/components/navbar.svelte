@@ -6,6 +6,7 @@
 
   import { goto } from '$app/navigation'
   import { resolve } from '$app/paths'
+  import { page } from '$app/state'
 
   import logo from '$lib/assets/logo.svg'
   import DiscordIcon from '$lib/components/icons/discord-icon.svelte'
@@ -54,6 +55,12 @@
         class={buttonClass}
         href={resolve(routes.SETTINGS)}
         aria-label={$_('navbar.settings')}
+        onclick={(e: MouseEvent) => {
+          // Already in Settings: a navigation to the same page would make it
+          // look opened from the app even after a direct load, and its close
+          // button would then go back out of the app.
+          if (page.route.id === routes.SETTINGS) e.preventDefault()
+        }}
       >
         <Settings class="size-4" />
       </Button>
