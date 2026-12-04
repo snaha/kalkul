@@ -26,6 +26,8 @@
     saveDisabled?: boolean
     onSave: () => void
     onDelete: () => void
+    /** Shown above the form: the error the projection stops at, when this item is part of it. */
+    alert?: Snippet
     children: Snippet
   }
 
@@ -40,6 +42,7 @@
     saveDisabled = false,
     onSave,
     onDelete,
+    alert,
     children,
   }: Props = $props()
 
@@ -69,6 +72,7 @@
     </Dialog.Header>
 
     <div class="flex max-h-[70vh] flex-col gap-4 overflow-y-auto p-4">
+      {@render alert?.()}
       {@render children()}
     </div>
 
