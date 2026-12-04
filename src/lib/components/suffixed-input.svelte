@@ -2,7 +2,11 @@
   import type { HTMLInputAttributes } from 'svelte/elements'
 
   import { Input } from '$lib/components/ui/input'
-  import { decimalSeparatorOf, formatNumberInput, parseNumberInput } from '$lib/parse-number-input'
+  import {
+    decimalSeparatorOf,
+    evaluateNumberInput,
+    formatNumberInput,
+  } from '$lib/parse-number-input'
   import { cn } from '$lib/utils'
 
   interface Props {
@@ -37,8 +41,9 @@
   let draft = $state('')
 
   // Characters the user may type while editing.
-  // Digits, minus, and both decimal separators.
-  const TYPING_RE = /[^0-9.,-]/g
+  // Digits, both decimal separators, and the operators of a sum (+ - * /)
+  // with spaces around them.
+  const TYPING_RE = /[^0-9.,+\-*/ ]/g
 
   // Parsing derives its decimal separator from the same formatter the
   // unfocused field displays with, so whatever the field shows always parses
@@ -46,7 +51,7 @@
   const decimalSep = $derived(decimalSeparatorOf(formatNumber))
 
   function parseDraft(raw: string): number | undefined {
-    return parseNumberInput(raw, decimalSep)
+    return evaluateNumberInput(raw, decimalSep)
   }
 
   // What the input should show given focus state.

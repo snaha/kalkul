@@ -10,6 +10,25 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-04 A number field takes a sum
+
+**Context.** A number field took one number. Cash held in several places had
+to be added up elsewhere first, and adjusting an amount in Quick update meant
+working out the new total by hand (#452).
+
+**Decision.** Every number field reads numbers joined by `+ - * /`, with `*`
+and `/` binding tighter, and its value is the result. Each operand follows the
+profile's number format. The sum is not stored: leaving the field shows the
+result. No parentheses, no `%`, no rounding. A leading `-` stays a sign, so
+there is no "apply to the current value" form; appending to the value the
+focused field shows covers it. The phone keypad is unchanged, which leaves
+sums to hardware keyboards for now. The rule is in
+`docs/product/number-inputs.md`, with the last three points as open questions.
+
+**Why.** All number fields share one component and one parser, so the whole
+app gets it from one small change, and four operators cover what the issue
+asks for.
+
 ## 2026-12-03 A month cash cannot cover carries its shortfall
 
 **Context.** With the cash check monthly, a month cash could not cover had
