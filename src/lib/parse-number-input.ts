@@ -1,3 +1,5 @@
+import Decimal from 'decimal.js'
+
 /**
  * Locale-aware parsing for user-typed numbers (SuffixedInput draft values).
  *
@@ -81,6 +83,42 @@ export function parseNumberInput(raw: string, decimalSep: string): number | unde
   if (!/\d/.test(normalized)) return undefined
   const parsed = Number(normalized)
   return Number.isFinite(parsed) ? parsed : undefined
+}
+
+/**
+ * Evaluate a typed draft that may be a sum: operands joined by + - * /, with
+ * * and / binding tighter. Each operand is parsed by parseNumberInput, so the
+ * locale rules hold inside a sum ("1,5+2" is 3.5 in cs). A plain number is a
+ * sum of one operand.
+ *
+ * - a '-' at the start or right after an operator is a sign ("5*-3" → -15)
+ * - trailing operators are ignored, so a half-typed "100+" still reads 100
+ * - the arithmetic is Decimal, so "0.1+0.2" is 0.3
+ *
+ * Returns undefined for an empty or malformed draft and for a division by
+ * zero.
+ */
+export function evaluateNumberInput(raw: string, decimalSep: string): number | undefined {
+  const draft = raw.replace(/[\s\u00A0\u202F]/g, '').replace(/[+\-*/]+$/, '')
+  // ponytail: no parentheses or %, a tokenizer and one fold; a real parser if those are asked for
+  const tokens = draft.match(/(?<![\d.,])-?[\d.,]+|[+\-*/]/g)
+  if (!tokens || tokens.join('') !== draft) return undefined
+
+  // Operands sit at even positions, the operator before each at the odd one.
+  // Products fold into the last term as they come; the terms are summed last.
+  const terms: Decimal[] = []
+  for (let i = 0; i < tokens.length; i += 2) {
+    const parsed = parseNumberInput(tokens[i], decimalSep)
+    if (parsed === undefined) return undefined
+    const operand = new Decimal(parsed)
+    const operator = tokens[i - 1]
+    const last = terms.length - 1
+    if (operator === '*') terms[last] = terms[last].mul(operand)
+    else if (operator === '/') terms[last] = terms[last].div(operand)
+    else terms.push(operator === '-' ? operand.neg() : operand)
+  }
+  const result = Decimal.sum(...terms).toNumber()
+  return Number.isFinite(result) ? result : undefined
 }
 
 /** Format a value for the unfocused input; empty string when unset. */
