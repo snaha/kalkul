@@ -10,6 +10,22 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-04 A transfer's dialog has no Timeline section
+
+**Context.** Since 2026-11-27 every dialog keeps its less-used fields in
+sections, and a recurring transfer's Start, End and Change over time sat in a
+Timeline section after the Type row, with "Deduct estimated tax" below it.
+The redesigned transfer dialog (Figma 1696:70173) draws them otherwise.
+
+**Decision.** In a transfer's dialog "Adjust for inflation" and "Deduct
+estimated tax", with its rate, come right under the amount and before Type,
+and a recurring transfer shows Start, End and Change over time in the form
+itself, with no section. Incomes and expenses keep their Timeline section.
+
+**Why.** The switches say what the amount means, so they belong with it, and
+the breakdown at the bottom reads off the timing: the dates that decide "180
+transfers from Nov 2026 to Oct 2041" should be in sight above it.
+
 ## 2026-12-04 A transfer's amount is either what leaves or what arrives
 
 **Context.** Since 2026-11-06 a transfer's amount was what arrived after the
