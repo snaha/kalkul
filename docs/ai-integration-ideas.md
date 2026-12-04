@@ -426,7 +426,7 @@ The preferred interaction model: AI proposes changes, user reviews and approves.
 
 **Calculation engine** (`src/lib/plan-projection.ts`, `src/lib/financial-totals.ts`):
 
-- `getYearlyPlanProjection()` - yearly plan projection with fees and inflation
+- `projectPlan()` - yearly plan projection with fees and inflation
 - Profile-level totals (net worth, FI percent, runway)
 - Full Decimal.js precision
 - TypeScript, can run in Node.js

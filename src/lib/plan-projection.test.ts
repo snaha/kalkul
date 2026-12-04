@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { snapshotFinancialData } from './plan-base'
 import {
-  getYearlyPlanProjection,
   installmentAmountForLoan,
+  projectPlan,
   summarizeCashFlow,
   termYearsForLoan,
   transferBreakdown,
@@ -43,8 +43,17 @@ function planFrom(profile: Profile, edits: PlanEdits): Portfolio {
   return { ...makePlan(), ...data, base: data, ...edits } as Portfolio
 }
 
+/**
+ * The years of the projection that carries on past an error (skipping what
+ * cannot be covered), which is what most tests here read their balances off.
+ */
 function project(edits: PlanEdits, profile: Profile) {
-  return getYearlyPlanProjection(planFrom(profile, edits), profile)
+  return projectPlan(planFrom(profile, edits), profile, { stopAtFirstError: false }).years
+}
+
+/** The projection as the app runs it: it stops at its first error. */
+function stopping(edits: PlanEdits, profile: Profile) {
+  return projectPlan(planFrom(profile, edits), profile)
 }
 
 /** Growth over `months` at a yearly rate in percent, compounded monthly. */
@@ -65,7 +74,148 @@ function makeProfile(overrides: Partial<Profile> = {}): Profile {
   }
 }
 
-describe('getYearlyPlanProjection', () => {
+describe('a projection stops at its first error', () => {
+  // docs/product/projections.md, "The projection stops at its first error".
+  const monthly = {
+    schedule: 'recurring',
+    frequency: 'monthly',
+    start: 'immediately',
+    end: 'never',
+    change_over_time: 'none',
+  } as const
+  const etf: ProfileInvestment = { id: 'etf', name: 'ETF', balance: 3000, apy: 0 }
+  const draw: Transfer = {
+    id: 'draw',
+    name: 'Drawdown',
+    from_asset_id: 'etf',
+    to_asset_id: 'cash',
+    amount: 100,
+    ...monthly,
+  }
+
+  it('runs to the end and reports no error when everything is covered', () => {
+    const run = stopping(
+      makePlan(),
+      makeProfile({ investments: [{ ...etf, balance: 7200 }], transfers: [draw] }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years.map((y) => y.year)).toEqual([2025, 2026, 2027, 2028, 2029, 2030])
+    expect(run.years[5].cash).toBe(7200)
+  })
+
+  it('stops at a transfer its source cannot cover, and keeps the years before', () => {
+    // 2,900 at 100 a month lasts 29 months: the 30th, June 2027, is not covered.
+    const longer = stopping(
+      makePlan(),
+      makeProfile({ investments: [{ ...etf, balance: 2900 }], transfers: [draw] }),
+    )
+    expect(longer.error).toEqual({
+      year: 2027,
+      month: 6,
+      sourceId: 'etf',
+      sourceName: 'ETF',
+      item: { id: 'draw', name: 'Drawdown' },
+    })
+    // The year of the error is not shown, nor any after it.
+    expect(longer.years.map((y) => y.year)).toEqual([2025, 2026])
+    expect(longer.years[1].cash).toBe(2400)
+  })
+
+  it('stops at the first error only', () => {
+    const run = stopping(
+      makePlan(),
+      makeProfile({
+        investments: [{ ...etf, balance: 150 }],
+        transfers: [draw, { ...draw, id: 'later', name: 'Later', amount: 1000 }],
+      }),
+    )
+    // In January 2025 the first transfer runs and the second cannot.
+    expect(run.error).toMatchObject({ year: 2025, month: 1, item: { id: 'later' } })
+    expect(run.years).toEqual([])
+  })
+
+  it('names cash and the first outflow it cannot pay: installments, property tax, then expenses in order', () => {
+    const rent: Expense = { id: 'rent', name: 'Rent', amount: 400, ...monthly }
+    const food: Expense = { id: 'food', name: 'Food', amount: 300, ...monthly }
+    const loan: ProfileLiability = {
+      id: 'loan',
+      name: 'Loan',
+      outstanding_balance: 12_000,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 200,
+      remaining_term: 5,
+    }
+    const errorWith = (cash: number, extra: Partial<Profile> = {}) =>
+      stopping(makePlan(), makeProfile({ cash_amount: cash, expenses: [rent, food], ...extra }))
+        .error
+    // 1,100 pays January (700) and February's rent, and not its food.
+    expect(errorWith(1100)).toEqual({
+      year: 2025,
+      month: 2,
+      sourceId: 'cash',
+      item: { id: 'food', name: 'Food' },
+    })
+    // Rent comes before food in the list, so 300 cannot pay it.
+    expect(errorWith(300)?.item).toEqual({ id: 'rent', name: 'Rent' })
+    // The installment is paid first: 100 cannot cover it.
+    expect(errorWith(100, { liabilities: [loan] })?.item).toEqual({ id: 'loan', name: 'Loan' })
+    // 500 pays the installment and not the rent after it.
+    expect(errorWith(500, { liabilities: [loan] })?.item).toEqual({ id: 'rent', name: 'Rent' })
+    // Property tax of 1,200 a year on a house comes after the installment.
+    const house: ProfileTangibleAsset = {
+      id: 'house',
+      name: 'House',
+      value: 100_000,
+      status: 'fully_owned',
+      property_tax_rate: 1.2,
+    }
+    expect(errorWith(250, { liabilities: [loan], tangible_assets: [house] })?.item).toEqual({
+      id: 'house',
+      name: 'House',
+    })
+  })
+
+  it('stops at a purchase cash cannot fund, naming the asset', () => {
+    const run = stopping(
+      makePlan({
+        investments: [
+          {
+            id: 'fund',
+            name: 'Fund',
+            balance: 5000,
+            apy: 0,
+            start: 'at_specific_date',
+            start_year: 2026,
+            start_month: 3,
+          },
+        ],
+      }),
+      makeProfile({ cash_amount: 1000 }),
+    )
+    expect(run.error).toEqual({
+      year: 2026,
+      month: 3,
+      sourceId: 'cash',
+      item: { id: 'fund', name: 'Fund' },
+    })
+    expect(run.years.map((y) => y.year)).toEqual([2025])
+  })
+
+  it('does not stop at a Max transfer out of an empty source: it moves nothing', () => {
+    const run = stopping(
+      makePlan(),
+      makeProfile({
+        investments: [{ ...etf, balance: 0 }],
+        transfers: [{ ...draw, amount: 0, transfer_all: true }],
+      }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years).toHaveLength(6)
+  })
+})
+
+describe('projectPlan', () => {
   it('returns one entry per year from start_date.year through end_date.year inclusive', () => {
     const result = project(makePlan(), makeProfile())
     expect(result.map((r) => r.year)).toEqual([2025, 2026, 2027, 2028, 2029, 2030])
@@ -1434,8 +1584,8 @@ describe('getYearlyPlanProjection', () => {
     const result = project(makePlan(), makeProfile({ cash_amount: 0, investments, transfers }))
     expect(result[0].cash).toBeCloseTo(0, 6)
     expect(result[0].investments).toBeCloseTo(0, 6)
-    // An empty-source sweep is still a failed transfer for sidebar purposes.
-    expect(result[0].insufficientFundTransferIds).toEqual(['t1'])
+    // Sweeping an empty source moves nothing; it is not an error.
+    expect(result[0].insufficientFundTransferIds).toEqual([])
   })
 
   it('sweeps each year for recurring transfer_all', () => {
@@ -3191,24 +3341,24 @@ describe('transferBreakdown', () => {
     ).toMatchObject({ occurrences: 2, last: { year: 2025, month: 2 }, withdrawn: 2000 })
   })
 
-  it('names the first month the source could not cover it', () => {
+  it('reports the error the projection stops at with it', () => {
     // docs/product/projections.md, worked example 21.
-    expect(breakdown(oneTime, funded).firstSkipped).toBeUndefined()
+    expect(breakdown(oneTime, funded).error).toBeUndefined()
     expect(
-      breakdown(recurring, makeProfile({ cash_amount: 2500, investments: [etf] })).firstSkipped,
-    ).toEqual({ year: 2025, month: 3 })
+      breakdown(recurring, makeProfile({ cash_amount: 2500, investments: [etf] })).error,
+    ).toEqual({ year: 2025, month: 3, sourceId: 'cash', item: { id: 't1', name: 'Monthly' } })
     // An amount to deposit the source holds, but not with its tax on top.
     expect(
       breakdown(
         { ...taxedSale, amount: 2100, amount_basis: 'deposit' },
         makeProfile({ investments: [doubling] }),
-      ).firstSkipped,
-    ).toEqual({ year: 2026, month: 1 })
-    // A Max transfer out of an empty source.
+      ).error,
+    ).toMatchObject({ year: 2026, month: 1, sourceId: 'fund', item: { id: 't2' } })
+    // A Max transfer out of an empty source moves nothing and is no error.
     expect(
       breakdown({ ...oneTime, amount: 0, transfer_all: true }, makeProfile({ investments: [etf] }))
-        .firstSkipped,
-    ).toEqual({ year: 2027, month: 6 })
+        .error,
+    ).toBeUndefined()
   })
 
   it('counts the holding years by age, and never before the plan', () => {
@@ -4517,7 +4667,7 @@ describe('the projection runs month by month', () => {
 })
 
 describe('one-time and Max transfers in the month loop', () => {
-  it('sweeps a yearly Max transfer once a year, without flagging the empty months', () => {
+  it('sweeps a yearly Max transfer once a year, without flagging an empty source', () => {
     const result = project(
       makePlan(),
       makeProfile({
@@ -4541,8 +4691,8 @@ describe('one-time and Max transfers in the month loop', () => {
     )
     expect(result[0].cash).toBe(1000)
     expect(result[0].insufficientFundTransferIds).toEqual([])
-    // Nothing left to sweep the next year: one flag, for that year's sweep.
-    expect(result[1].insufficientFundTransferIds).toEqual(['t1'])
+    // Nothing left to sweep the next year: it moves nothing and flags nothing.
+    expect(result[1].insufficientFundTransferIds).toEqual([])
   })
 
   it('pays a one-time item stored without a month in the first month it can', () => {

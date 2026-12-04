@@ -65,7 +65,7 @@ dialog, the FI column in History and the per-year FI% of a projection.
 
 - `src/lib/financial-totals.ts`: `getAnnualOutflowsTotal`, `getFiNumber`,
   `getFiPercent`, `getInvestableNetWorth`
-- `src/lib/plan-projection.ts`: per-year `fiPercent` in `getYearlyPlanProjection`
+- `src/lib/plan-projection.ts`: per-year `fiPercent` in `projectPlan`
 - `src/lib/snapshot-rows.ts`: History rows
 - `src/lib/history-series.ts`: FI% on each recorded date for the History chart
   tooltip

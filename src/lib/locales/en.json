@@ -194,15 +194,16 @@
       "compoundingFrequency": "Compounding frequency",
       "compoundingDaily": "Daily",
       "interestDescription": "Compound interest accrues on prior interest at the chosen frequency; Simple interest accrues only on the outstanding balance. Daily compounding gives the highest effective rate.",
-      "insufficientFundsTooltip": "Source has insufficient funds in one or more years of this projection.",
       "firstErrorTooltip": "First insufficient-funds warning occurs in {year}.",
       "transferStartDescription": "When you plan to start this transfer.",
       "transferEndDescription": "When you plan to stop this transfer.",
       "transferChangeDescription": "How this transfer amount changes throughout the projection period.",
       "transferEndNever": "Indefinite — no planned end",
       "transferChangeNone": "None — stays the same",
-      "transferMissingFundsTitle": "Missing funds",
-      "transferMissingFunds": "{cash, select, yes {Your cash balance} other {{source}}} can't cover {name} in {month}. It is skipped until this is fixed.",
+      "missingFunds": {
+        "title": "Missing funds",
+        "text": "{source} can't cover {item} in {month}. The projection stops there until this is fixed."
+      },
       "transferBreakdown": {
         "title": "Transfer breakdown",
         "none": "Nothing is transferred in this projection.",

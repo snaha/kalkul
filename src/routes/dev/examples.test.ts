@@ -6,7 +6,7 @@ import tereza from '$examples/tereza-svobodova-cz-20yo.kalkul.json'
 import { describe, expect, test } from 'vitest'
 
 import { buildCurrentProjectionPlan } from '$lib/current-projection'
-import { type YearlyProjection, getYearlyPlanProjection } from '$lib/plan-projection'
+import { type YearlyProjection, projectPlan } from '$lib/plan-projection'
 import { storedDataSchema } from '$lib/schemas'
 
 /**
@@ -45,6 +45,15 @@ function parse(json: unknown) {
   return storedDataSchema.pick({ profile: true, portfolios: true }).parse(json)
 }
 
+/**
+ * The years of a projection that skips what it cannot pay for and carries on,
+ * as the landing page draws its sample: the years after a tight one are what
+ * tell a plan that recovers from one that never does.
+ */
+const carryingOn = (
+  ...args: [Parameters<typeof projectPlan>[0], Parameters<typeof projectPlan>[1]]
+) => projectPlan(...args, { stopAtFirstError: false }).years
+
 const unfundedYears = (years: YearlyProjection[]): number[] =>
   years
     .filter(
@@ -58,7 +67,7 @@ const unfundedYears = (years: YearlyProjection[]): number[] =>
 describe.each(Object.entries(SAMPLES))('example profile: %s', (name, json) => {
   test('the current projection pays for every year, unless it is meant to run out', () => {
     const { profile } = parse(json)
-    const years = getYearlyPlanProjection(buildCurrentProjectionPlan(profile, TODAY), profile)
+    const years = carryingOn(buildCurrentProjectionPlan(profile, TODAY), profile)
 
     expect(years.length).toBeGreaterThan(0)
     const runsDry = CURRENT_PROJECTION_RUNS_DRY[name]
@@ -74,7 +83,7 @@ describe.each(Object.entries(SAMPLES))('example profile: %s', (name, json) => {
     const { profile, portfolios } = parse(json)
 
     for (const plan of portfolios) {
-      const years = getYearlyPlanProjection(plan, profile)
+      const years = carryingOn(plan, profile)
       expect(years.length).toBeGreaterThan(0)
 
       const tight = DELIBERATELY_TIGHT[plan.id]

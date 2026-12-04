@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { _ } from 'svelte-i18n'
+  import { _, locale } from 'svelte-i18n'
 
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import PanelLeft from '@lucide/svelte/icons/panel-left'
@@ -27,8 +27,10 @@
   import { CURRENT_PROJECTION_ID, buildCurrentProjectionPlan } from '$lib/current-projection'
   import { getCurrentProfile } from '$lib/current-values'
   import { DEMO_PLAN_ID } from '$lib/demo'
+  import { missingFundsText } from '$lib/missing-funds'
   import { isPlanOutdated, snapshotFinancialData } from '$lib/plan-base'
-  import { followsInflation, getYearlyPlanProjection, yearOf } from '$lib/plan-projection'
+  import { followsInflation, projectPlan, yearOf } from '$lib/plan-projection'
+  import { projectionBars } from '$lib/projection-bars'
   import routes from '$lib/routes'
   import type {
     Expense,
@@ -52,6 +54,7 @@
   import CashEditDialog from './cash-edit-dialog.svelte'
   import CashFlowEditDialog from './cash-flow-edit-dialog.svelte'
   import LiabilityEditDialog from './liability-edit-dialog.svelte'
+  import MissingFunds from './missing-funds.svelte'
   import PlanDetailsPanel from './plan-details-panel.svelte'
   import PlanItemsPanel, { type PlanItemSection } from './plan-items-panel.svelte'
   import TransferEditDialog from './transfer-edit-dialog.svelte'
@@ -237,30 +240,18 @@
   function listOf<K extends PlanListKey>(key: K): Portfolio[K] {
     return plan ? plan[key] : []
   }
-  // Yearly projection (real / inflation-adjusted values)
-  const projection = $derived(plan ? getYearlyPlanProjection(plan, profile) : [])
-
-  // Union of per-year warning IDs — a transfer or expense that fails in any
-  // year of the plan is surfaced in the sidebar with a destructive badge.
-  const failingTransferIds = $derived(
-    new Set(projection.flatMap((p) => p.insufficientFundTransferIds)),
+  // The projection, in real (inflation-adjusted) values. It stops at the
+  // first thing the plan cannot pay for: the years from the year of that
+  // error on are not there, and `error` says what ran short.
+  const run = $derived(plan ? projectPlan(plan, profile) : undefined)
+  const projection = $derived(run?.years ?? [])
+  const error = $derived(run?.error)
+  // The two rows the error names, red in the left sidebar: the balance that
+  // ran short and what it could not cover (the asset, for the loan behind one).
+  const shortIds = $derived(
+    new Set(error ? [error.sourceId, error.item.assetId ?? error.item.id] : []),
   )
-  const failingExpenseIds = $derived(
-    new Set(projection.flatMap((p) => p.insufficientFundExpenseIds)),
-  )
-  const failingAssetIds = $derived(new Set(projection.flatMap((p) => p.insufficientFundAssetIds)))
-
-  // First year with any insufficient-funds warning. The chart marks this year
-  // with a destructive triangle so the user can jump to the source of the
-  // problem instead of scrubbing year-by-year.
-  const firstErrorYear = $derived(
-    projection.find(
-      (p) =>
-        p.insufficientFundTransferIds.length > 0 ||
-        p.insufficientFundExpenseIds.length > 0 ||
-        p.insufficientFundAssetIds.length > 0,
-    )?.year,
-  )
+  const errorText = $derived(error ? missingFundsText($_, $locale ?? undefined, error) : undefined)
 
   // The amount of a cash flow as entered: a rate for a recurring one
   // ("1,000 EUR/m"), the bare amount for a one-time one.
@@ -298,7 +289,7 @@
               t,
             ),
             inflationAdjusted: !t.transfer_all && followsInflation(t),
-            hasInsufficientFunds: failingTransferIds.has(t.id),
+            hasInsufficientFunds: shortIds.has(t.id),
             onClick: editing(() => openTransferDialog(t)),
           })),
         },
@@ -325,7 +316,7 @@
             name: e.name,
             value: entered(`-${appStore.formatCurrencyCode(e.amount)}`, e),
             inflationAdjusted: followsInflation(e),
-            hasInsufficientFunds: failingExpenseIds.has(e.id),
+            hasInsufficientFunds: shortIds.has(e.id),
             onClick: editing(() => openEditDialog('expense', e)),
           })),
         },
@@ -342,6 +333,7 @@
           id: 'cash',
           label: $_('page.plan.cash'),
           rows: [],
+          hasInsufficientFunds: shortIds.has('cash'),
           onClick: editing(() => (cashDialogOpen = true)),
         },
         {
@@ -352,7 +344,7 @@
           rows: listOf('investments').map((inv) => ({
             id: inv.id,
             name: inv.name,
-            hasInsufficientFunds: failingAssetIds.has(inv.id),
+            hasInsufficientFunds: shortIds.has(inv.id),
             onClick: editing(() => openAssetEditDialog({ kind: 'investment', initial: inv })),
           })),
         },
@@ -364,7 +356,7 @@
           rows: listOf('tangible_assets').map((a) => ({
             id: a.id,
             name: a.name,
-            hasInsufficientFunds: failingAssetIds.has(a.id),
+            hasInsufficientFunds: shortIds.has(a.id),
             onClick: editing(() => openAssetEditDialog({ kind: 'tangibleAsset', initial: a })),
           })),
         },
@@ -376,6 +368,7 @@
           rows: listOf('liabilities').map((l) => ({
             id: l.id,
             name: l.name,
+            hasInsufficientFunds: shortIds.has(l.id),
             onClick: editing(() => openLiabilityEditDialog(l)),
           })),
         },
@@ -446,16 +439,9 @@
     return { left, top, isRightSide }
   })
 
-  // Chart data derived from the yearly projection (real / inflation-adjusted values)
-  const chartData = $derived<BarData[]>(
-    projection.map((p) => ({
-      year: p.year,
-      cash: p.cash,
-      investments: p.investments,
-      tangibleAssets: p.tangibleAssets,
-      liabilities: p.liabilities,
-    })),
-  )
+  // Chart data derived from the yearly projection (real / inflation-adjusted
+  // values), with an empty bar for each year a stopped projection did not reach.
+  const chartData = $derived<BarData[]>(projectionBars(projection, startYear, endYear))
 
   function handleYearClick(year: number) {
     selectedYear = year
@@ -482,7 +468,13 @@
     <!-- Left Panel: what the plan is made of -->
     <!-- Hidden rather than unmounted, so the groups that were open stay open. -->
     <div class="contents" hidden={!isLeftPanelOpen}>
-      <PlanItemsPanel sections={itemSections} />
+      <PlanItemsPanel sections={itemSections}>
+        {#snippet header()}
+          {#if error}
+            <MissingFunds {error} opener={(id) => itemOpeners.get(id)} />
+          {/if}
+        {/snippet}
+      </PlanItemsPanel>
     </div>
 
     <!-- Center Panel: Chart area (placeholder) -->
@@ -568,10 +560,8 @@
             height={chartContainerHeight}
             width={chartContainerWidth}
             ariaLabel={$_('page.plan.chartAriaLabel')}
-            {firstErrorYear}
-            firstErrorTooltip={firstErrorYear !== undefined
-              ? $_('page.plan.firstErrorTooltip', { values: { year: firstErrorYear } })
-              : undefined}
+            stoppedYear={error?.year}
+            stoppedTooltip={errorText}
             onYearClick={handleYearClick}
             onYearHover={handleYearHover}
             showSelectedIndicator={isPanelOpen}
@@ -609,7 +599,13 @@
         {endYear}
         age={currentAge}
         opener={(id) => itemOpeners.get(id)}
-      />
+      >
+        {#snippet stopped()}
+          {#if error}
+            <MissingFunds {error} variant="panel" opener={(id) => itemOpeners.get(id)} />
+          {/if}
+        {/snippet}
+      </PlanDetailsPanel>
     </div>
 
     {#if savedPlan}
@@ -676,19 +672,27 @@
           ? 'translate(-100%, 0) translateY(8px)'
           : 'translateY(8px)'};"
       >
-        <ChartTooltipContent
-          year={hoveredData.year}
-          age={hoveredAge}
-          netWorth={hoveredData.cash +
-            hoveredData.investments +
-            hoveredData.tangibleAssets -
-            hoveredData.liabilities}
-          cash={hoveredData.cash}
-          investments={hoveredData.investments}
-          tangibleAssets={hoveredData.tangibleAssets}
-          liabilities={hoveredData.liabilities}
-          formatCurrency={appStore.formatCurrencyCode}
-        />
+        {#if error && errorText && hoveredData.year >= error.year}
+          <!-- The year of the error and the ones after it have nothing to show. -->
+          <p class="text-sm">
+            <span class="font-semibold">{$_('page.plan.missingFunds.title')}.</span>
+            {errorText}
+          </p>
+        {:else}
+          <ChartTooltipContent
+            year={hoveredData.year}
+            age={hoveredAge}
+            netWorth={hoveredData.cash +
+              hoveredData.investments +
+              hoveredData.tangibleAssets -
+              hoveredData.liabilities}
+            cash={hoveredData.cash}
+            investments={hoveredData.investments}
+            tangibleAssets={hoveredData.tangibleAssets}
+            liabilities={hoveredData.liabilities}
+            formatCurrency={appStore.formatCurrencyCode}
+          />
+        {/if}
       </div>
     {/if}
   </div>

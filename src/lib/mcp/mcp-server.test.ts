@@ -185,9 +185,13 @@ describe('createKalkulMcpServer', () => {
     expect(appStore.profile.investments).toEqual([etf])
   })
 
-  it('get_projection returns yearly rows', async () => {
-    const rows = json(await call('get_projection', { portfolio_id: 'p1' })) as { year: number }[]
-    expect(rows.length).toBe(3)
-    expect(rows[0]?.year).toBe(2026)
+  it('get_projection returns yearly rows and no error for a plan that pays for itself', async () => {
+    const run = json(await call('get_projection', { portfolio_id: 'p1' })) as {
+      years: { year: number }[]
+      error?: unknown
+    }
+    expect(run.years.length).toBe(3)
+    expect(run.years[0]?.year).toBe(2026)
+    expect(run.error).toBeUndefined()
   })
 })

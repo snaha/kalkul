@@ -194,15 +194,16 @@
       "compoundingFrequency": "Frekvence úročení",
       "compoundingDaily": "Denně",
       "interestDescription": "Složený úrok se přičítá k předchozím úrokům podle zvolené frekvence; jednoduchý úrok se počítá pouze ze zůstatku jistiny. Denní úročení dává nejvyšší efektivní sazbu.",
-      "insufficientFundsTooltip": "Zdroj nemá v některém roce této projekce dostatek prostředků.",
       "firstErrorTooltip": "První upozornění na nedostatek prostředků se objevuje v roce {year}.",
       "transferStartDescription": "Kdy plánujete tento převod zahájit.",
       "transferEndDescription": "Kdy plánujete tento převod ukončit.",
       "transferChangeDescription": "Jak se částka tohoto převodu mění v průběhu projekce.",
       "transferEndNever": "Neomezeně — bez plánovaného konce",
       "transferChangeNone": "Žádná — zůstává stejná",
-      "transferMissingFundsTitle": "Chybějící prostředky",
-      "transferMissingFunds": "{cash, select, yes {Váš zůstatek hotovosti} other {{source}}} nepokryje převod {name} ({month}). Dokud se to nevyřeší, převod se neprovede.",
+      "missingFunds": {
+        "title": "Chybějící prostředky",
+        "text": "{source} nepokryje {item} ({month}). Projekce se tam zastaví, dokud to nevyřešíte."
+      },
       "transferBreakdown": {
         "title": "Rozpis převodu",
         "none": "V této projekci se nic nepřevede.",
