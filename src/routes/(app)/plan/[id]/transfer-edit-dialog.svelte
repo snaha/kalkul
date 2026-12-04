@@ -40,11 +40,13 @@
     onOpenChange: (open: boolean) => void
     initial: Transfer | undefined
     plan: PortfolioStore
+    /** What opens the dialog of another item, by its id, for the alert's links. */
+    opener?: (id: string) => (() => void) | undefined
   }
 
   const uid = $props.id()
 
-  let { open = $bindable(), onOpenChange, initial, plan }: Props = $props()
+  let { open = $bindable(), onOpenChange, initial, plan, opener }: Props = $props()
 
   const range = $derived(planRangeOf(plan, appStore.profile.birthDate))
   let months = $derived(getMonthOptions($locale ?? undefined))
@@ -263,10 +265,12 @@
   onDelete={remove}
 >
   <!-- Figma frames 1705:58666 and 1705:59526: the projection, run with the
-       dialog's values, stops at this transfer. -->
-  {#if breakdown?.error?.item.id === draft.id}
-    <MissingFunds error={breakdown.error} />
-  {/if}
+       dialog's values, stops at this transfer. Its own name is plain text. -->
+  {#snippet alert()}
+    {#if breakdown?.error?.item.id === draft.id}
+      <MissingFunds error={breakdown.error} {opener} />
+    {/if}
+  {/snippet}
 
   {#if imported}
     <LocalOverrideNotice kind="cashFlow" />

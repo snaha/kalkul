@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { _, locale } from 'svelte-i18n'
 
   import InvestmentFields from '$lib/components/investment-fields.svelte'
@@ -45,11 +46,13 @@
     onOpenChange: (open: boolean) => void
     target: AssetTarget
     plan: PortfolioStore
+    /** The "Missing funds" alert, when the projection stops at this item. */
+    alert?: Snippet
   }
 
   const uid = $props.id()
 
-  let { open = $bindable(), onOpenChange, target, plan }: Props = $props()
+  let { open = $bindable(), onOpenChange, target, plan, alert }: Props = $props()
 
   const kind = $derived(target.kind)
   const initial = $derived(target.initial)
@@ -363,6 +366,7 @@
   footerClass="bg-muted"
   onSave={save}
   onDelete={remove}
+  {alert}
 >
   {#if kind === 'investment'}
     {#if imported}

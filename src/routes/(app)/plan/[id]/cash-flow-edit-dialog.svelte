@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { _, locale } from 'svelte-i18n'
 
   import Calendar from '@lucide/svelte/icons/calendar'
@@ -41,11 +42,13 @@
     kind: 'income' | 'expense'
     initial: CashFlow | undefined
     plan: PortfolioStore
+    /** The "Missing funds" alert, when the projection stops at this item. */
+    alert?: Snippet
   }
 
   const uid = $props.id()
 
-  let { open = $bindable(), onOpenChange, kind, initial, plan }: Props = $props()
+  let { open = $bindable(), onOpenChange, kind, initial, plan, alert }: Props = $props()
 
   const range = $derived(planRangeOf(plan, appStore.profile.birthDate))
   let months = $derived(getMonthOptions($locale ?? undefined))
@@ -228,6 +231,7 @@
   footerClass="bg-muted"
   onSave={save}
   onDelete={remove}
+  {alert}
 >
   {#if imported}
     <LocalOverrideNotice kind="cashFlow" />
