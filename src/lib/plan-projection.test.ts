@@ -3191,6 +3191,26 @@ describe('transferBreakdown', () => {
     ).toMatchObject({ occurrences: 2, last: { year: 2025, month: 2 }, withdrawn: 2000 })
   })
 
+  it('names the first month the source could not cover it', () => {
+    // docs/product/projections.md, worked example 21.
+    expect(breakdown(oneTime, funded).firstSkipped).toBeUndefined()
+    expect(
+      breakdown(recurring, makeProfile({ cash_amount: 2500, investments: [etf] })).firstSkipped,
+    ).toEqual({ year: 2025, month: 3 })
+    // An amount to deposit the source holds, but not with its tax on top.
+    expect(
+      breakdown(
+        { ...taxedSale, amount: 2100, amount_basis: 'deposit' },
+        makeProfile({ investments: [doubling] }),
+      ).firstSkipped,
+    ).toEqual({ year: 2026, month: 1 })
+    // A Max transfer out of an empty source.
+    expect(
+      breakdown({ ...oneTime, amount: 0, transfer_all: true }, makeProfile({ investments: [etf] }))
+        .firstSkipped,
+    ).toEqual({ year: 2027, month: 6 })
+  })
+
   it('counts the holding years by age, and never before the plan', () => {
     const sale: Transfer = {
       ...taxedSale,

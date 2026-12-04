@@ -358,6 +358,12 @@ of its months.
   recurring one shows today's money under the totals: both for an amount to
   withdraw, the deposited one for an amount to deposit. An adjustment under
   one unit of currency reads "<1".
+- When the projection skips the transfer for lack of funds, the dialog opens
+  with a "Missing funds" alert above the label: "<source> can't cover
+  <transfer> in <first month it was skipped>. It is skipped until this is
+  fixed." It follows the dialog's values like the breakdown does, so it goes
+  away as soon as they can be covered. The projection does not stop there
+  (#67).
 - The breakdown starts collapsed each time the dialog opens, and cannot be
   opened until the dialog can be saved.
 - The carry-forward of balances to today (`current-values.ts`) moves a
@@ -558,6 +564,11 @@ rather than papering over it.
 20. **A recurring transfer the source runs out for.** 1,000 a month out of
     2,500 of cash with no income runs twice. The breakdown reads "2 transfers
     from Jan 2025 to Feb 2025", 2,000 withdrawn and 2,000 deposited.
+21. **Missing funds.** The transfer of example 20, named "Savings", opens
+    with "Missing funds: Your cash balance can't cover Savings in Mar 2025.
+    It is skipped until this is fixed." The 2,100 to deposit of example 19
+    names the fund and Jan 2026. A Max transfer in June 2027 out of an ETF
+    that holds nothing names the ETF and Jun 2027.
 
 ## Open questions
 
@@ -580,7 +591,9 @@ rather than papering over it.
   year. Which month a yearly payment falls in is part of #490.
 - The Figma frames for both sidebars show a "Missing funds" message once the
   projection has stopped at its first error: a panel that replaces the
-  sections on the right, a summary above the sections on the left. The engine
+  sections on the right, a summary above the sections on the left. The
+  transfer dialog's alert reads "The projection stops there until this is
+  fixed" in its frame, with the source and the transfer as links. The engine
   does not stop at an error today; that is #67.
 
 ## Where this lives in the code

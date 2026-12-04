@@ -201,6 +201,8 @@
       "transferChangeDescription": "Jak se částka tohoto převodu mění v průběhu projekce.",
       "transferEndNever": "Neomezeně — bez plánovaného konce",
       "transferChangeNone": "Žádná — zůstává stejná",
+      "transferMissingFundsTitle": "Chybějící prostředky",
+      "transferMissingFunds": "{cash, select, yes {Váš zůstatek hotovosti} other {{source}}} nepokryje převod {name} ({month}). Dokud se to nevyřeší, převod se neprovede.",
       "transferBreakdown": {
         "title": "Rozpis převodu",
         "none": "V této projekci se nic nepřevede.",
