@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { buildHistorySeries, hasHistoryToShow } from './history-series'
+import { type HistoryPoint, buildHistorySeries, hasHistoryToShow, isGiven } from './history-series'
 import type { Profile, Snapshot } from './schemas'
 import { captureSnapshot } from './snapshots'
 
@@ -252,5 +252,102 @@ describe('hasHistoryToShow', () => {
   test('is false for a profile with neither', () => {
     expect(hasHistoryToShow(EMPTY)).toBe(false)
     expect(hasHistoryToShow({ ...EMPTY, snapshots: [] })).toBe(false)
+  })
+})
+
+describe('buildHistorySeries with unknown figures', () => {
+  test('plots an unknown figure at its calculated value', () => {
+    const series = buildHistorySeries(
+      {
+        name: 'Alice',
+        email: 'a@example.com',
+        cash_amount: 2_200,
+        snapshots: [
+          { date: '2026-01-01', cash_amount: 1_000 },
+          { date: '2026-03-01' },
+          { date: '2026-05-01', cash_amount: 2_200 },
+        ],
+      },
+      new Date('2026-05-01T12:00:00'),
+    )
+    expect(series.map((point) => point.netWorth)).toEqual([1_000, 1_590, 2_200])
+  })
+
+  test('names the categories a point calculated, and none where every figure was given', () => {
+    const series = buildHistorySeries(
+      {
+        ...GROWING,
+        cash_amount: 2_200,
+        snapshots: [
+          {
+            date: '2026-01-01',
+            cash_amount: 1_000,
+            investments: [{ id: 'inv1', balance: 50_000 }],
+          },
+          { date: '2026-03-01', investments: [{ id: 'inv1' }] },
+          {
+            date: '2026-05-01',
+            cash_amount: 2_200,
+            investments: [{ id: 'inv1', balance: 100_000 }],
+          },
+        ],
+      },
+      new Date('2026-05-01T12:00:00'),
+    )
+    expect(series.map((point) => point.calculated)).toEqual([
+      undefined,
+      ['cash', 'investments'],
+      undefined,
+    ])
+  })
+
+  test('a figure left unknown on the newest date is calculated too', () => {
+    const series = buildHistorySeries(
+      {
+        ...GROWING,
+        snapshots: [
+          {
+            date: '2026-01-01',
+            cash_amount: 10_000,
+            investments: [{ id: 'inv1', balance: 90_000 }],
+          },
+          { date: '2026-07-02', cash_amount: 10_000, investments: [{ id: 'inv1' }] },
+        ],
+      },
+      TODAY,
+    )
+    expect(series.map((point) => [point.netWorth, point.calculated])).toEqual([
+      [100_000, undefined],
+      [110_000, ['investments']],
+    ])
+  })
+})
+
+describe('isGiven', () => {
+  const POINT: HistoryPoint = {
+    date: '2026-03-01',
+    netWorth: 26_900,
+    projected: false,
+  }
+  const FLAT_UNKNOWN: HistoryPoint = { ...POINT, calculated: ['tangibleAssets'] }
+
+  test('a figure on a recorded date with nothing calculated is given', () => {
+    expect(isGiven(POINT, ['cash', 'investments', 'tangibleAssets', 'liabilities'])).toBe(true)
+  })
+
+  test('a figure resting on a calculated category is not', () => {
+    expect(isGiven(FLAT_UNKNOWN, ['tangibleAssets'])).toBe(false)
+    expect(isGiven(FLAT_UNKNOWN, ['cash', 'investments', 'tangibleAssets', 'liabilities'])).toBe(
+      false,
+    )
+  })
+
+  test('a figure resting only on the other categories still is', () => {
+    expect(isGiven(FLAT_UNKNOWN, ['cash', 'investments'])).toBe(true)
+    expect(isGiven(FLAT_UNKNOWN, ['liabilities'])).toBe(true)
+  })
+
+  test('nothing on a projected point is given', () => {
+    expect(isGiven({ ...POINT, projected: true }, ['cash'])).toBe(false)
   })
 })
