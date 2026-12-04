@@ -83,7 +83,13 @@ export function parseNumberInput(raw: string, decimalSep: string): number | unde
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
-/** The raw number as an editable draft, which `parseNumberInput` reads back unchanged. */
+/**
+ * The raw number as an editable draft, which `parseNumberInput` reads back
+ * unchanged. `SuffixedInput` keeps only digits, `.`, `,` and `-` while typing,
+ * so this holds for a separator that is one of those, which every locale in
+ * `COUNTRY_LOCALE_MAP` uses, and for a number `String` writes without an
+ * exponent (below 1e21).
+ */
 export function numberDraft(value: number, decimalSep: string): string {
   return String(value).replace('.', decimalSep)
 }

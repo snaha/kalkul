@@ -51,6 +51,12 @@ export interface SnapshotField {
 export interface SnapshotSection {
   id: SnapshotSectionId
   fields: SnapshotField[]
+  /**
+   * Set when a save records every field of the section, typed or not: the
+   * cash flows of a row saved as the newest, whose fields hold the profile's
+   * figures and are written onto it.
+   */
+  recordsEveryField?: boolean
 }
 
 /**
@@ -77,8 +83,9 @@ export interface SnapshotSection {
  *
  * Cash flows make one exception. A snapshot saved as the newest states the
  * flows running now and writes them onto the profile, so on a date that makes
- * it the newest each flow opens at the profile's figure. `originalDate` is the
- * date of the row being edited, which vacates that date when it moves.
+ * it the newest each flow opens at the profile's figure and the section is
+ * marked `recordsEveryField`. `originalDate` is the date of the row being
+ * edited, which vacates that date when it moves.
  *
  * `estimateOn` is the date the unrecorded figures are estimated for, when it
  * is not `date`: see `editEstimateDate`.
@@ -114,6 +121,7 @@ export function buildSnapshotSections(
     const entryOf = lookup(source[id], estimate[id])
     return {
       id,
+      recordsEveryField: savedAsNewest,
       fields: countedCashFlows(profile[id]).map((flow) => {
         const entry = savedAsNewest ? flow : entryOf(flow.id)
         return {
@@ -198,6 +206,28 @@ export function buildSnapshotSections(
     cashFlowSection('incomes'),
     cashFlowSection('expenses'),
   ]
+}
+
+/**
+ * `sections` with each typed cash flow at the frequency it was typed under.
+ *
+ * A cash-flow field's frequency follows the date: the profile's on a row saved
+ * as the newest, the recorded one on any other. A typed amount survives a
+ * re-date, and it was typed as so much a month or a year, so `typed` holds the
+ * frequency each typed field showed, keyed by field key, and the field keeps
+ * it. Otherwise 3,100 typed a month would be saved as 3,100 a year.
+ */
+export function withTypedFrequencies(
+  sections: SnapshotSection[],
+  typed: Record<string, Frequency | undefined>,
+): SnapshotSection[] {
+  return sections.map((section) => ({
+    ...section,
+    fields: section.fields.map((field) => {
+      const frequency = field.frequency && typed[field.key]
+      return frequency ? { ...field, frequency } : field
+    }),
+  }))
 }
 
 /**
@@ -353,6 +383,11 @@ export function editEstimateDate(
  * its value is edited, whatever the profile says of it today. Entries keep
  * their place; a newly recorded one is appended. As in `snapshotFromFields`,
  * a cleared field is not an edit.
+ *
+ * A section marked `recordsEveryField` is the exception: the cash flows of a
+ * row saved as the newest are written whether typed or not. The store writes
+ * that row's flows onto the profile, so left as recorded they would put a
+ * figure the dialog never showed over the one it did.
  */
 export function snapshotWithEdits(
   snapshot: Snapshot,
@@ -364,7 +399,7 @@ export function snapshotWithEdits(
   const editedItems = new Set(
     sections.flatMap((section) =>
       section.fields
-        .filter((field) => edits[field.key] !== undefined)
+        .filter((field) => section.recordsEveryField || edits[field.key] !== undefined)
         .map((field) => itemKey(section, field)),
     ),
   )

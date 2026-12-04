@@ -22,11 +22,17 @@ dialog reads and writes them. The rest of the concept has not moved here yet.
   duplicate dated after it, and a new snapshot. The fields follow the date
   field: moving the date so the row is no longer the newest shows what it
   recorded instead.
-- Any other row opens each cash flow at what it recorded, or at zero when it
-  recorded none.
+- Any other row opens each cash flow at what it recorded. One it recorded
+  nothing for opens at zero when the row is edited, also after a re-date. In a
+  new or duplicated row it opens at the app's estimate for the date: the
+  nearest earlier snapshot's figure, or zero when that recorded none either.
+- A typed amount keeps the frequency its field showed when it was typed. Moving
+  the date afterwards changes the frequency of the untouched fields only.
 - Saving a row as the newest records its cash flows on it and writes them onto
   the profile, even when no field was changed. Since untouched fields hold the
-  profile's figures, a raise entered since the last snapshot stays.
+  profile's figures, a raise entered since the last snapshot stays. This is the
+  one place an edit saves a field that was not typed; every other figure of an
+  edited row is saved only when typed.
 - The newest snapshot's cash flows are therefore the profile's as of the last
   save, not the flows running on its date. Once a newer snapshot is saved, they
   stay as recorded.
@@ -61,6 +67,18 @@ it to 5,000 in Financial data; no snapshot is recorded.
   past June, in the same dialog: the typed 3,100 is kept, the row is saved as
   the newest, and the profile becomes 3,100 over the 5,000 raise.
 - Deleting June rewinds balances to January's but leaves the salary at 5,000.
+- Editing June and typing only a new cash figure: June records 5,000 beside the
+  new cash, and the profile keeps 5,000.
+
+The profile instead holds the salary as 60,000 a year; January recorded 3,000
+a month.
+
+- Editing January, typing 3,100 (the field reads per month) and re-dating the
+  row to 1 August: the field still reads per month, the row records 3,100 a
+  month and the profile's salary becomes 3,100 a month.
+- Editing June, typing 61,000 (the field reads per year) and re-dating the row
+  to 1 December 2025: the row records 61,000 a year and the profile keeps
+  60,000 a year.
 
 ## Open questions
 
@@ -79,10 +97,10 @@ it to 5,000 in Financial data; no snapshot is recorded.
 ## In the code
 
 - `src/lib/snapshot-form.ts`: `buildSnapshotSections`, which picks what a cash
-  flow opens at
+  flow opens at; `snapshotWithEdits`, which saves an edit; `withTypedFrequencies`
 - `src/lib/snapshots.ts`: `withSavedSnapshot`, `withRecordedFlows`,
   `withDeletedSnapshot`
 - `src/lib/schemas.ts`: `snapshotSchema`
-- `src/routes/(app)/history/snapshot-dialog.svelte`
+- `src/routes/(app)/snapshot-dialog.svelte`
 - Tests: "a snapshot saved as the newest" in `src/lib/snapshot-form.test.ts`,
   and `withSavedSnapshot` in `src/lib/snapshots.test.ts`

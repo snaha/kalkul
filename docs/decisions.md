@@ -186,7 +186,13 @@ recorded and writing back only typed fields, stays an open question in
 `docs/product/snapshots.md`.
 
 **Supersedes.** #228's rule that saving a snapshot never writes the profile's
-cash flows. Deleting one still does not.
+cash flows. Deleting one still does not. It also narrows two rules to rows that
+are not saved as the newest: "A snapshot's unrecorded cash flows stay
+unrecorded" (2026-11-05), since the newest row's flows open at the profile's
+figures and are recorded on any save, and "an edit saves only what was typed"
+(2026-11-12), since an edit of the newest row saves every cash flow. Saving
+only the typed ones would leave the row recording a figure the dialog did not
+show, and that figure would be written over the profile's.
 
 ## 2026-11-16 An investment has no Exit field
 

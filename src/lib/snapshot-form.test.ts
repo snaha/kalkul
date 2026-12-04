@@ -12,6 +12,7 @@ import {
   seedSnapshotOn,
   snapshotFromFields,
   snapshotWithEdits,
+  withTypedFrequencies,
 } from './snapshot-form'
 
 const PROFILE: Profile = {
@@ -600,6 +601,89 @@ describe('a snapshot saved as the newest', () => {
     const saved = save(raised, JUN, '2025-12-01', '2026-06-01', edits)
     expect(saved.incomes?.[0].amount).toBe(5_000)
     expect(recordedOn(saved, '2025-12-01')?.incomes?.[0].amount).toBe(4_100)
+  })
+
+  /** What Confirm saves when the dialog edits `source`: only what was typed. */
+  function saveEdit(
+    profile: Profile,
+    source: Snapshot,
+    date: string,
+    edits: Record<string, number> = {},
+    typedFrequencies: Parameters<typeof withTypedFrequencies>[1] = {},
+  ): Profile {
+    const sections = withTypedFrequencies(
+      buildSnapshotSections(profile, source, date, source.date),
+      typedFrequencies,
+    )
+    const saved = { ...snapshotWithEdits(source, sections, edits), date }
+    return withSavedSnapshot(profile, saved, source.date)
+  }
+
+  test('an edit of the newest row that types only cash keeps a raise', () => {
+    const saved = saveEdit(raised, JUN, '2026-06-01', { cash: 12_345 })
+    expect(saved.cash_amount).toBe(12_345)
+    expect(saved.incomes?.[0].amount).toBe(5_000)
+    expect(recordedOn(saved, '2026-06-01')?.incomes?.[0].amount).toBe(5_000)
+  })
+
+  test('an edit of the newest row with nothing typed keeps a raise', () => {
+    const saved = saveEdit(raised, JUN, '2026-06-01')
+    expect(saved.incomes?.[0].amount).toBe(5_000)
+    expect(recordedOn(saved, '2026-06-01')?.incomes?.[0].amount).toBe(5_000)
+  })
+
+  test('an edit of an older row that types only cash leaves its cash flows as recorded', () => {
+    const saved = saveEdit(raised, JAN, '2026-01-01', { cash: 1 })
+    expect(recordedOn(saved, '2026-01-01')?.incomes).toEqual(JAN.incomes)
+    expect(saved.incomes?.[0].amount).toBe(5_000)
+  })
+
+  describe('an amount typed before the row is re-dated across the newest', () => {
+    const yearly: Profile = {
+      ...raised,
+      incomes: [{ ...PROFILE.incomes![0], amount: 60_000, frequency: 'yearly' }],
+    }
+    const salaryField = (source: Snapshot, date: string, typed = {}) =>
+      fieldsOf(
+        withTypedFrequencies(buildSnapshotSections(yearly, source, date, source.date), typed),
+        'incomes',
+      )[0]
+
+    test('the field takes the frequency of the row it is saved as', () => {
+      expect(salaryField(JAN, '2026-01-01').frequency).toBe('monthly')
+      expect(salaryField(JAN, '2026-08-01').frequency).toBe('yearly')
+    })
+
+    test('a typed field keeps the frequency it was typed under', () => {
+      const typed = { 'incomes:i1': 'monthly' as const }
+      expect(salaryField(JAN, '2026-08-01', typed).frequency).toBe('monthly')
+    })
+
+    test('an older row moved past the newest saves the amount with its frequency', () => {
+      const saved = saveEdit(
+        yearly,
+        JAN,
+        '2026-08-01',
+        { 'incomes:i1': 3_100 },
+        { 'incomes:i1': 'monthly' },
+      )
+      const entry = { id: 'i1', amount: 3_100, frequency: 'monthly' }
+      expect(recordedOn(saved, '2026-08-01')?.incomes).toEqual([entry])
+      expect(saved.incomes?.[0]).toEqual({ ...PROFILE.incomes![0], amount: 3_100 })
+    })
+
+    test('the newest row moved behind another saves the amount with its frequency', () => {
+      const saved = saveEdit(
+        yearly,
+        JUN,
+        '2025-12-01',
+        { 'incomes:i1': 61_000 },
+        { 'incomes:i1': 'yearly' },
+      )
+      const entry = { id: 'i1', amount: 61_000, frequency: 'yearly' }
+      expect(recordedOn(saved, '2025-12-01')?.incomes).toEqual([entry])
+      expect(saved.incomes).toEqual(yearly.incomes)
+    })
   })
 
   test('keeps an entry recorded for a cash flow the profile has since lost', () => {

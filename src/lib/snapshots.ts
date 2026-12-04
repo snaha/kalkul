@@ -472,12 +472,17 @@ function withHistory(profile: Profile, snapshots: Snapshot[]): Profile {
   }
 }
 
-/** The profile's cash flows wearing the figures `snapshot` records for them. */
+/**
+ * The profile's cash flows wearing the figures `snapshot` records for them.
+ * Only the flows a snapshot records take one (`countedCashFlows`): an entry
+ * left from when a flow now one-time was recurring is not its figure.
+ */
 function withRecordedFlows(profile: Profile, snapshot: Snapshot): Profile {
   const overlay = (section: 'incomes' | 'expenses') => {
     const entries = byId(snapshot[section])
+    const counted = new Set(countedCashFlows(profile[section]).map((item) => item.id))
     return profile[section]?.map((item) => {
-      const entry = entries.get(item.id)
+      const entry = counted.has(item.id) ? entries.get(item.id) : undefined
       return entry ? withRecordedAmount(item, entry) : item
     })
   }

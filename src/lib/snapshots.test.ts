@@ -592,6 +592,26 @@ describe('withSavedSnapshot', () => {
     expect(withSavedSnapshot(HISTORY, corrected).incomes).toEqual(PROFILE.incomes)
   })
 
+  test('leaves a cash flow since changed to one-time alone', () => {
+    // June recorded the bonus while it was recurring. A snapshot records no
+    // one-time flow, so its stale entry has no field in the dialog and is
+    // carried through every save of the row.
+    const bonus = { ...PROFILE.incomes![0], id: 'b1', name: 'Bonus' }
+    const oneTime = { ...bonus, amount: 5_000, schedule: 'one_time' as const, frequency: undefined }
+    const recorded: Snapshot = {
+      ...JUN,
+      incomes: [...(JUN.incomes ?? []), { id: 'b1', amount: 1_000, frequency: 'yearly' }],
+    }
+    const profile: Profile = {
+      ...HISTORY,
+      incomes: [...(PROFILE.incomes ?? []), oneTime],
+      snapshots: [JAN, recorded],
+    }
+    const saved = withSavedSnapshot(profile, { ...recorded, cash_amount: 12_345 })
+    expect(saved.cash_amount).toBe(12_345)
+    expect(saved.incomes).toEqual(profile.incomes)
+  })
+
   test('leaves a cash flow the latest snapshot has no entry for alone', () => {
     const bare: Snapshot = { ...JUN, incomes: [] }
     expect(withSavedSnapshot(HISTORY, bare).incomes).toEqual(PROFILE.incomes)
