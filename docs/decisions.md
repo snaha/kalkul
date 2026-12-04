@@ -10,6 +10,26 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-04 The transfer dialog says when the source cannot cover it
+
+**Context.** A transfer the source cannot cover is skipped, and the only sign
+was a warning icon on its row in the left sidebar. The redesigned transfer
+dialog (Figma 1705:58666) opens with a "Missing funds" alert: "Investment 1
+can't cover Transfer 1 in Mar 2046. The projection stops there until this is
+fixed", with the two names as links.
+
+**Decision.** The dialog shows the alert whenever the projection, run with
+the dialog's values, skips the transfer for lack of funds, naming the source
+and the first month it was skipped. It ends "It is skipped until this is
+fixed", since the projection does not stop at an error (#67), and the names
+are plain text. It shows while adding a transfer as well as while editing
+one.
+
+**Why.** The breakdown is read off the projection, so a skipped transfer
+shows lower totals or none; the alert is what says why. Saying the projection
+stops would be false until #67, and the links have nowhere to go from inside
+the transfer's own dialog until the sidebars carry the same message.
+
 ## 2026-12-04 A transfer's dialog has no Timeline section
 
 **Context.** Since 2026-11-27 every dialog keeps its less-used fields in

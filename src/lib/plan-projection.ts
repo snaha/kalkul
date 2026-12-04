@@ -1117,6 +1117,8 @@ export interface TransferBreakdown {
   /** The first and last month it ran in. */
   first: PlanMonth | undefined
   last: PlanMonth | undefined
+  /** The first month the source could not cover it, when there is one. */
+  firstSkipped: PlanMonth | undefined
   withdrawn: number
   withdrawnReal: number
   exitFee: number
@@ -1301,7 +1303,9 @@ export function transferBreakdown(
   const transfers = stored
     ? plan.transfers.map((t) => (t.id === transfer.id ? transfer : t))
     : [...plan.transfers, transfer]
-  const moved = runPlanProjection({ ...plan, transfers }, profile).transfers.get(transfer.id)
+  const run = runPlanProjection({ ...plan, transfers }, profile)
+  const moved = run.transfers.get(transfer.id)
+  const skippedAt = run.skippedAt.get(transfer.id)
   const total = (pick: (legs: TransferTotals) => Decimal) => (moved ? pick(moved).toNumber() : 0)
   return {
     // A weekly or yearly amount is spread over the months it runs in, so the
@@ -1310,6 +1314,7 @@ export function transferBreakdown(
     occurrences: moved ? Math.max(1, Math.round(moved.occurrences.toNumber())) : 0,
     first: moved && monthOf(moved.firstAt),
     last: moved && monthOf(moved.lastAt),
+    firstSkipped: skippedAt === undefined ? undefined : monthOf(skippedAt),
     withdrawn: total((m) => m.withdrawn),
     withdrawnReal: total((m) => m.withdrawnReal),
     exitFee: total((m) => m.exitFee),
@@ -1333,15 +1338,21 @@ interface TransferTotals extends TransferLegs {
 function runPlanProjection(
   plan: Portfolio,
   profile: Profile,
-): { years: YearlyProjection[]; transfers: Map<string, TransferTotals> } {
+): {
+  years: YearlyProjection[]
+  transfers: Map<string, TransferTotals>
+  /** The first month each of the plan's own transfers was skipped for lack of funds. */
+  skippedAt: Map<string, number>
+} {
   const startYear = yearOf(plan.start_date)
   const planStart = planStartOf(plan)
   const endYear = yearOf(plan.end_date)
 
   // What each of the plan's own transfers moved, over the whole plan.
   const transferTotals = new Map<string, TransferTotals>()
+  const skippedAt = new Map<string, number>()
 
-  if (endYear < startYear) return { years: [], transfers: transferTotals }
+  if (endYear < startYear) return { years: [], transfers: transferTotals, skippedAt }
 
   const birth = birthOf(profile.birth_date)
 
@@ -1665,7 +1676,10 @@ function runPlanProjection(
           // produced nothing. A planned exit of an empty investment is not a
           // plan failure, so it stays silent.
           if (balance.lessThanOrEqualTo(0)) {
-            if (!isPlannedSell(transfer)) insufficientTransferIds.add(transfer.id)
+            if (!isPlannedSell(transfer)) {
+              insufficientTransferIds.add(transfer.id)
+              if (!skippedAt.has(transfer.id)) skippedAt.set(transfer.id, at)
+            }
             continue
           }
           legs = transferLegs(transfer, balance, source, destination, heldYears)
@@ -1682,6 +1696,7 @@ function runPlanProjection(
             abandonedAssetIds.add(plannedStartFor)
           } else {
             insufficientTransferIds.add(transfer.id)
+            if (!skippedAt.has(transfer.id)) skippedAt.set(transfer.id, at)
           }
           continue
         }
@@ -1950,5 +1965,5 @@ function runPlanProjection(
     })
   }
 
-  return { years: projection, transfers: transferTotals }
+  return { years: projection, transfers: transferTotals, skippedAt }
 }
