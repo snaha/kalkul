@@ -3,7 +3,6 @@
 
   import Calendar from '@lucide/svelte/icons/calendar'
   import CircleHelp from '@lucide/svelte/icons/circle-help'
-  import TrendingUp from '@lucide/svelte/icons/trending-up'
 
   import ChangeOverTimeSelector from '$lib/components/change-over-time-selector.svelte'
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
@@ -17,7 +16,7 @@
   import { Switch } from '$lib/components/ui/switch'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
-  import { summarizeTransfer } from '$lib/plan-projection'
+  import { transferBreakdown } from '$lib/plan-projection'
   import { dateWithinPlan, planRangeOf, planYearOptions } from '$lib/plan-range'
   import { ageRangeEmpty, sameYearMonthsInverted, timingComplete } from '$lib/schemas'
   import type { Transfer, TransferSchedule } from '$lib/schemas'
@@ -36,6 +35,7 @@
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
   import LocalOverrideNotice from './local-override-notice.svelte'
+  import TransferBreakdown from './transfer-breakdown.svelte'
 
   interface Props {
     open: boolean
@@ -84,12 +84,15 @@
   // open/close it via bits-ui's onOpenChange. Click toggles it manually so
   // touch devices (no hover) can show *and* dismiss it.
   let maxTooltipOpen = $state(false)
+  // The breakdown starts closed each time the dialog opens.
+  let breakdownOpen = $state(false)
 
   let wasOpen = false
   $effect(() => {
     if (open && !wasOpen) {
       form = seedForm(initial)
       maxTooltipOpen = false
+      breakdownOpen = false
     }
     wasOpen = open
   })
@@ -185,15 +188,13 @@
       form.from_asset_id !== form.to_asset_id,
   )
 
-  // Preview of what the transfer moves over the plan (Figma frames 1340-1345).
-  // A one-time transfer without inflation or tax has nothing to add beyond
-  // the amount itself, so the box is hidden for it; "Max" has no fixed amount.
-  const summary = $derived.by(() => {
-    if (!amountAndTimingValid || !taxRateValid || form.transfer_all) return undefined
-    if (form.schedule === 'one_time' && !form.inflation_adjusted && !form.deduct_tax)
-      return undefined
-    return summarizeTransfer(transferFromFields(form), plan, appStore.profile.birth_date)
-  })
+  // What the transfer moves, read off the projection run with the form in
+  // place of the stored transfer: the figures the plan will show.
+  const draft = $derived(transferFromFields(form))
+  const breakdown = $derived(
+    canSave ? transferBreakdown(draft, plan.toJSON(), appStore.profile.toJSON()) : undefined,
+  )
+  const endpointName = (id: string) => plan.investments.find((i) => i.id === id)?.name
 
   // A recurring amount is a rate ("EUR/m"), a one-time one the bare currency.
   let amountUnit = $derived(
@@ -310,7 +311,28 @@
        Max has no amount of its own, so the field is disabled and reads "Auto".
        Recurring (frame 1345): half width with Adjust for inflation beside it. -->
   <div class="flex flex-col gap-2">
-    <Label for="{uid}-transferAmount">{$_('page.setup.common.amount')}</Label>
+    <!-- The amount is what leaves the source or what reaches the destination;
+         the link switches between the two. Max sweeps the source either way. -->
+    <div class="flex items-center gap-1 text-sm">
+      <Label for="{uid}-transferAmount">
+        {form.amount_basis === 'deposit'
+          ? $_('page.plan.transferAmountToDeposit')
+          : $_('page.plan.transferAmountToWithdraw')}
+      </Label>
+      {#if !form.transfer_all}
+        <span class="text-muted-foreground">—</span>
+        <button
+          type="button"
+          class="text-muted-foreground underline hover:text-foreground"
+          onclick={() =>
+            (form.amount_basis = form.amount_basis === 'deposit' ? 'withdraw' : 'deposit')}
+        >
+          {form.amount_basis === 'deposit'
+            ? $_('page.plan.transferSetWithdrawInstead')
+            : $_('page.plan.transferSetDepositInstead')}
+        </button>
+      {/if}
+    </div>
     <div class="flex items-center gap-2">
       <div class="flex-1">
         <SuffixedInput
@@ -483,53 +505,12 @@
     {/if}
   {/if}
 
-  <!-- Frames 1345 and 1350 draw this box as the net transfer; since the
-       amount is the net, it shows the gross leaving the source instead, above
-       the nominal box, which keeps its figures whether the tax is on or not. -->
-  {#if summary && form.deduct_tax}
-    <div class="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-      {$_('page.plan.transferGrossValue', {
-        values: {
-          gross: appStore.formatCurrencyCode(summary.grossTotal),
-          tax: appStore.formatCurrencyCode(summary.taxTotal),
-          gain: appStore.formatCurrencyCode(summary.gainTotal),
-        },
-      })}
-    </div>
-  {/if}
-  {#if summary && (form.schedule === 'recurring' || form.inflation_adjusted)}
-    <div class="flex flex-col gap-1 rounded-md bg-muted p-3 text-sm text-muted-foreground">
-      {#if form.schedule === 'recurring'}
-        <span>
-          {$_('page.plan.transferOccurrences', { values: { count: summary.occurrences } })}
-        </span>
-      {/if}
-      {#if !form.inflation_adjusted}
-        <span>
-          {$_('page.plan.transferTotal', {
-            values: { total: appStore.formatCurrencyCode(summary.nominalTotal) },
-          })}
-        </span>
-      {:else}
-        <span class="flex items-center gap-2">
-          <TrendingUp class="size-4 shrink-0" />
-          {#if form.schedule === 'one_time'}
-            {$_('page.plan.transferNominalValue', {
-              values: {
-                nominal: appStore.formatCurrencyCode(summary.nominalTotal),
-                real: appStore.formatCurrencyCode(summary.realTotal),
-              },
-            })}
-          {:else}
-            {$_('page.plan.transferNominalTotal', {
-              values: {
-                nominal: appStore.formatCurrencyCode(summary.nominalTotal),
-                real: appStore.formatCurrencyCode(summary.realTotal),
-              },
-            })}
-          {/if}
-        </span>
-      {/if}
-    </div>
-  {/if}
+  <TransferBreakdown
+    bind:open={breakdownOpen}
+    {breakdown}
+    transfer={draft}
+    sourceName={endpointName(form.from_asset_id)}
+    destinationName={endpointName(form.to_asset_id)}
+    formatCurrency={appStore.formatCurrencyCode}
+  />
 </ItemEditDialogShell>

@@ -258,6 +258,27 @@ describe('getCurrentProfile with transfers', () => {
     expect(current.cash_amount).toBe(26_301)
   })
 
+  test('takes the exit fee on top of an amount to deposit', () => {
+    const profile: Profile = {
+      ...PROFILE,
+      investments: [{ ...PROFILE.investments![0], exit_fee: 10 }, PROFILE.investments![1]],
+      transfers: [
+        {
+          ...CONTRIBUTION,
+          from_asset_id: 'inv1',
+          to_asset_id: 'cash',
+          amount: 100,
+          amount_basis: 'deposit',
+        },
+      ],
+    }
+    const current = getCurrentProfile(profile, TODAY)
+    // Cash receives the full 1,200 a year …
+    expect(current.cash_amount).toBe(26_361)
+    // … and the ETF loses 1,200 / 0.9 for it.
+    expect(current.investments?.[0].balance).toBe(104_199)
+  })
+
   test('charges the upfront entry fee on the way in', () => {
     const profile: Profile = {
       ...PROFILE,
