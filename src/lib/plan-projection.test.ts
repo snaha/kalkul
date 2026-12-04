@@ -5,8 +5,8 @@ import {
   getYearlyPlanProjection,
   installmentAmountForLoan,
   summarizeCashFlow,
-  summarizeTransfer,
   termYearsForLoan,
+  transferBreakdown,
 } from './plan-projection'
 import type {
   Expense,
@@ -2943,11 +2943,8 @@ describe('getYearlyPlanProjection', () => {
   })
 })
 
-describe('summarizeTransfer', () => {
-  // The preview reads the plan's investments for the tax and the fees.
-  function summaryPlan(overrides: PlanEdits = {}) {
-    return { investments: [], ...makePlan(overrides) }
-  }
+describe('transferBreakdown', () => {
+  // docs/product/projections.md, "A transfer's amount".
   const recurring: Transfer = {
     id: 't1',
     name: 'Monthly',
@@ -2970,193 +2967,268 @@ describe('summarizeTransfer', () => {
     transaction_year: 2027,
     transaction_month: 6,
   }
+  const etf: ProfileInvestment = { id: 'inv1', name: 'ETF', balance: 0, apy: 0 }
+  const funded = makeProfile({ cash_amount: 100_000, investments: [etf] })
+  // A fund with a 2 % exit fee and another with a 1 % upfront entry fee.
+  const fund: ProfileInvestment = {
+    id: 'fund',
+    name: 'Fund',
+    balance: 10_000,
+    apy: 0,
+    exit_fee: 2,
+    exit_fee_type: 'percentage',
+  }
+  const other: ProfileInvestment = {
+    id: 'other',
+    name: 'Other',
+    balance: 0,
+    apy: 0,
+    entry_fee: 1,
+    entry_fee_type: 'upfront',
+  }
+  const switchFunds: Transfer = { ...oneTime, from_asset_id: 'fund', to_asset_id: 'other' }
+  // Doubles every year: a year in, half of what is sold is gain.
+  const doubling: ProfileInvestment = { id: 'fund', name: 'Fund', balance: 1000, apy: 100 }
+  const taxedSale: Transfer = {
+    ...oneTime,
+    from_asset_id: 'fund',
+    to_asset_id: 'cash',
+    transaction_year: 2026,
+    transaction_month: 1,
+    deduct_tax: true,
+    tax_rate: 30,
+  }
 
-  it('counts a one-time transfer once at face value without inflation', () => {
-    expect(summarizeTransfer(oneTime, summaryPlan(), undefined)).toMatchObject({
+  function breakdown(transfer: Transfer, profile: Profile, edits: PlanEdits = {}) {
+    return transferBreakdown(transfer, planFrom(profile, edits), profile)
+  }
+
+  it('moves a one-time amount once, the same out as in without fees', () => {
+    expect(breakdown(oneTime, funded)).toEqual({
       occurrences: 1,
-      nominalTotal: 1000,
-      realTotal: 1000,
+      first: { year: 2027, month: 6 },
+      last: { year: 2027, month: 6 },
+      withdrawn: 1000,
+      withdrawnReal: 1000,
+      exitFee: 0,
+      gain: 0,
+      tax: 0,
+      entryFee: 0,
+      deposited: 1000,
+      depositedReal: 1000,
     })
   })
 
-  it('scales a one-time inflation-adjusted transfer forward to its transaction year', () => {
-    const result = summarizeTransfer(
-      { ...oneTime, inflation_adjusted: true },
-      summaryPlan({ inflation_rate: 0.02 }),
-      undefined,
+  it('takes the fees off an amount to withdraw', () => {
+    const result = breakdown(switchFunds, makeProfile({ investments: [fund, other] }))
+    expect(result.withdrawn).toBe(1000)
+    expect(result.exitFee).toBeCloseTo(20, 9)
+    expect(result.entryFee).toBeCloseTo(9.8, 9)
+    expect(result.deposited).toBeCloseTo(970.2, 9)
+  })
+
+  it('adds the fees on top of an amount to deposit', () => {
+    const result = breakdown(
+      { ...switchFunds, amount_basis: 'deposit' },
+      makeProfile({ investments: [fund, other] }),
     )
-    expect(result.occurrences).toBe(1)
-    // June 2027 is 29 months after the plan starts in January 2025.
-    expect(result.nominalTotal).toBeCloseTo(1000 * 1.02 ** (29 / 12), 6)
-    expect(result.realTotal).toBe(1000)
+    expect(result.deposited).toBeCloseTo(1000, 9)
+    expect(result.entryFee).toBeCloseTo(1000 / 0.99 - 1000, 9)
+    expect(result.withdrawn).toBeCloseTo(1000 / 0.99 / 0.98, 9)
+    expect(result.exitFee).toBeCloseTo((1000 / 0.99 / 0.98) * 0.02, 9)
   })
 
-  it('estimates the gain from the source APY and deducts the tax rate from it', () => {
-    const sale: Transfer = {
-      ...oneTime,
-      from_asset_id: 'inv1',
-      to_asset_id: 'cash',
-      transaction_year: 2026,
-      deduct_tax: true,
-      tax_rate: 30,
-    }
-    const plan = summaryPlan({
-      investments: [{ id: 'inv1', name: 'Fund', balance: 1000, apy: 100 }],
-    })
-    // Held a year at 100%: half of what is sold is gain, taxed at 30%. The
-    // 1,000 is what cash receives, so 1000 / (1 − 0.5 × 0.3) leaves the fund.
-    const result = summarizeTransfer(sale, plan, undefined)
-    expect(result).toMatchObject({ occurrences: 1, nominalTotal: 1000, realTotal: 1000 })
-    expect(result.grossTotal).toBeCloseTo(1000 / 0.85, 6)
-    expect(result.gainTotal).toBeCloseTo((1000 / 0.85) * 0.5, 6)
-    expect(result.taxTotal).toBeCloseTo((1000 / 0.85) * 0.15, 6)
-    // Sold from cash there is no gain to estimate.
+  it('adds a fixed exit fee on top of an amount to deposit', () => {
+    const result = breakdown(
+      { ...switchFunds, to_asset_id: 'cash', amount_basis: 'deposit' },
+      makeProfile({ investments: [{ ...fund, exit_fee: 5, exit_fee_type: 'fixed' }] }),
+    )
+    expect(result.withdrawn).toBeCloseTo(1005, 9)
+    expect(result.deposited).toBeCloseTo(1000, 9)
+  })
+
+  it('takes the estimated tax off an amount to withdraw', () => {
+    const result = breakdown(taxedSale, makeProfile({ investments: [doubling] }))
+    // Held a year at 100 %: half of the 1,000 is gain, taxed at 30 %.
+    expect(result.withdrawn).toBe(1000)
+    expect(result.gain).toBeCloseTo(500, 9)
+    expect(result.tax).toBeCloseTo(150, 9)
+    expect(result.deposited).toBeCloseTo(850, 9)
+  })
+
+  it('adds the estimated tax on top of an amount to deposit', () => {
+    const result = breakdown(
+      { ...taxedSale, amount_basis: 'deposit' },
+      makeProfile({ investments: [doubling] }),
+    )
+    expect(result.withdrawn).toBeCloseTo(1000 / 0.85, 9)
+    expect(result.gain).toBeCloseTo((1000 / 0.85) * 0.5, 9)
+    expect(result.tax).toBeCloseTo((1000 / 0.85) * 0.15, 9)
+    expect(result.deposited).toBeCloseTo(1000, 9)
+    // Out of cash there is no gain to estimate.
     expect(
-      summarizeTransfer({ ...sale, from_asset_id: 'cash', to_asset_id: 'inv1' }, plan, undefined)
-        .taxTotal,
+      breakdown(
+        { ...taxedSale, from_asset_id: 'cash', to_asset_id: 'fund', amount_basis: 'deposit' },
+        makeProfile({ cash_amount: 5000, investments: [doubling] }),
+      ).tax,
     ).toBe(0)
   })
 
-  it('grosses up for the tax only: the fees still come off what arrives', () => {
-    const investments: ProfileInvestment[] = [
-      {
-        id: 'inv1',
-        name: 'Fund',
-        balance: 1000,
-        apy: 100,
-        exit_fee: 2,
-        exit_fee_type: 'percentage',
-      },
-      { id: 'inv2', name: 'Other', balance: 0, apy: 0, entry_fee: 1, entry_fee_type: 'upfront' },
-    ]
-    const sale: Transfer = {
-      ...oneTime,
-      from_asset_id: 'inv1',
-      to_asset_id: 'inv2',
-      transaction_year: 2026,
-      deduct_tax: true,
-      tax_rate: 30,
-    }
-    const years = project(
-      makePlan(),
-      makeProfile({ cash_amount: 0, investments, transfers: [sale] }),
+  it('adds exit fee, tax and entry fee on top of an amount to deposit', () => {
+    const result = breakdown(
+      { ...taxedSale, to_asset_id: 'other', amount_basis: 'deposit' },
+      makeProfile({ investments: [{ ...doubling, exit_fee: 2 }, other] }),
     )
-    // In June 2026, 1000 / 0.85 leaves the fund (doubled over 2025, grown six
-    // months since, and six more after); (gross − 2 % exit fee − tax) − 1 %
-    // entry fee arrives.
-    const gross = 1000 / 0.85
-    expect(years[1].investments).toBeCloseTo(
-      (2000 * grown(100, 6) - gross) * grown(100, 6) + (gross * 0.98 - gross * 0.15) * 0.99,
-      6,
+    // The tax is 15 % of what leaves, the exit fee 2 % of it, and 1 % of the
+    // rest is the entry fee: 1000 / 0.99 / (1 − 0.02 − 0.15) leaves the fund.
+    const gross = 1000 / 0.99 / 0.83
+    expect(result.withdrawn).toBeCloseTo(gross, 9)
+    expect(result.exitFee).toBeCloseTo(gross * 0.02, 9)
+    expect(result.tax).toBeCloseTo(gross * 0.15, 9)
+    expect(result.entryFee).toBeCloseTo(1000 / 0.99 - 1000, 9)
+    expect(result.deposited).toBeCloseTo(1000, 9)
+  })
+
+  it('moves nothing when the source cannot cover an amount to deposit and its costs', () => {
+    // In January 2026 the fund holds 2000 × 2^(1/12) ≈ 2119: the 2,100 to
+    // deposit, but not the 2100 / 0.85 that has to leave for it.
+    const sale: Transfer = { ...taxedSale, amount: 2100, amount_basis: 'deposit' }
+    const profile = makeProfile({ investments: [doubling], transfers: [sale] })
+    expect(breakdown(sale, profile)).toMatchObject({ occurrences: 0, withdrawn: 0, deposited: 0 })
+    const years = project(makePlan(), profile)
+    expect(years[1].insufficientFundTransferIds).toEqual(['t2'])
+    expect(years[1].cash).toBe(0)
+    // As an amount to withdraw the same 2,100 leaves and lands less the tax.
+    expect(breakdown({ ...sale, amount_basis: 'withdraw' }, profile).deposited).toBeCloseTo(
+      2100 * 0.85,
+      9,
     )
   })
 
-  it('counts the holding years the way the engine does: by age, and never before the plan', () => {
-    const sale: Transfer = {
-      ...oneTime,
-      from_asset_id: 'inv1',
-      to_asset_id: 'cash',
-      transaction_year: 2029,
-      deduct_tax: true,
-      tax_rate: 25,
-    }
-    function grossOf(investment: ProfileInvestment) {
-      const profile = makeProfile({
-        cash_amount: 100_000,
-        investments: [investment],
-        transfers: [sale],
-        birth_date: '1980-01-01',
-      })
-      const years = project(makePlan(), profile)
-      const preview = summarizeTransfer(sale, planFrom(profile, {}), '1980-01-01')
-      // Cash gets the 1,000 as entered; the fund (grown first) loses the gross.
-      expect(years[4].cash - years[3].cash).toBeCloseTo(1000, 6)
-      // The sale is in June: the fund grows six months before and after it.
-      return {
-        engine: (years[3].investments * 1.07 - years[4].investments) / grown(7, 6),
-        preview: preview.grossTotal,
-      }
-    }
-    // Bought at 47 (2027), held two years at 7 %: 1 − 1.07^−2 of the gross is gain.
-    const byAge = grossOf({
-      id: 'inv1',
-      name: 'Fund',
-      balance: 20_000,
-      apy: 7,
-      start: 'when_age_is',
-      start_age: 47,
-    })
-    expect(byAge.preview).toBeCloseTo(1000 / (1 - (1 - 1.07 ** -2) * 0.25), 6)
-    expect(byAge.preview).toBeCloseTo(byAge.engine, 6)
-    // Bought before the plan: held since the plan start, four years.
-    const before = grossOf({
-      id: 'inv1',
-      name: 'Fund',
-      balance: 20_000,
-      apy: 7,
-      start: 'at_specific_date',
-      start_year: 2020,
-    })
-    expect(before.preview).toBeCloseTo(1000 / (1 - (1 - 1.07 ** -4) * 0.25), 6)
-    expect(before.preview).toBeCloseTo(before.engine, 6)
+  it('shows what a Max transfer sweeps on its date', () => {
+    const result = breakdown(
+      { ...switchFunds, amount: 0, transfer_all: true, amount_basis: 'deposit' },
+      makeProfile({ investments: [fund, other] }),
+    )
+    expect(result.withdrawn).toBe(10_000)
+    expect(result.exitFee).toBeCloseTo(200, 9)
+    expect(result.deposited).toBeCloseTo(9800 * 0.99, 9)
   })
 
-  it('reports zero occurrences for a one-time transfer outside the plan', () => {
-    expect(
-      summarizeTransfer({ ...oneTime, transaction_year: 2035 }, summaryPlan(), undefined),
-    ).toMatchObject({ occurrences: 0, nominalTotal: 0, realTotal: 0 })
+  it('previews the draft in place of the stored transfer with its id', () => {
+    const profile = makeProfile({ cash_amount: 1500, investments: [etf], transfers: [oneTime] })
+    // Both would not fit in 1,500: the stored one is replaced, not run twice.
+    expect(breakdown({ ...oneTime, amount: 1200 }, profile).withdrawn).toBe(1200)
+  })
+
+  it('scales a one-time inflation-adjusted amount forward to its month', () => {
+    const result = breakdown({ ...oneTime, inflation_adjusted: true }, funded, {
+      inflation_rate: 0.02,
+    })
+    // June 2027 is 29 months after the plan starts in January 2025.
+    expect(result.withdrawn).toBeCloseTo(1000 * 1.02 ** (29 / 12), 6)
+    expect(result.withdrawnReal).toBeCloseTo(1000, 9)
+    expect(result.depositedReal).toBeCloseTo(1000, 9)
+  })
+
+  it('moves nothing for a one-time transfer outside the plan', () => {
+    expect(breakdown({ ...oneTime, transaction_year: 2035 }, funded)).toMatchObject({
+      occurrences: 0,
+      first: undefined,
+      last: undefined,
+      withdrawn: 0,
+    })
   })
 
   it('counts every month of a never-ending recurring transfer over the plan', () => {
-    expect(summarizeTransfer(recurring, summaryPlan(), undefined)).toMatchObject({
+    expect(breakdown(recurring, funded)).toMatchObject({
       occurrences: 72,
-      nominalTotal: 72000,
-      realTotal: 72000,
+      first: { year: 2025, month: 1 },
+      last: { year: 2030, month: 12 },
+      withdrawn: 72_000,
+      deposited: 72_000,
     })
   })
 
   it('stops counting at an at_specific_date end (inclusive of the end month)', () => {
-    const result = summarizeTransfer(
-      { ...recurring, end: 'at_specific_date', end_year: 2026, end_month: 6 },
-      summaryPlan(),
-      undefined,
-    )
-    expect(result).toMatchObject({ occurrences: 18, nominalTotal: 18000, realTotal: 18000 })
+    expect(
+      breakdown({ ...recurring, end: 'at_specific_date', end_year: 2026, end_month: 6 }, funded),
+    ).toMatchObject({ occurrences: 18, last: { year: 2026, month: 6 }, withdrawn: 18_000 })
   })
 
   it('stops counting at a when_age_is end the month before the birthday', () => {
     // Born July 1990: 36 in July 2026, so 2025 and January–June 2026 count.
-    const result = summarizeTransfer(
+    const result = breakdown(
       { ...recurring, end: 'when_age_is', end_age: 36 },
-      summaryPlan(),
-      '1990-07-01',
+      { ...funded, birth_date: '1990-07-01' },
     )
     expect(result.occurrences).toBe(18)
-    expect(result.nominalTotal).toBe(18000)
+    expect(result.withdrawn).toBe(18_000)
   })
 
-  it('grows the nominal total with inflation while the real total stays flat', () => {
-    const result = summarizeTransfer(
-      { ...recurring, inflation_adjusted: true },
-      summaryPlan({ inflation_rate: 0.02 }),
-      undefined,
-    )
+  it('grows the amounts with inflation while today’s money stays flat', () => {
+    const result = breakdown({ ...recurring, inflation_adjusted: true }, funded, {
+      inflation_rate: 0.02,
+    })
     expect(result.occurrences).toBe(72)
     // Month k of the plan pays 1000 * 1.02^(k/12).
     let nominal = 0
     for (let k = 0; k < 72; k++) nominal += 1000 * 1.02 ** (k / 12)
-    expect(result.nominalTotal).toBeCloseTo(nominal, 6)
-    expect(result.realTotal).toBe(72000)
+    expect(result.withdrawn).toBeCloseTo(nominal, 6)
+    expect(result.withdrawnReal).toBeCloseTo(72_000, 6)
   })
 
   it('counts yearly transfers once per plan year', () => {
-    expect(
-      summarizeTransfer({ ...recurring, frequency: 'yearly' }, summaryPlan(), undefined),
-    ).toMatchObject({
+    expect(breakdown({ ...recurring, frequency: 'yearly' }, funded)).toMatchObject({
       occurrences: 6,
-      nominalTotal: 6000,
-      realTotal: 6000,
+      withdrawn: 6000,
     })
+  })
+
+  it('leaves out the months the source could not cover', () => {
+    expect(
+      breakdown(recurring, makeProfile({ cash_amount: 2500, investments: [etf] })),
+    ).toMatchObject({ occurrences: 2, last: { year: 2025, month: 2 }, withdrawn: 2000 })
+  })
+
+  it('counts the holding years by age, and never before the plan', () => {
+    const sale: Transfer = {
+      ...taxedSale,
+      transaction_year: 2029,
+      tax_rate: 25,
+      amount_basis: 'deposit',
+    }
+    const grossOf = (investment: ProfileInvestment) =>
+      breakdown(
+        sale,
+        makeProfile({
+          cash_amount: 100_000,
+          investments: [investment],
+          birth_date: '1980-01-01',
+        }),
+      ).withdrawn
+    // Bought at 47 (2027), held two years at 7 %: 1 − 1.07^−2 of the gross is gain.
+    expect(
+      grossOf({
+        id: 'fund',
+        name: 'Fund',
+        balance: 20_000,
+        apy: 7,
+        start: 'when_age_is',
+        start_age: 47,
+      }),
+    ).toBeCloseTo(1000 / (1 - (1 - 1.07 ** -2) * 0.25), 6)
+    // Bought before the plan: held since the plan start, four years.
+    expect(
+      grossOf({
+        id: 'fund',
+        name: 'Fund',
+        balance: 20_000,
+        apy: 7,
+        start: 'at_specific_date',
+        start_year: 2020,
+      }),
+    ).toBeCloseTo(1000 / (1 - (1 - 1.07 ** -4) * 0.25), 6)
   })
 })
 
@@ -3378,10 +3450,26 @@ describe('estimated tax on a transfer out of an investment', () => {
       transaction_month: 1,
       deduct_tax: deduct,
       tax_rate: 30,
+      amount_basis: 'deposit',
     }
   }
 
-  it('withdraws the amount plus the tax on the gain share estimated by the APY', () => {
+  it('takes the tax off an amount to withdraw', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 0,
+        investments: doubling,
+        transfers: [{ ...sell(2026), amount_basis: 'withdraw' }],
+      }),
+    )
+    // Held a year: 1 − 2^−1 = 50 % gain, taxed at 30 %. The fund loses the
+    // 1000 as entered and cash gets it less the 150 of tax.
+    expect(result[1].cash).toBeCloseTo(850, 6)
+    expect(result[1].investments).toBeCloseTo((2000 * grown(100, 1) - 1000) * grown(100, 11), 6)
+  })
+
+  it('withdraws an amount to deposit plus the tax on the gain share estimated by the APY', () => {
     const result = project(
       makePlan(),
       makeProfile({ cash_amount: 0, investments: doubling, transfers: [sell(2026)] }),
@@ -3407,35 +3495,6 @@ describe('estimated tax on a transfer out of an investment', () => {
       makeProfile({ cash_amount: 0, investments: doubling, transfers: [sell(2026, false)] }),
     )
     expect(off[1].cash).toBeCloseTo(1000, 6)
-  })
-
-  it('sweeps the source when it holds the amount but not the tax on top', () => {
-    const result = project(
-      makePlan(),
-      makeProfile({
-        cash_amount: 0,
-        investments: doubling,
-        transfers: [{ ...sell(2026), amount: 2100 }],
-      }),
-    )
-    // In January 2026 the fund holds 2000 × 2^(1/12) ≈ 2119: the 2100 entered,
-    // but not the gross 2100 / 0.85. Rather than skip the transfer, it goes
-    // the way Max would: all of it out, 85 % in, and no insufficient-funds flag.
-    const held = 2000 * grown(100, 1)
-    expect(result[1].insufficientFundTransferIds).toEqual([])
-    expect(result[1].investments).toBeCloseTo(0, 6)
-    expect(result[1].cash).toBeCloseTo(held * 0.85, 6)
-    // Short of the amount itself, it is still skipped.
-    const short = project(
-      makePlan(),
-      makeProfile({
-        cash_amount: 0,
-        investments: doubling,
-        transfers: [{ ...sell(2026), amount: 2200 }],
-      }),
-    )
-    expect(short[1].insufficientFundTransferIds).toEqual(['t1'])
-    expect(short[1].cash).toBe(0)
   })
 
   it('applies to a Max transfer on whatever the source holds', () => {
@@ -4011,11 +4070,17 @@ describe('per-item cash flows and portfolio value of a year', () => {
       makePlan(),
       makeProfile({
         investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
-        transfers: [yearly('sell', 'inv1', 'cash', 1000, { deduct_tax: true, tax_rate: 15 })],
+        transfers: [
+          yearly('sell', 'inv1', 'cash', 1000, {
+            deduct_tax: true,
+            tax_rate: 15,
+            amount_basis: 'deposit',
+          }),
+        ],
       }),
     )
     // Held two years at 10%, the gain is 1 − 1.1⁻² of the value and is taxed at
-    // 15%, so 1,000 net takes 1,000 / (1 − 0.15 × 0.21 / 1.21) out of the ETF.
+    // 15%, so 1,000 to deposit takes 1,000 / (1 − 0.15 × 0.21 / 1.21) out of the ETF.
     const tax = 26.728892660161
     expect(result[2].transfersByItem[0].value).toBeCloseTo(1000 + tax, 6)
     expect(result[2].transferTaxByItem).toHaveLength(1)
@@ -4055,7 +4120,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
 
 describe('inflation by the month', () => {
   // docs/product/projections.md, "Inflation counts months".
-  const plan = { investments: [], ...makePlan({ start_date: '2026-11-01', inflation_rate: 0.02 }) }
+  const plan = makePlan({ start_date: '2026-11-01', inflation_rate: 0.02 })
   const once = (year: number, month: number): Transfer => ({
     id: 't1',
     name: 'Once',
@@ -4069,13 +4134,18 @@ describe('inflation by the month', () => {
   })
 
   it('inflates a one-time amount by the months since the plan starts', () => {
-    const nominal = (year: number, month: number) =>
-      summarizeTransfer(once(year, month), plan, undefined).nominalTotal
+    const profile = makeProfile({
+      cash_amount: 1000,
+      investments: [{ id: 'inv1', name: 'ETF', balance: 0, apy: 0 }],
+    })
+    const moved = (year: number, month: number) =>
+      transferBreakdown(once(year, month), planFrom(profile, plan), profile)
+    const nominal = (year: number, month: number) => moved(year, month).withdrawn
     expect(nominal(2026, 11)).toBe(100)
     expect(nominal(2026, 12)).toBeCloseTo(100 * 1.02 ** (1 / 12), 9)
     expect(nominal(2027, 1)).toBeCloseTo(100 * 1.02 ** (2 / 12), 9)
     expect(nominal(2027, 12)).toBeCloseTo(100 * 1.02 ** (13 / 12), 9)
-    expect(summarizeTransfer(once(2027, 12), plan, undefined).realTotal).toBeCloseTo(100, 9)
+    expect(moved(2027, 12).withdrawnReal).toBeCloseTo(100, 9)
   })
 
   it('inflates each month of a recurring flow by its own month', () => {
@@ -4322,10 +4392,10 @@ describe("the plan's first year starts at its start month", () => {
   })
 
   it('counts the same months in the dialog previews', () => {
-    const summaryPlan = { investments: [], ...plan }
-    expect(summarizeTransfer(invest, summaryPlan, undefined)).toMatchObject({
+    const profile = makeProfile({ cash_amount: 10_000, investments })
+    expect(transferBreakdown(invest, planFrom(profile, plan), profile)).toMatchObject({
       occurrences: 14,
-      nominalTotal: 7000,
+      withdrawn: 7000,
     })
     expect(summarizeCashFlow(salary, plan, undefined)).toMatchObject({
       occurrences: 14,

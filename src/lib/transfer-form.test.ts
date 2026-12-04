@@ -75,6 +75,15 @@ describe('transfer-form round trip', () => {
     expect(transferFromFields(f).inflation_adjusted).toBe(true)
   })
 
+  test('an amount to deposit is stored, an amount to withdraw is the default', () => {
+    const f = transferToFields(RECURRING)
+    expect(f.amount_basis).toBe('withdraw')
+    expect('amount_basis' in transferFromFields(f)).toBe(false)
+    f.amount_basis = 'deposit'
+    expect(transferFromFields(f)).toMatchObject({ amount_basis: 'deposit' })
+    expect(transferToFields({ ...RECURRING, amount_basis: 'deposit' }).amount_basis).toBe('deposit')
+  })
+
   test('deduct_tax carries its rate, and both are omitted when off', () => {
     const f = transferToFields(RECURRING)
     f.deduct_tax = true

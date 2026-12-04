@@ -5,12 +5,11 @@ import {
   CASH_ENDPOINT,
   INSTALLMENT_PERIODS_PER_YEAR,
   annualizedAmount,
-  applyEntryFee,
-  applyExitFee,
   effectiveInvestmentApy,
   financingToLiability,
   installmentPeriodRate,
   remainingInstallmentPeriods,
+  transferLegs,
 } from '$lib/plan-projection'
 import type { Profile, ProfileLiability, RemainingTermUnit } from '$lib/schemas'
 import { latestSnapshot } from '$lib/snapshots'
@@ -121,16 +120,23 @@ function annualFlows(profile: Profile): AnnualFlows {
     if (transfer.schedule !== 'recurring' || transfer.transfer_all) continue
     if (!hasEndpoint(transfer.from_asset_id) || !hasEndpoint(transfer.to_asset_id)) continue
 
-    const gross = annualizedAmount(new Decimal(transfer.amount), transfer.frequency ?? 'monthly')
-    if (gross.isZero()) continue
+    const amount = annualizedAmount(new Decimal(transfer.amount), transfer.frequency ?? 'monthly')
+    if (amount.isZero()) continue
+    // No tax: the window is the time since the balances were recorded, and
+    // the estimate counts the years held in a plan.
+    const legs = transferLegs(
+      transfer,
+      amount,
+      investmentsById.get(transfer.from_asset_id),
+      investmentsById.get(transfer.to_asset_id),
+      0,
+    )
+    if (legs === undefined) continue
     flows.transfers.push({
       from: transfer.from_asset_id,
       to: transfer.to_asset_id,
-      out: gross,
-      in: applyEntryFee(
-        investmentsById.get(transfer.to_asset_id),
-        applyExitFee(investmentsById.get(transfer.from_asset_id), gross),
-      ),
+      out: legs.withdrawn,
+      in: legs.deposited,
     })
   }
 
