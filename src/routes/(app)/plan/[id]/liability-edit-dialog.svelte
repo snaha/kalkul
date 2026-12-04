@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { _, locale } from 'svelte-i18n'
 
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
@@ -43,11 +44,13 @@
     onOpenChange: (open: boolean) => void
     initial: ProfileLiability | undefined
     plan: PortfolioStore
+    /** The "Missing funds" alert, when the projection stops at this item. */
+    alert?: Snippet
   }
 
   const uid = $props.id()
 
-  let { open = $bindable(), onOpenChange, initial, plan }: Props = $props()
+  let { open = $bindable(), onOpenChange, initial, plan, alert }: Props = $props()
 
   const range = $derived(planRangeOf(plan, appStore.profile.birthDate))
   let months = $derived(getMonthOptions($locale ?? undefined))
@@ -326,6 +329,7 @@
   saveDisabled={!canSave}
   onSave={save}
   onDelete={remove}
+  {alert}
 >
   {#if imported}
     <!-- Figma 1366/1383: existing debt has no start and no principal, only
