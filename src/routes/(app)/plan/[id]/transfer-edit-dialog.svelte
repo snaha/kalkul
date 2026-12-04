@@ -1,19 +1,16 @@
 <script lang="ts">
   import { _, locale } from 'svelte-i18n'
 
-  import Calendar from '@lucide/svelte/icons/calendar'
   import CircleHelp from '@lucide/svelte/icons/circle-help'
 
   import ChangeOverTimeSelector from '$lib/components/change-over-time-selector.svelte'
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
-  import FormSection from '$lib/components/form-section.svelte'
   import InflationAdjustToggle from '$lib/components/inflation-adjust-toggle.svelte'
   import SelectField, { type SelectFieldItem } from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import { Separator } from '$lib/components/ui/separator'
   import { Switch } from '$lib/components/ui/switch'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
@@ -392,6 +389,36 @@
     />
   {/if}
 
+  <!-- Deduct estimated tax (Figma section 1696:70173): the switch under the
+       amount and its inflation switch, and the rate with its note once it is
+       on. Only an investment has a gain to tax, so cash gets no switch. -->
+  {#if sourceApy !== undefined}
+    <label class="flex cursor-pointer items-center gap-2">
+      <Switch checked={form.deduct_tax} onCheckedChange={(v) => (form.deduct_tax = v === true)} />
+      <span class="text-sm font-medium">{$_('page.plan.deductTax')}</span>
+    </label>
+    {#if form.deduct_tax}
+      <div class="flex items-end gap-2">
+        <div class="flex flex-1 flex-col gap-2">
+          <Label for="{uid}-taxRate">{$_('page.plan.taxRateOnGain')}</Label>
+          <SuffixedInput
+            id="{uid}-taxRate"
+            value={form.tax_rate}
+            suffix="%"
+            formatNumber={appStore.formatNumber}
+            aria-invalid={!taxRateValid || undefined}
+            onValueChange={(v) => (form.tax_rate = v)}
+          />
+        </div>
+        <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
+          {$_('page.plan.taxRateOnGainDescriptionApy', {
+            values: { apy: appStore.formatNumber(sourceApy) },
+          })}
+        </p>
+      </div>
+    {/if}
+  {/if}
+
   <!-- Type + (one-time) Date  /  (recurring) Frequency -->
   <div class="flex items-end gap-2">
     <div class="flex flex-1 flex-col gap-2">
@@ -462,48 +489,10 @@
     {/if}
   </div>
 
+  <!-- Start, End and Change over time sit in the form itself (frame
+       1705:47715): a transfer's dialog has no Timeline section. -->
   {#if form.schedule === 'recurring'}
-    <FormSection
-      icon={Calendar}
-      title={$_('page.plan.timeline')}
-      open={form.start !== 'immediately' ||
-        form.end !== 'never' ||
-        form.change_over_time !== 'none'}
-    >
-      {@render timeline()}
-    </FormSection>
-  {/if}
-
-  <!-- Deduct estimated tax (frames 1340, 1344 and 1345): the switch on its
-       own row after the timing, and the rate with its note once it is on.
-       Only an investment has a gain to tax, so cash gets no switch. -->
-  {#if sourceApy !== undefined}
-    <!-- Frame 1386: a line sets the switch apart from the Timeline section. -->
-    {#if form.schedule === 'recurring'}<Separator />{/if}
-    <label class="flex cursor-pointer items-center gap-2">
-      <Switch checked={form.deduct_tax} onCheckedChange={(v) => (form.deduct_tax = v === true)} />
-      <span class="text-sm font-medium">{$_('page.plan.deductTax')}</span>
-    </label>
-    {#if form.deduct_tax}
-      <div class="flex items-end gap-2">
-        <div class="flex flex-1 flex-col gap-2">
-          <Label for="{uid}-taxRate">{$_('page.plan.taxRateOnGain')}</Label>
-          <SuffixedInput
-            id="{uid}-taxRate"
-            value={form.tax_rate}
-            suffix="%"
-            formatNumber={appStore.formatNumber}
-            aria-invalid={!taxRateValid || undefined}
-            onValueChange={(v) => (form.tax_rate = v)}
-          />
-        </div>
-        <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
-          {$_('page.plan.taxRateOnGainDescriptionApy', {
-            values: { apy: appStore.formatNumber(sourceApy) },
-          })}
-        </p>
-      </div>
-    {/if}
+    {@render timeline()}
   {/if}
 
   <TransferBreakdown

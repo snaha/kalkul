@@ -215,7 +215,7 @@ neither a term nor an installment). For an imported item:
 | Tangible asset | Initial value, Status, Outstanding balance when financed           | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
 | Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term | Pay-off & interest                                 | Start, Principal       |
 | Income/expense | Schedule, Frequency, Amount, Adjust for inflation, the totals box  | Timeline (Start, End, Change over time), recurring |                        |
-| Transfer       | From, To, Type, Frequency, Amount, Adjust for inflation, breakdown | Timeline (Start, End, Change over time), recurring |                        |
+| Transfer       | From, To, Amount, switches, Type, Frequency, timing, breakdown     |                                                    |                        |
 
 A dialog cannot be saved while a value it needs is missing: an amount for an income, expense or
 transfer, a value for a tangible asset, and a balance owed for a liability or a financed asset. A
@@ -228,7 +228,9 @@ shown keeps whatever the item stores. An imported item is not renamed in a
 projection: its name is the one financial data gives it. An item added in the
 plan keeps the name and its start or purchase, with the same sections: Fees for an investment,
 Financing details (financed), Value & tax and Sale for a tangible asset, Pay-off & interest for a
-liability, Timeline for a recurring income, expense or transfer. Financing details holds the down
+liability, Timeline for a recurring income or expense. A transfer has no section: under From and To
+come the amount, "Adjust for inflation" and "Deduct estimated tax" with its rate, then Type with the
+date or frequency, and for a recurring transfer Start, End and Change over time, always shown. Financing details holds the down
 payment too, and opens as soon as Financed is picked. The amount comes first, right under the name
 (under From and To for a transfer), and the start or purchase after it.
 The cash dialog always shows the notice, since
