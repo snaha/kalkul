@@ -862,10 +862,15 @@ export const transferSchema = z
     // When true, ignore `amount` and transfer the source's full available
     // balance at the time of execution.
     transfer_all: z.boolean().optional(),
-    // Pay an estimated tax on top of `amount` when it leaves an investment:
-    // `amount` is what arrives, the source gives up that plus `tax_rate` % of
-    // the gain share, estimated from the investment's APY and the years it
-    // has been held in the plan (`estimatedGainShare`, `grossTransferAmount`).
+    // Which end `amount` is entered at: what leaves the source ('withdraw',
+    // the default), with the fees and the tax coming off it on the way, or
+    // what reaches the destination ('deposit'), with the source giving up
+    // that plus the fees and the tax (`transferLegs`). A "Max" transfer
+    // sweeps the source either way.
+    amount_basis: z.enum(['withdraw', 'deposit']).optional(),
+    // Pay an estimated tax when the transfer leaves an investment: `tax_rate`
+    // % of the gain share of what leaves, estimated from the investment's APY
+    // and the years it has been held in the plan (`estimatedGainShare`).
     deduct_tax: z.boolean().optional(),
     tax_rate: z.number().min(0).max(100).optional(),
     // Independent toggle: grows the nominal amount with the plan's inflation
