@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { createPlan } from '$lib/plan-defaults'
 import { removePlanItem, upsertPlanItem } from '$lib/plan-items'
-import { getYearlyPlanProjection } from '$lib/plan-projection'
+import { projectPlan } from '$lib/plan-projection'
 import {
   PLAN_LIST_KEYS,
   expenseSchema,
@@ -174,13 +174,11 @@ export function kalkulTools(app: App = appStore): KalkulTool[] {
     ),
     tool(
       'get_projection',
-      "Yearly projection of a portfolio computed by the app, simulated month by month (balances at the end of each December, flows summed over the year): net worth, cash, investments, tangible assets and liabilities with a per-item breakdown, the year's cash flow (income, expenses, property tax, installments and transfers per item), portfolio value, FI % and runway",
+      "Yearly projection of a portfolio computed by the app, simulated month by month (balances at the end of each December, flows summed over the year): `years` holds net worth, cash, investments, tangible assets and liabilities with a per-item breakdown, the year's cash flow (income, expenses, property tax, installments and transfers per item), portfolio value, FI % and runway. The projection stops at the first thing the plan cannot pay for: `error` then names the month, the balance that ran short (`sourceId`, 'cash' or an investment) and the item it could not cover, and `years` ends with the year before it",
       z.object({ portfolio_id: z.string() }),
       READ_ONLY,
       ({ portfolio_id }) =>
-        text(
-          getYearlyPlanProjection(findPortfolio(app, portfolio_id).toJSON(), app.profile.toJSON()),
-        ),
+        text(projectPlan(findPortfolio(app, portfolio_id).toJSON(), app.profile.toJSON())),
     ),
   ]
 }

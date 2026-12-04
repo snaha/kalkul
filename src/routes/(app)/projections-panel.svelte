@@ -13,7 +13,8 @@
   import { Button } from '$lib/components/ui/button'
   import * as Card from '$lib/components/ui/card'
   import { CURRENT_PROJECTION_ID, buildCurrentProjectionPlan } from '$lib/current-projection'
-  import { type YearlyProjection, getYearlyPlanProjection } from '$lib/plan-projection'
+  import { projectPlan, yearOf } from '$lib/plan-projection'
+  import { projectionBars } from '$lib/projection-bars'
   import routes from '$lib/routes'
   import type { Portfolio, Profile } from '$lib/schemas'
   import { appStore } from '$lib/stores/app.svelte'
@@ -31,21 +32,15 @@
   let addProjectionOpen = $state(false)
   const hasPlans = $derived(appStore.portfolios.length > 0)
 
-  const toBars = (years: YearlyProjection[]): BarData[] =>
-    years.map((year) => ({
-      year: year.year,
-      cash: year.cash,
-      investments: year.investments,
-      tangibleAssets: year.tangibleAssets,
-      liabilities: year.liabilities,
-    }))
+  // A projection that stops at an error keeps an empty bar for each year it
+  // did not reach, so every thumbnail spans its whole plan.
+  const toBars = (plan: Portfolio): BarData[] =>
+    projectionBars(projectPlan(plan, profile).years, yearOf(plan.start_date), yearOf(plan.end_date))
 
   // "Current projection" is derived, not stored: the user's finances carried
   // forward with nothing changed.
   const currentProjection = $derived(
-    hasFinancialData
-      ? toBars(getYearlyPlanProjection(buildCurrentProjectionPlan(profile, today), profile))
-      : [],
+    hasFinancialData ? toBars(buildCurrentProjectionPlan(profile, today)) : [],
   )
 
   // Precomputed rather than called from the template: each entry runs a full
@@ -57,7 +52,7 @@
         id: plan.id,
         name: plan.name,
         notes: plan.notes,
-        bars: toBars(getYearlyPlanProjection(plan, profile)),
+        bars: toBars(plan),
       }
     }),
   )
