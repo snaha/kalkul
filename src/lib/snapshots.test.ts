@@ -551,18 +551,70 @@ describe('withSavedSnapshot', () => {
     expect(getNetWorth(saved)).toBe(snapshotNetWorth(newest ?? JUN))
   })
 
-  test("leaves the profile's cash flows alone", () => {
-    // A raise entered in financial data records no snapshot, so the newest
-    // snapshot still carries the old salary. Saving it must not put that old
-    // salary back onto the profile: the profile's flows are what runs now, and
-    // a snapshot's are what ran on its date.
-    const raised: Profile = {
-      ...HISTORY,
-      incomes: [{ ...PROFILE.incomes![0], amount: 5_000 }],
+  test('writes the cash flows of the latest snapshot onto the profile', () => {
+    const corrected: Snapshot = {
+      ...JUN,
+      incomes: [{ id: 'i1', amount: 4_500, frequency: 'monthly' }],
     }
-    const saved = withSavedSnapshot(raised, { ...JUN, cash_amount: 12_345 })
-    expect(saved.incomes?.[0].amount).toBe(5_000)
+    const saved = withSavedSnapshot(HISTORY, corrected)
+    expect(saved.incomes?.[0]).toEqual({ ...PROFILE.incomes![0], amount: 4_500 })
     expect(saved.expenses).toEqual(PROFILE.expenses)
+  })
+
+  test('writes the cash flows of a new latest snapshot onto the profile', () => {
+    const added: Snapshot = {
+      ...JUN,
+      date: '2026-08-01',
+      expenses: [{ id: 'e1', amount: 2_400, frequency: 'monthly' }],
+    }
+    expect(withSavedSnapshot(HISTORY, added).expenses?.[0]).toEqual({
+      ...PROFILE.expenses![0],
+      amount: 2_400,
+    })
+  })
+
+  test('writes the cash flows of an older snapshot re-dated past the latest onto the profile', () => {
+    const redated: Snapshot = {
+      ...JAN,
+      date: '2026-08-01',
+      incomes: [{ id: 'i1', amount: 4_100, frequency: 'monthly' }],
+    }
+    const saved = withSavedSnapshot(HISTORY, redated, '2026-01-01')
+    expect(saved.snapshots?.map((s) => s.date)).toEqual(['2026-06-01', '2026-08-01'])
+    expect(saved.incomes?.[0]).toEqual({ ...PROFILE.incomes![0], amount: 4_100 })
+  })
+
+  test('leaves the cash flows alone when an older snapshot is saved', () => {
+    const corrected: Snapshot = {
+      ...JAN,
+      incomes: [{ id: 'i1', amount: 3_000, frequency: 'monthly' }],
+    }
+    expect(withSavedSnapshot(HISTORY, corrected).incomes).toEqual(PROFILE.incomes)
+  })
+
+  test('leaves a cash flow since changed to one-time alone', () => {
+    // June recorded the bonus while it was recurring. A snapshot records no
+    // one-time flow, so its stale entry has no field in the dialog and is
+    // carried through every save of the row.
+    const bonus = { ...PROFILE.incomes![0], id: 'b1', name: 'Bonus' }
+    const oneTime = { ...bonus, amount: 5_000, schedule: 'one_time' as const, frequency: undefined }
+    const recorded: Snapshot = {
+      ...JUN,
+      incomes: [...(JUN.incomes ?? []), { id: 'b1', amount: 1_000, frequency: 'yearly' }],
+    }
+    const profile: Profile = {
+      ...HISTORY,
+      incomes: [...(PROFILE.incomes ?? []), oneTime],
+      snapshots: [JAN, recorded],
+    }
+    const saved = withSavedSnapshot(profile, { ...recorded, cash_amount: 12_345 })
+    expect(saved.cash_amount).toBe(12_345)
+    expect(saved.incomes).toEqual(profile.incomes)
+  })
+
+  test('leaves a cash flow the latest snapshot has no entry for alone', () => {
+    const bare: Snapshot = { ...JUN, incomes: [] }
+    expect(withSavedSnapshot(HISTORY, bare).incomes).toEqual(PROFILE.incomes)
   })
 
   test('reads an unrecorded cash amount as zero, like the net worth it records', () => {
@@ -591,6 +643,12 @@ describe('withDeletedSnapshot', () => {
 
   test('leaves the profile alone when an older snapshot goes', () => {
     expect(withDeletedSnapshot(HISTORY, '2026-01-01').cash_amount).toBe(9_000)
+  })
+
+  test("leaves the profile's cash flows alone on a rewind", () => {
+    const jan = { ...JAN, incomes: [{ id: 'i1', amount: 3_000, frequency: 'monthly' as const }] }
+    const deleted = withDeletedSnapshot({ ...HISTORY, snapshots: [jan, JUN] }, '2026-06-01')
+    expect(deleted.incomes).toEqual(PROFILE.incomes)
   })
 
   test('records a holding the older snapshot never recorded at the figure the profile keeps', () => {
