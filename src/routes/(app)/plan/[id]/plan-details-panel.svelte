@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { _ } from 'svelte-i18n'
 
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
@@ -33,9 +34,19 @@
     // What opens the dialog of a plan item, by its id ('cash' for the cash
     // balance); nothing for an item that cannot be opened.
     opener?: (id: string) => (() => void) | undefined
+    // Stands in for the figures of a year the projection did not reach.
+    stopped?: Snippet
   }
 
-  let { projection, selectedYear = $bindable(), startYear, endYear, age, opener }: Props = $props()
+  let {
+    projection,
+    selectedYear = $bindable(),
+    startYear,
+    endYear,
+    age,
+    opener,
+    stopped,
+  }: Props = $props()
 
   interface Row {
     id: string
@@ -427,5 +438,7 @@
         ],
       )}
     </div>
+  {:else if stopped}
+    <div class="flex flex-1 flex-col p-2 pb-4">{@render stopped()}</div>
   {/if}
 </div>

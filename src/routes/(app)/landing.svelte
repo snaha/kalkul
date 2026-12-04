@@ -1,11 +1,11 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n'
 
-  import type { BarData } from '$lib/components/stacked-bar-chart.svelte'
   import { Separator } from '$lib/components/ui/separator'
   import { buildCurrentProjectionPlan } from '$lib/current-projection'
   import { getDefaultPlanDates } from '$lib/plan-defaults'
-  import { type YearlyProjection, getYearlyPlanProjection } from '$lib/plan-projection'
+  import { projectPlan } from '$lib/plan-projection'
+  import { projectionBars } from '$lib/projection-bars'
   import { appStore } from '$lib/stores/app.svelte'
 
   import LandingCompare from './landing-compare.svelte'
@@ -37,6 +37,12 @@
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
+  // The sample plan is tight on purpose in one year, which the comparison
+  // marks and names, and the figures at 65 are read off the years after it. So
+  // these projections skip what they cannot pay for and carry on, where the
+  // app stops at it.
+  const CARRY_ON = { stopAtFirstError: false }
+
   const profile = SAMPLE.profile
   const savedPlan = SAMPLE.portfolios[0]
 
@@ -45,23 +51,15 @@
   // current projection runs to the sample's 85 here rather than the app's 20
   // years: the comparison reads net worth at 65 off it.
   const currentYears = $derived(
-    getYearlyPlanProjection(
+    projectPlan(
       buildCurrentProjectionPlan(profile, today, getDefaultPlanDates(profile, today).end_date),
       profile,
-    ),
+      CARRY_ON,
+    ).years,
   )
-  const planYears = $derived(getYearlyPlanProjection(savedPlan, profile))
+  const planYears = $derived(projectPlan(savedPlan, profile, CARRY_ON).years)
 
-  const toBars = (years: YearlyProjection[]): BarData[] =>
-    years.map((year) => ({
-      year: year.year,
-      cash: year.cash,
-      investments: year.investments,
-      tangibleAssets: year.tangibleAssets,
-      liabilities: year.liabilities,
-    }))
-
-  const currentBars = $derived(toBars(currentYears))
+  const currentBars = $derived(projectionBars(currentYears))
 
   // The comparison runs to the headline age only: the same horizon on both
   // cards, and few enough bars that a card-sized chart still reads as bars
@@ -154,9 +152,9 @@
       </div>
       <div>
         <LandingCompare
-          currentBars={toBars(currentCompareYears)}
+          currentBars={projectionBars(currentCompareYears)}
           {currentStats}
-          planBars={toBars(planYears)}
+          planBars={projectionBars(planYears)}
           {planStats}
           {planUnfundedYear}
           planName={savedPlan.name}

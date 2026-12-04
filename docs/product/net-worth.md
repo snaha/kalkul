@@ -62,4 +62,4 @@ mortgage. A standalone loan is any other liability.
 - `src/lib/financial-totals.ts`: `getNetWorth`, `getInvestableNetWorth`,
   `getFiPercent`
 - `src/lib/plan-projection.ts`: per-year `netWorth`, `portfolioValue`,
-  `fiPercent` and `runwayYears` in `getYearlyPlanProjection`
+  `fiPercent` and `runwayYears` in `projectPlan`

@@ -131,7 +131,10 @@ Liabilities), with no tabs and no search.
   recurring flow, following its frequency, and "EUR" for a one-time one.
 - An asset shows its name only. The entered value is just where the plan
   starts; the value in the selected year is in the right sidebar.
-- An item that runs short of funds in any year of the plan is marked in red.
+- When the projection stops at an error, a "Missing funds" summary sits above
+  the sections, and the two rows it names are red: the balance that ran short
+  (Cash or an investment) and what it could not cover (see "The projection
+  stops at its first error").
 - On the Current projection nothing can be edited: the items open nothing and
   every add offers to start a plan instead.
 - Both sections start open and their groups closed.
@@ -182,8 +185,7 @@ chart's terms: real, deflated to the plan's first year.
 - Only what is active in the year is listed among the cash flows: an income or
   expense outside its dates, a paid-off loan and a sold asset have no row.
 - Transfers shows what left each source: the amount to withdraw, or the
-  amount to deposit with its fees and tax on top. A transfer skipped for lack
-  of funds shows 0. The planned buy and sell of an asset are
+  amount to deposit with its fees and tax on top. The planned buy and sell of an asset are
   not transfers the user entered and are not listed.
 - FIRE portfolio is the portfolio value, the figure the dashboard's financial
   independence is measured on, with the year's FI % and runway under it. The
@@ -299,15 +301,15 @@ Each month, in this order:
 2. Income is paid into cash, and so is the principal of a loan the plan takes
    on that month.
 3. Transfers run, the planned buy of an asset first and its planned sale last.
-   A transfer the source cannot cover that month is skipped: nothing moves,
-   not a part of it. What the source has to cover is what leaves it (see "A
-   transfer's amount is what leaves or what arrives").
-4. Expenses, loan installments and a twelfth of each year's property tax are
-   paid from cash. If cash cannot cover them, the expenses of that month are
-   flagged, even when the year as a whole adds up, and the shortfall is
-   carried: the next inflows repay it before cash holds anything again. While
-   a shortfall is open, cash shows 0 and it is not subtracted from net worth.
-   A transfer out of cash is skipped as long as it is open.
+   A transfer moves all of its amount or nothing. What the source has to
+   cover is what leaves it (see "A transfer's amount is what leaves or what
+   arrives"). A "Max" transfer out of an empty source moves nothing.
+4. Loan installments, a twelfth of each year's property tax and the expenses
+   are paid from cash, in that order, the expenses in the order they are
+   listed.
+
+The first thing a month cannot pay for stops the projection there (see "The
+projection stops at its first error").
 
 A recurring amount is spread evenly over the months it runs: 1,200 a year is
 100 a month. A one-time item is paid in its month, a planned purchase in its
@@ -342,13 +344,13 @@ of its months.
   exit fee _x_ and a tax of _t_ of what leaves, amount / (1 − _n_) /
   (1 − _x_ − _t_); a fixed exit fee _F_ makes it (amount / (1 − _n_) + _F_) /
   (1 − _t_).
-- A source that holds less than what has to leave it skips the transfer and
-  is flagged, for either kind of amount. To empty a source, use Max or enter
-  its balance as an amount to withdraw.
+- A source that holds less than what has to leave it stops the projection
+  there, for either kind of amount. To empty a source, use Max or enter its
+  balance as an amount to withdraw.
 - The breakdown is read off the projection run with the dialog's values in
-  place of the stored transfer, so it shows what the plan will show: a month
-  the source could not cover is not counted, and Max shows the balance it
-  would sweep on its date. It lists what is withdrawn, each cost that is not
+  place of the stored transfer, so it shows what the plan will show: what
+  the transfer moves before the projection stops, when it stops, and for Max
+  the balance it would sweep on its date. It lists what is withdrawn, each cost that is not
   zero ("Fees: None" when there is none) and what is deposited. A recurring
   transfer shows totals over the projection, with the number of transfers
   and the first and last month they ran in.
@@ -358,16 +360,60 @@ of its months.
   recurring one shows today's money under the totals: both for an amount to
   withdraw, the deposited one for an amount to deposit. An adjustment under
   one unit of currency reads "<1".
-- When the projection skips the transfer for lack of funds, the dialog opens
-  with a "Missing funds" alert above the label: "<source> can't cover
-  <transfer> in <first month it was skipped>. It is skipped until this is
-  fixed." It follows the dialog's values like the breakdown does, so it goes
-  away as soon as they can be covered. The projection does not stop there
-  (#67).
+- When the projection, run with the dialog's values, stops at this transfer,
+  the dialog opens with the "Missing funds" alert above the label. It goes
+  away as soon as the values can be covered.
 - The breakdown starts collapsed each time the dialog opens, and cannot be
   opened until the dialog can be saved.
 - The carry-forward of balances to today (`current-values.ts`) moves a
   recurring transfer the same way, without the tax.
+
+### The projection stops at its first error
+
+| UI label      | Field / code             | Meaning                                                           |
+| ------------- | ------------------------ | ----------------------------------------------------------------- |
+| Missing funds | `error` of `projectPlan` | The first thing the plan could not pay for, and the month it fell |
+| (the source)  | `error.sourceId`         | The balance that ran short: Cash, or an investment                |
+| (the item)    | `error.item`             | What it could not cover                                           |
+
+- A projection has an error when a month cannot pay for something:
+  - a transfer whose source holds less than what has to leave it: the source
+    is its From, the item the transfer;
+  - the purchase of an investment or a tangible asset the plan buys, when
+    cash does not hold its price or down payment: the source is Cash, the
+    item the asset;
+  - an installment, a property tax or an expense cash cannot pay in full,
+    taken in the order they are paid in: the source is Cash, the item the
+    loan (for the loan behind a financed asset, the asset), the taxed asset
+    or the expense.
+- The projection stops at the first error. Only that one is shown; the next
+  shows once it is fixed.
+- The years before the year of the error are projected as usual. The year of
+  the error and every year after it have no figures, although part of that
+  year ran: a year's balances are those at the end of its December.
+- The message reads "Missing funds: <source> can't cover <item> in <month>.
+  The projection stops there until this is fixed.", with the month as "Mar
+  2046". The source and the item open their dialogs, the asset for a loan
+  behind one; on the Current projection, where nothing can be edited, they
+  are plain text.
+- The left sidebar shows it above the sections, and the rows of the source
+  and the item are red.
+- The chart draws no bar from the year of the error on. A warning triangle
+  sits on the baseline in that year and the baseline runs red from it to the
+  end of the projection. Hovering one of those years shows the message in
+  place of the year's figures.
+- Those years can still be selected. The right sidebar then shows the
+  message in place of its three sections.
+- The dialog of a transfer the projection stops at shows the message as an
+  alert at its top.
+- A dashboard thumbnail draws the bars up to the stop and leaves the rest of
+  the plan's years empty. The MCP tool `get_projection` returns the error
+  with the years before it.
+- The landing page's sample comparison does not stop: it marks the year its
+  sample plan runs tight in and reads the figures at 65 off the years after
+  it. It projects with `stopAtFirstError: false`, which skips what cannot be
+  paid for, carries a cash shortfall to the next inflows and flags the year.
+  Nothing in the app does.
 
 ### A projection starts in its start month
 
@@ -533,18 +579,22 @@ rather than papering over it.
     10,000 at 6%. At the end of 2026 it holds 10,000 × 1.06^(2/12) = 10,097.6,
     and at the end of 2027 10,000 × 1.06^(14/12). A transfer of 1,000 into it
     in March 2027 earns from April. A plan holding no cash with rent of 100 a
-    month and a one-time income of 1,200 in December flags the rent in
+    month and a one-time income of 1,200 in December stops at the rent in
     January: the year adds up, but January's rent cannot be paid.
 
-16. **A shortfall is carried.** A plan from January 2025 holds no cash, pays
-    rent of 1,000 a month and receives a one-time income of 12,000 in December 2025. January to November are each short by 1,000 and the rent is flagged.
-    December's income repays the 11,000 and pays December's rent: the year
-    ends with cash at 0, not 11,000.
+16. **The first unpaid item is named.** A plan from January 2025 holds 1,100
+    of cash and pays rent of 400 and food of 300 a month, listed in that
+    order. January is paid, and so is February's rent; the projection stops
+    with "Cash can't cover Food in Feb 2025". With 300 of cash it stops at
+    the rent in January. With a loan installment of 200 a month as well, 100
+    of cash stops at the loan and 500 at the rent, since the installment is
+    paid first; and a house taxed 100 a month stops 250 of cash at the house,
+    after the installment and before the rent.
 
 17. **A sale at an age.** Born in March 1965, with an ETF of 50,000 at 0% sold
     at 60 and rent of 1,000 a month from 60, in a plan from January 2025 with
-    no cash. The ETF is sold in March 2025, the month the rent starts: nothing
-    is flagged and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
+    no cash. The ETF is sold in March 2025, the month the rent starts: the
+    projection does not stop and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
 
 18. **An amount to withdraw and an amount to deposit.** Fund has a 2% exit
     fee and Other a 1% upfront entry fee, and neither grows. A one-time
@@ -559,16 +609,26 @@ rather than papering over it.
     gain) −150 EUR" and 850 is deposited. As 1,000 to deposit, 1,176.47 is
     withdrawn, the tax is 176.47 on a gain of 588.24, and 1,000 is deposited.
     The fund holds about 2,119 that month: 2,100 to deposit would need
-    2,470.59, so that transfer is skipped and flagged, while 2,100 to
-    withdraw runs and deposits 1,785.
+    2,470.59, so the projection stops there, while 2,100 to withdraw runs and
+    deposits 1,785.
 20. **A recurring transfer the source runs out for.** 1,000 a month out of
-    2,500 of cash with no income runs twice. The breakdown reads "2 transfers
-    from Jan 2025 to Feb 2025", 2,000 withdrawn and 2,000 deposited.
+    2,500 of cash with no income runs twice, and the projection stops in
+    March 2025. The breakdown reads "2 transfers from Jan 2025 to Feb 2025",
+    2,000 withdrawn and 2,000 deposited.
 21. **Missing funds.** The transfer of example 20, named "Savings", opens
-    with "Missing funds: Your cash balance can't cover Savings in Mar 2025.
-    It is skipped until this is fixed." The 2,100 to deposit of example 19
-    names the fund and Jan 2026. A Max transfer in June 2027 out of an ETF
-    that holds nothing names the ETF and Jun 2027.
+    with "Missing funds: Cash can't cover Savings in Mar 2025. The projection
+    stops there until this is fixed." The 2,100 to deposit of example 19
+    names the fund and Jan 2026. A Max transfer out of an ETF that holds
+    nothing moves nothing and stops nothing.
+22. **A projection that stops.** A plan from January 2025 to 2030 draws 100 a
+    month from an ETF of 2,900 that does not grow. The 30th transfer, in June
+    2027, cannot be covered: "ETF can't cover Drawdown in Jun 2027". The
+    chart shows 2025 and 2026, with cash at 2,400 at the end of 2026, a
+    triangle at 2027 and a red baseline to 2030; selecting 2027 or later
+    shows the message in the right sidebar; ETF and Drawdown are red on the
+    left. With 7,200 in the ETF it runs to the end. A fund of 5,000 bought in
+    March 2026 by a plan holding 1,000 of cash stops with "Cash can't cover
+    Fund in Mar 2026".
 
 ## Open questions
 
@@ -589,12 +649,9 @@ rather than papering over it.
 - A recurring "Max" transfer sweeps on its frequency: a monthly or weekly
   one every month it runs, a yearly one once a year, in its first month that
   year. Which month a yearly payment falls in is part of #490.
-- The Figma frames for both sidebars show a "Missing funds" message once the
-  projection has stopped at its first error: a panel that replaces the
-  sections on the right, a summary above the sections on the left. The
-  transfer dialog's alert reads "The projection stops there until this is
-  fixed" in its frame, with the source and the transfer as links. The engine
-  does not stop at an error today; that is #67.
+- The Figma frames for the expense and transfer dialogs' alert (1612:39774,
+  1612:42190, linked from #67) are gone from the file; those dialogs follow
+  the cash and investment frames.
 
 ## Where this lives in the code
 
@@ -625,6 +682,10 @@ rather than papering over it.
   `src/lib/current-values.ts`; `transferBreakdown` sums it over a projection
   run for the dialog, drawn by
   `src/routes/(app)/plan/[id]/transfer-breakdown.svelte`.
+- `projectPlan` in `src/lib/plan-projection.ts` returns the years and the
+  `error` it stopped at; `src/lib/missing-funds.ts` words it,
+  `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
+  `src/lib/projection-bars.ts` gives the chart its empty years.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.

@@ -10,6 +10,41 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-04 The projection stops at its first error
+
+**Context.** A plan that could not pay for something skipped it and carried
+on: a transfer was skipped, a purchase abandoned, a cash shortfall carried to
+the next inflows (2026-12-03), each flagged on its row and its year. Every
+later balance then rested on a plan that had already failed, with several
+warnings and no single thing to fix. The team decided to show one error, the
+first, and stop the calculation there until it is fixed (#67, with frames for
+the left sidebar, the chart, the right sidebar and the dialogs).
+
+**Decision.** The projection stops at the first thing a month cannot pay
+for: a transfer its source cannot cover, a purchase cash cannot fund, or an
+outflow cash cannot pay in full. The years before the year of the error are
+shown; that year and the ones after it are not. The message names the source
+that ran short, the item it could not cover and the month. A month's outflows
+are paid in a fixed order, installments, property tax, then expenses as
+listed, and the first one cash cannot pay is the item. A "Max" transfer out
+of an empty source moves nothing and is not an error. Stopping is an option
+of the engine, on by default: the app stops everywhere it projects a plan
+(plan page, dashboard thumbnails, the Current projection, the transfer
+breakdown, the MCP tool), and the landing page's sample comparison turns it
+off, since it is built on a plan that runs tight in one year and recovers.
+This supersedes "2026-12-03 A month cash cannot cover carries its shortfall"
+for the app, and the wording and plain-text names of "The transfer dialog
+says when the source cannot cover it" below: the alert now reads "The
+projection stops there until this is fixed", and the names are links.
+
+**Why.** One error with a month and two names is something the user can act
+on; a plan that runs on past it is not one they can trust. The pay order has
+to be fixed for the item to be the same every time, and debts come before
+spending. An empty "Max" would otherwise stop a plan the first month a
+recurring sweep found nothing to sweep. The option stays so that a surface
+can choose, and the landing page is the one that needs to today: its copy and
+figures point at the years after a tight one.
+
 ## 2026-12-04 The transfer dialog says when the source cannot cover it
 
 **Context.** A transfer the source cannot cover is skipped, and the only sign

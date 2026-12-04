@@ -1114,8 +1114,8 @@ export interface TransferBreakdown {
   /** The first and last month it ran in. */
   first: PlanMonth | undefined
   last: PlanMonth | undefined
-  /** The first month the source could not cover it, when there is one. */
-  firstSkipped: PlanMonth | undefined
+  /** The error the projection stopped at, this transfer's or an earlier one. */
+  error: ProjectionError | undefined
   withdrawn: number
   withdrawnReal: number
   exitFee: number
@@ -1281,8 +1281,51 @@ function upfrontEntryFeeShare(investment: ProfileInvestment | undefined): Decima
   return DECIMAL_0
 }
 
-export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): YearlyProjection[] {
-  return runPlanProjection(plan, profile).years
+/**
+ * What a projection could not pay for, and when: the source that ran short
+ * and the item it could not cover.
+ */
+export interface ProjectionError {
+  year: number
+  month: number
+  /** The balance that ran short: `CASH_ENDPOINT` or an investment's id. */
+  sourceId: string
+  /** The investment's name; cash has none here, its label is the UI's. */
+  sourceName?: string
+  /**
+   * What could not be covered: a transfer, an expense, a loan's installment,
+   * or the asset whose purchase or property tax it was. `assetId` is set for
+   * the loan behind a financed asset, as on `YearlyProjectionItem`.
+   */
+  item: { id: string; name: string; assetId?: string }
+}
+
+export interface PlanProjection {
+  /**
+   * One entry per year. A projection that stopped at an error has the years
+   * before the year of the error, and none from it on.
+   */
+  years: YearlyProjection[]
+  /** The first thing the plan could not pay for, when it stopped there. */
+  error: ProjectionError | undefined
+}
+
+export interface ProjectionOptions {
+  /**
+   * Stop at the first thing the plan cannot pay for (the default, and what
+   * the app shows) instead of skipping it and carrying on, which flags it in
+   * the `insufficientFund…Ids` of its year.
+   */
+  stopAtFirstError?: boolean
+}
+
+export function projectPlan(
+  plan: Portfolio,
+  profile: Profile,
+  options: ProjectionOptions = {},
+): PlanProjection {
+  const { years, error } = runPlanProjection(plan, profile, options.stopAtFirstError ?? true)
+  return { years, error }
 }
 
 /**
@@ -1296,9 +1339,8 @@ export function transferBreakdown(
   profile: Profile,
 ): TransferBreakdown {
   const transfers = [...plan.transfers.filter((t) => t.id !== transfer.id), transfer]
-  const run = runPlanProjection({ ...plan, transfers }, profile)
+  const run = runPlanProjection({ ...plan, transfers }, profile, true)
   const moved = run.transfers.get(transfer.id)
-  const skippedAt = run.skippedAt.get(transfer.id)
   const total = (pick: (legs: TransferTotals) => Decimal) => (moved ? pick(moved).toNumber() : 0)
   return {
     // A weekly or yearly amount is spread over the months it runs in, so the
@@ -1306,7 +1348,7 @@ export function transferBreakdown(
     occurrences: Math.round(total((m) => m.occurrences)),
     first: moved && monthOf(moved.firstAt),
     last: moved && monthOf(moved.lastAt),
-    firstSkipped: skippedAt === undefined ? undefined : monthOf(skippedAt),
+    error: run.error,
     withdrawn: total((m) => m.withdrawn),
     withdrawnReal: total((m) => m.withdrawnReal),
     exitFee: total((m) => m.exitFee),
@@ -1330,21 +1372,16 @@ interface TransferTotals extends TransferLegs {
 function runPlanProjection(
   plan: Portfolio,
   profile: Profile,
-): {
-  years: YearlyProjection[]
-  transfers: Map<string, TransferTotals>
-  /** The first month each of the plan's own transfers was skipped for lack of funds. */
-  skippedAt: Map<string, number>
-} {
+  stopAtFirstError: boolean,
+): PlanProjection & { transfers: Map<string, TransferTotals> } {
   const startYear = yearOf(plan.start_date)
   const planStart = planStartOf(plan)
   const endYear = yearOf(plan.end_date)
 
   // What each of the plan's own transfers moved, over the whole plan.
   const transferTotals = new Map<string, TransferTotals>()
-  const skippedAt = new Map<string, number>()
 
-  if (endYear < startYear) return { years: [], transfers: transferTotals, skippedAt }
+  if (endYear < startYear) return { years: [], error: undefined, transfers: transferTotals }
 
   const birth = birthOf(profile.birth_date)
 
@@ -1558,8 +1595,11 @@ function runPlanProjection(
     Array.from(map.values()).reduce<Decimal>((sum, v) => sum.plus(v), DECIMAL_0)
 
   const projection: YearlyProjection[] = []
+  // Set when the projection stops: the year it happens in is not finished,
+  // so it is not among the years.
+  let error: ProjectionError | undefined
 
-  for (let year = startYear; year <= endYear; year++) {
+  years: for (let year = startYear; year <= endYear; year++) {
     // What each flow pays in each month of this year. Only what runs in the
     // year is listed among its cash flows.
     const incomeSpans = incomes.flatMap((item) => {
@@ -1664,16 +1704,8 @@ function runPlanProjection(
         let legs: TransferLegs | undefined
         if (transfer.transfer_all) {
           // "Max" mode: take whatever the source has when the transfer fires.
-          // If the source is empty we flag it — the user intended a sweep that
-          // produced nothing. A planned exit of an empty investment is not a
-          // plan failure, so it stays silent.
-          if (balance.lessThanOrEqualTo(0)) {
-            if (!isPlannedSell(transfer)) {
-              insufficientTransferIds.add(transfer.id)
-              if (!skippedAt.has(transfer.id)) skippedAt.set(transfer.id, at)
-            }
-            continue
-          }
+          // Sweeping an empty source moves nothing; it is not an error.
+          if (balance.lessThanOrEqualTo(0)) continue
           legs = transferLegs(transfer, balance, source, destination, heldYears)
         } else {
           const entered = spanMonthAmount(span, planStart, year, month)
@@ -1683,12 +1715,29 @@ function runPlanProjection(
         // A source short of what has to leave it skips the transfer: for an
         // amount to deposit that is the amount with its fees and tax on top.
         if (legs === undefined || balance.lessThan(legs.withdrawn)) {
+          if (stopAtFirstError) {
+            // A purchase the plan could not fund names what was to be bought.
+            const bought =
+              plannedStartFor === undefined
+                ? undefined
+                : (investmentsById.get(plannedStartFor) ??
+                  tangibleAssets.find((a) => a.id === plannedStartFor))
+            error = {
+              year,
+              month,
+              sourceId: transfer.from_asset_id,
+              ...(source && { sourceName: source.name }),
+              item: bought
+                ? { id: bought.id, name: bought.name }
+                : { id: transfer.id, name: transfer.name },
+            }
+            break years
+          }
           if (plannedStartFor !== undefined) {
             insufficientAssetIds.add(plannedStartFor)
             abandonedAssetIds.add(plannedStartFor)
           } else {
             insufficientTransferIds.add(transfer.id)
-            if (!skippedAt.has(transfer.id)) skippedAt.set(transfer.id, at)
           }
           continue
         }
@@ -1743,32 +1792,33 @@ function runPlanProjection(
         )
       }
 
-      // 5. Expenses, installments and property tax, settled from cash after
-      //    the transfers. If cash would go negative, every expense paid this
-      //    month is flagged; installments drain cash too but aren't blamed.
-      //    The shortfall is carried: cash stays negative here, so the next
-      //    inflow repays it, and is shown as 0 (see the year's aggregation).
-      //    An abandoned purchase owes nothing and is taxed on nothing.
-      let outflow = DECIMAL_0
-      const paidExpenseIds: string[] = []
-      for (const { item, span } of expenseSpans) {
-        const amount = spanMonthAmount(span, planStart, year, month)
-        if (amount.isZero()) continue
-        addTo(expenseNominal, item.id, amount)
-        addTo(expenseReal, item.id, amount.div(priceLevel))
-        paidExpenseIds.push(item.id)
-        outflow = outflow.plus(amount)
-      }
-      const payInstallment = (id: string, schedule: LiabilitySchedule) => {
+      // 5. Installments, property tax and expenses, settled from cash after
+      //    the transfers, in that order and the expenses in the order they
+      //    are listed. A projection that stops does so at the first of them
+      //    cash cannot pay in full. One that carries on flags every expense
+      //    paid in a month cash would go negative (installments drain cash
+      //    too but aren't blamed) and carries the shortfall: cash stays
+      //    negative here, so the next inflow repays it, and is shown as 0
+      //    (see the year's aggregation). An abandoned purchase owes nothing
+      //    and is taxed on nothing.
+      const due: { item: ProjectionError['item']; amount: Decimal }[] = []
+      const payInstallment = (liability: ProfileLiability, schedule: LiabilitySchedule) => {
         const paid = schedule.paidByMonth.get(at)
         if (paid === undefined) return
-        addTo(installmentNominal, id, paid)
-        addTo(installmentReal, id, paid.div(priceLevel))
-        outflow = outflow.plus(paid)
+        addTo(installmentNominal, liability.id, paid)
+        addTo(installmentReal, liability.id, paid.div(priceLevel))
+        return paid
       }
-      for (const { liability, schedule } of standaloneLoans) payInstallment(liability.id, schedule)
+      for (const { liability, schedule } of standaloneLoans) {
+        const paid = payInstallment(liability, schedule)
+        if (paid) due.push({ item: { id: liability.id, name: liability.name }, amount: paid })
+      }
       for (const { assetId, liability, schedule } of financedLoans) {
-        if (!abandonedAssetIds.has(assetId)) payInstallment(liability.id, schedule)
+        if (abandonedAssetIds.has(assetId)) continue
+        const paid = payInstallment(liability, schedule)
+        if (paid) {
+          due.push({ item: { id: liability.id, name: liability.name, assetId }, amount: paid })
+        }
       }
       // Property tax is a yearly percentage of the purchase price —
       // deliberately the flat nominal value, not the inflated or appreciated
@@ -1780,11 +1830,25 @@ function runPlanProjection(
         const tax = new Decimal(asset.value).mul(asset.property_tax_rate).div(100).div(12)
         addTo(propertyTaxNominal, asset.id, tax)
         addTo(propertyTaxReal, asset.id, tax.div(priceLevel))
-        outflow = outflow.plus(tax)
+        due.push({ item: { id: asset.id, name: asset.name }, amount: tax })
       }
-      const attemptedCash = cashNominal.minus(outflow)
-      if (attemptedCash.lessThan(0)) paidExpenseIds.forEach((id) => insufficientExpenseIds.add(id))
-      cashNominal = attemptedCash
+      const paidExpenseIds: string[] = []
+      for (const { item, span } of expenseSpans) {
+        const amount = spanMonthAmount(span, planStart, year, month)
+        if (amount.isZero()) continue
+        addTo(expenseNominal, item.id, amount)
+        addTo(expenseReal, item.id, amount.div(priceLevel))
+        paidExpenseIds.push(item.id)
+        due.push({ item: { id: item.id, name: item.name }, amount })
+      }
+      for (const { item, amount } of due) {
+        cashNominal = cashNominal.minus(amount)
+        if (stopAtFirstError && cashNominal.lessThan(0)) {
+          error = { year, month, sourceId: CASH_ENDPOINT, item }
+          break years
+        }
+      }
+      if (cashNominal.lessThan(0)) paidExpenseIds.forEach((id) => insufficientExpenseIds.add(id))
     }
 
     // 6. Aggregate the year at the end of its December, deflated by the price
@@ -1957,5 +2021,5 @@ function runPlanProjection(
     })
   }
 
-  return { years: projection, transfers: transferTotals, skippedAt }
+  return { years: projection, error, transfers: transferTotals }
 }
