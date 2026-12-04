@@ -4,10 +4,12 @@ import { getFiPercent, hasAnyFinancialData } from '$lib/financial-totals'
 import { getRunwayYears } from '$lib/runway'
 import type { Profile, Snapshot } from '$lib/schemas'
 import {
+  type BalanceCategory,
   captureSnapshot,
   profileAtSnapshot,
   resolveSnapshots,
   snapshotNetWorth,
+  unknownCategories,
 } from '$lib/snapshots'
 import { parseDateOnly, toDateOnlyString } from '$lib/utils'
 
@@ -21,6 +23,11 @@ export interface HistoryMetrics {
   runwayYears?: number
   /** Undefined with nothing to pay, or when the day's expenses went unrecorded. */
   fiPercent?: number
+  /**
+   * The categories holding a figure the snapshot left unknown, so the figures
+   * resting on them are calculated. Missing when every figure was given.
+   */
+  calculated?: BalanceCategory[]
 }
 
 export interface HistoryPoint extends HistoryMetrics {
@@ -31,6 +38,27 @@ export interface HistoryPoint extends HistoryMetrics {
    * recorded by the user. The History chart draws them as a dashed tail.
    */
   projected: boolean
+}
+
+/**
+ * The categories a History figure rests on. Runway and FI are measured on cash
+ * and investments alone.
+ */
+export const RESTS_ON = {
+  totalAssets: ['cash', 'investments', 'tangibleAssets'],
+  netWorth: ['cash', 'investments', 'tangibleAssets', 'liabilities'],
+  portfolio: ['cash', 'investments'],
+} satisfies Record<string, BalanceCategory[]>
+
+/**
+ * Whether a figure resting on `categories` was given: the date is recorded and
+ * none of those categories holds a calculated figure.
+ */
+export function isGiven(
+  point: Pick<Partial<HistoryPoint>, 'projected' | 'calculated'>,
+  categories: BalanceCategory[],
+): boolean {
+  return !point.projected && !categories.some((key) => point.calculated?.includes(key))
 }
 
 /**
@@ -54,12 +82,19 @@ function metricsOn(profile: Profile, date: string, netWorthOnly = false): Histor
   return { netWorth, runwayYears: getRunwayYears(current), fiPercent: getFiPercent(current) }
 }
 
-/** The figures as a snapshot recorded them. */
-function metricsOf(profile: Profile, snapshot: Snapshot): HistoryMetrics {
-  const netWorth = snapshotNetWorth(snapshot)
-  if (!snapshot.expenses) return { netWorth }
+/**
+ * The figures as a snapshot recorded them. `stored` is the snapshot before its
+ * unknown figures were calculated.
+ */
+function metricsOf(profile: Profile, snapshot: Snapshot, stored: Snapshot): HistoryMetrics {
+  const calculated = unknownCategories(stored)
+  const balances = {
+    netWorth: snapshotNetWorth(snapshot),
+    ...(calculated.length > 0 && { calculated }),
+  }
+  if (!snapshot.expenses) return balances
   const then = profileAtSnapshot(profile, snapshot)
-  return { netWorth, runwayYears: getRunwayYears(then), fiPercent: getFiPercent(then) }
+  return { ...balances, runwayYears: getRunwayYears(then), fiPercent: getFiPercent(then) }
 }
 
 /**
@@ -93,6 +128,7 @@ export function hasHistoryToShow(profile: Profile): boolean {
 export function buildHistorySeries(profile: Profile, today: Date): HistoryPoint[] {
   if (!hasHistoryToShow(profile)) return []
   const snapshots = resolveSnapshots(profile)
+  const stored = new Map((profile.snapshots ?? []).map((snapshot) => [snapshot.date, snapshot]))
 
   const todayDate = toDateOnlyString(today)
   const points: HistoryPoint[] = []
@@ -101,7 +137,9 @@ export function buildHistorySeries(profile: Profile, today: Date): HistoryPoint[
   }
 
   for (const snapshot of snapshots) {
-    if (snapshot.date <= todayDate) push(snapshot.date, metricsOf(profile, snapshot), false)
+    if (snapshot.date > todayDate) continue
+    const metrics = metricsOf(profile, snapshot, stored.get(snapshot.date) ?? snapshot)
+    push(snapshot.date, metrics, false)
   }
 
   const lastRecorded = points.at(-1)?.date
