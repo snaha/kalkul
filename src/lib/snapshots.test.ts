@@ -13,6 +13,7 @@ import {
   resolveSnapshots,
   snapshotNetWorth,
   staleSince,
+  unknownCategories,
   upsertSnapshot,
   withDeletedSnapshot,
   withSavedSnapshot,
@@ -864,5 +865,183 @@ describe('unknown figures in the history', () => {
   test('saving an older snapshot keeps the profile on an unknown newest figure', () => {
     const unknownNewest = { ...profile, snapshots: [JAN, MAR] }
     expect(withSavedSnapshot(unknownNewest, { ...JAN, cash_amount: 500 }).cash_amount).toBe(2_200)
+  })
+})
+
+describe('unknownCategories', () => {
+  test('names each category that holds a figure as unknown', () => {
+    expect(
+      unknownCategories({
+        investments: [{ id: 'inv1', balance: 100_000 }, { id: 'inv2' }],
+        tangible_assets: [{ id: 't1' }],
+        liabilities: [{ id: 'l1', outstanding_balance: 6_000 }],
+      }),
+    ).toEqual(['cash', 'investments', 'tangibleAssets'])
+  })
+
+  test('is empty when every figure is a number', () => {
+    expect(unknownCategories(captureSnapshot(PROFILE, '2026-04-27'))).toEqual([])
+  })
+
+  test('a category with no entry holds nothing unknown', () => {
+    expect(unknownCategories({ cash_amount: 0 })).toEqual([])
+  })
+})
+
+describe('resolveSnapshots with an unknown asset value', () => {
+  const flat = { id: 't1', name: 'Flat', value: 112_000, status: 'fully_owned' as const }
+  const base: Profile = { name: 'Alice', email: 'a@example.com', cash_amount: 0 }
+  const valuesOf = (snapshots: Snapshot[]) => snapshots.map((s) => s.tangible_assets?.[0]?.value)
+
+  test('interpolates it linearly by date between its known neighbours', () => {
+    const resolved = resolveSnapshots({
+      ...base,
+      tangible_assets: [flat],
+      snapshots: [
+        { date: '2026-01-01', cash_amount: 0, tangible_assets: [{ id: 't1', value: 100_000 }] },
+        { date: '2026-03-01', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+        { date: '2026-05-01', cash_amount: 0, tangible_assets: [{ id: 't1', value: 112_000 }] },
+      ],
+    })
+    expect(valuesOf(resolved)).toEqual([100_000, 105_900, 112_000])
+    expect(resolved.map(snapshotNetWorth)).toEqual([100_000, 105_900, 112_000])
+  })
+
+  test('takes it on the newest snapshot from the profile', () => {
+    const resolved = resolveSnapshots({
+      ...base,
+      tangible_assets: [flat],
+      snapshots: [
+        { date: '2026-01-01', cash_amount: 0, tangible_assets: [{ id: 't1', value: 100_000 }] },
+        { date: '2026-03-01', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+        { date: '2026-05-01', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+      ],
+    })
+    expect(valuesOf(resolved)).toEqual([100_000, 105_900, 112_000])
+  })
+
+  test('takes the next known value when no earlier one is known', () => {
+    const resolved = resolveSnapshots({
+      ...base,
+      tangible_assets: [flat],
+      snapshots: [
+        { date: '2026-01-01', cash_amount: 0, tangible_assets: [] },
+        { date: '2026-02-01', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+        { date: '2026-03-01', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+        { date: '2026-05-01', cash_amount: 0, tangible_assets: [{ id: 't1', value: 112_000 }] },
+      ],
+    })
+    expect(valuesOf(resolved)).toEqual([undefined, 112_000, 112_000, 112_000])
+  })
+
+  test('holds the last known value up to the date the asset is no longer held', () => {
+    const resolved = resolveSnapshots({
+      ...base,
+      snapshots: [
+        { date: '2026-01-15', cash_amount: 0, tangible_assets: [{ id: 't1', value: 20_000 }] },
+        { date: '2026-03-15', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+        { date: '2026-05-15', cash_amount: 20_000, tangible_assets: [] },
+      ],
+    })
+    expect(valuesOf(resolved)).toEqual([20_000, 20_000, undefined])
+  })
+
+  test('counts a value that is known on no date as zero', () => {
+    const resolved = resolveSnapshots({
+      ...base,
+      snapshots: [
+        { date: '2026-01-15', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+        { date: '2026-03-15', cash_amount: 0, tangible_assets: [] },
+      ],
+    })
+    expect(valuesOf(resolved)).toEqual([0, undefined])
+  })
+
+  test('keeps the debt and term recorded beside it', () => {
+    const resolved = resolveSnapshots({
+      ...base,
+      snapshots: [
+        {
+          date: '2026-01-01',
+          cash_amount: 0,
+          tangible_assets: [{ id: 't2', value: 170_000, outstanding_balance: 80_000 }],
+        },
+        {
+          date: '2026-03-01',
+          cash_amount: 0,
+          tangible_assets: [
+            {
+              id: 't2',
+              outstanding_balance: 79_000,
+              remaining_term: 19,
+              remaining_term_unit: 'years',
+            },
+          ],
+        },
+        {
+          date: '2026-05-01',
+          cash_amount: 0,
+          tangible_assets: [{ id: 't2', value: 182_000, outstanding_balance: 78_000 }],
+        },
+      ],
+    })
+    expect(resolved[1].tangible_assets).toEqual([
+      {
+        id: 't2',
+        value: 175_900,
+        outstanding_balance: 79_000,
+        remaining_term: 19,
+        remaining_term_unit: 'years',
+      },
+    ])
+    expect(snapshotNetWorth(resolved[1])).toBe(96_900)
+  })
+})
+
+describe('unknown asset values in the history', () => {
+  const JAN: Snapshot = {
+    date: '2026-01-01',
+    cash_amount: 0,
+    tangible_assets: [{ id: 't1', value: 100_000 }],
+  }
+  const MAR: Snapshot = { date: '2026-03-01', cash_amount: 0, tangible_assets: [{ id: 't1' }] }
+  const MAY: Snapshot = {
+    date: '2026-05-01',
+    cash_amount: 0,
+    tangible_assets: [{ id: 't1', value: 112_000 }],
+  }
+  const profile: Profile = {
+    name: 'Alice',
+    email: 'a@example.com',
+    cash_amount: 0,
+    tangible_assets: [{ id: 't1', name: 'Flat', value: 112_000, status: 'fully_owned' }],
+    snapshots: [JAN, MAR, MAY],
+  }
+
+  test('a snapshot with an unknown asset value is one the profile can store', () => {
+    expect(profileSchema.parse(profile).snapshots?.[1]).toEqual(MAR)
+  })
+
+  test('reads an unknown value that was not calculated as nothing', () => {
+    expect(snapshotNetWorth(MAR)).toBe(0)
+  })
+
+  test('rewinding onto an unknown value takes its calculated value', () => {
+    expect(withDeletedSnapshot(profile, MAY.date).tangible_assets?.[0].value).toBe(105_900)
+  })
+
+  test('keeps the value unknown after a rewind', () => {
+    expect(withDeletedSnapshot(profile, MAY.date).snapshots?.at(-1)).toEqual(MAR)
+  })
+
+  test('saving an older snapshot keeps the profile on an unknown newest value', () => {
+    const unknownNewest = { ...profile, snapshots: [JAN, MAR] }
+    const saved = withSavedSnapshot(unknownNewest, { ...JAN, cash_amount: 500 })
+    expect(saved.tangible_assets?.[0].value).toBe(112_000)
+  })
+
+  test('reports the calculated value for the date', () => {
+    const resolved = resolveSnapshots(profile)
+    expect(profileAtSnapshot(profile, resolved[1]).tangible_assets?.[0].value).toBe(105_900)
   })
 })

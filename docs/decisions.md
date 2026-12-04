@@ -10,31 +10,6 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
-## 2026-11-27 An unknown figure puts no invented number on the profile and follows its snapshot's date
-
-**Context.** Review of the unknown figures of 2026-11-05 found two cases where
-one became a wrong number. A rewind onto an unknown with no number before it
-set the profile's cash and balances to 0. A re-dated or duplicated snapshot
-showed the value calculated for its old date, and History then calculated
-another for the new one. The review also asked whether a missing `cash_amount`
-is unknown on snapshots the app did not write.
-
-**Decision.** A rewind leaves the profile's figure as it is when the unknown
-has no number before it. The snapshot dialog shows an unknown figure at the
-value History calculates on the date being saved, and the figure stays unknown
-when its snapshot is re-dated or duplicated. A missing `cash_amount` is unknown
-in every snapshot, whoever wrote it; no cash is `cash_amount: 0`. The rule of
-2026-11-05 that a number on today's snapshot survives a second Confirm that day
-is dropped.
-
-**Why.** The 0 an unknown reads as without an earlier number is a placeholder
-on History, still open on #372, and not a figure to project from. Saving the
-displayed estimate as a number would turn a guess into a checked figure, which
-is what unknown prevents. The app always writes cash, so only an imported
-history omits it, and that is the case #372 was opened for. Quick update does
-not open on a day that already has a snapshot, so the second Confirm cannot
-happen.
-
 ## 2026-12-03 A month cash cannot cover carries its shortfall
 
 **Context.** With the cash check monthly, a month cash could not cover had
@@ -65,6 +40,92 @@ months are read (#456).
 **Why.** One age names one month, whatever it times. Supersedes "a planned
 purchase, sale or loan timed by age is still a whole-year event" in the
 2026-11-25 entry on ages.
+
+## 2026-12-02 The Snapshots table marks given and calculated figures as the tooltip does
+
+**Context.** The History chart's tooltip shows a given figure bold and a
+calculated one at regular weight (2026-12-02). The Snapshots table under the
+chart printed the same dates with every figure alike.
+
+**Decision.** The table marks its figures the same way. Total assets and
+net worth are bold when cash, investments and tangible assets are all given
+on the date, FI when cash and investments are, and liabilities always.
+
+**Why.** The table and the tooltip state the same figures for the same
+dates, so one of them marking an estimate and the other not would read as
+two different figures. With nothing unknown every figure in the table is
+bold, which departs from the table's Figma frame.
+
+## 2026-12-02 The History tooltip shows a given figure bold and a calculated one at regular weight
+
+**Context.** A snapshot can hold a figure as unknown, and History calculates
+it between the known ones (2026-11-05, 2026-11-27). The chart's tooltip
+printed every figure alike, so a straight-line estimate could not be told
+from a figure the user gave. #412 had left this out of scope, following the
+2026-11-05 decision on #372 to store unknowns and mark them only in Quick
+update.
+
+**Decision.** In the tooltip net worth is bold when every figure behind it
+was given on the date: cash, every investment and every asset value. Runway
+and FI are bold when cash and investments were. The projected point after the
+newest snapshot is at regular weight throughout.
+
+**Why.** Quick update already shows a typed figure bold and an estimate at
+regular weight, so the mark means the same in both places. A total is only
+as known as its parts, so one unknown item makes net worth calculated.
+Runway and FI are measured on cash and investments, so an unknown property
+value does not touch them. The chart's line and dots are left as they were;
+whether they mark a calculated figure stays an open question.
+
+## 2026-11-27 A property or car value can be unknown, and reads its next known value before the first
+
+**Context.** A snapshot could hold cash or an investment as unknown
+(2026-11-05), but an asset entry had to state a value. Backfilled history
+knows a flat's purchase price and what it is worth today, and nothing in
+between, so every date between had to carry a guess entered as a figure.
+
+**Decision.** A tangible asset entry with no `value` is unknown and is
+calculated on read by the same straight line between its nearest known
+values. With no earlier number it takes its next known value, where cash and
+an investment read 0. Debts stay numbers, on a financed asset and on a
+liability. The app never writes an unknown asset value: it comes from an AI
+client or a restored backup.
+
+**Why.** A guess stored as a figure cannot be told from one the user gave,
+and it does not move when a real figure arrives beside it. The leading rule
+differs because of how the things come to be held: cash and an investment
+build up from nothing, while an asset is bought whole, so 0 on the first
+dates after a purchase would draw a net worth that drops by the price and
+climbs back. Holding the next known value also matches how asset values are
+carried to today, unchanged until edited. The asset's own yearly change was
+set aside: it is a planning assumption, and between two known values it
+would miss the later one. Debts were left out because a missing asset debt
+already means owned outright, so an unknown one needs a marker of its own.
+
+## 2026-11-27 An unknown figure puts no invented number on the profile and follows its snapshot's date
+
+**Context.** Review of the unknown figures of 2026-11-05 found two cases where
+one became a wrong number. A rewind onto an unknown with no number before it
+set the profile's cash and balances to 0. A re-dated or duplicated snapshot
+showed the value calculated for its old date, and History then calculated
+another for the new one. The review also asked whether a missing `cash_amount`
+is unknown on snapshots the app did not write.
+
+**Decision.** A rewind leaves the profile's figure as it is when the unknown
+has no number before it. The snapshot dialog shows an unknown figure at the
+value History calculates on the date being saved, and the figure stays unknown
+when its snapshot is re-dated or duplicated. A missing `cash_amount` is unknown
+in every snapshot, whoever wrote it; no cash is `cash_amount: 0`. The rule of
+2026-11-05 that a number on today's snapshot survives a second Confirm that day
+is dropped.
+
+**Why.** The 0 an unknown reads as without an earlier number is a placeholder
+on History, still open on #372, and not a figure to project from. Saving the
+displayed estimate as a number would turn a guess into a checked figure, which
+is what unknown prevents. The app always writes cash, so only an imported
+history omits it, and that is the case #372 was opened for. Quick update does
+not open on a day that already has a snapshot, so the second Confirm cannot
+happen.
 
 ## 2026-11-27 An added item's less-used fields are sections, not a switch
 

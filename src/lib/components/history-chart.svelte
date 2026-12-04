@@ -3,7 +3,7 @@
 
   import { daysBetween } from '$lib/@snaha/kalkul-maths'
   import { labelsWithYear, monthTicks, niceAxisBounds } from '$lib/chart-axis'
-  import type { HistoryPoint } from '$lib/history-series'
+  import { type HistoryPoint, RESTS_ON, isGiven } from '$lib/history-series'
   import { RUNWAY_CAP_YEARS } from '$lib/runway'
   import { cn, parseDateOnly } from '$lib/utils'
 
@@ -172,10 +172,13 @@
   })
 </script>
 
-{#snippet row(label: string, value: string)}
+<!-- A given figure is bold and a calculated one regular, as in Quick update. -->
+{#snippet row(label: string, value: string, bold: boolean)}
   <div class="flex items-center gap-2">
     <span class="min-w-0 flex-1 truncate text-sm">{label}</span>
-    <span class="shrink-0 text-right text-base font-medium">{value}</span>
+    <span class={cn('shrink-0 text-right text-base', bold ? 'font-bold' : 'font-normal')}>
+      {value}
+    </span>
   </div>
 {/snippet}
 
@@ -296,14 +299,17 @@
               {@render row(
                 $_('page.dashboard.finances.history.tooltip.netWorth'),
                 formatAmount(active.netWorth),
+                isGiven(active, RESTS_ON.netWorth),
               )}
               {@render row(
                 $_('page.dashboard.finances.history.tooltip.runway'),
                 formatYears(active.runwayYears),
+                isGiven(active, RESTS_ON.portfolio),
               )}
               {@render row(
                 $_('page.dashboard.finances.history.tooltip.fi'),
                 active.fiPercent === undefined ? '—' : formatPercent(active.fiPercent, 0),
+                isGiven(active, RESTS_ON.portfolio),
               )}
             </div>
           </div>
