@@ -143,6 +143,10 @@
   let activeDate = $state<string | undefined>(undefined)
   const active = $derived(dots.find((point) => point.date === activeDate))
 
+  // The tooltip sits at the middle of the plot's height, whatever the dot's,
+  // so it moves only sideways as the pointer does.
+  const tooltipY = $derived(plotHeight / 2)
+
   const actualLine = $derived(actualSegment.length > 1 ? toLine(actualSegment) : '')
   const projectedLine = $derived(projectedSegment.length > 1 ? toLine(projectedSegment) : '')
   const areaPath = $derived(
@@ -276,7 +280,7 @@
           <!-- Beside the dot, on whichever side has more room. -->
           <div
             class="pointer-events-none absolute z-10 flex w-72 -translate-y-1/2 flex-col gap-2 rounded-lg border bg-popover p-[9px] text-popover-foreground shadow-md"
-            style:top="{active.y}px"
+            style:top="{tooltipY}px"
             style:left={active.x < plotWidth / 2 ? `${active.x + TOOLTIP_GAP}px` : undefined}
             style:right={active.x < plotWidth / 2
               ? undefined
