@@ -441,7 +441,8 @@
     if (!hoverPosition || !pageContainerRef) return undefined
     const containerRect = pageContainerRef.getBoundingClientRect()
     const left = hoverPosition.x - containerRect.left
-    const top = hoverPosition.y - containerRect.top
+    // The middle of the chart's height, whatever the bar's.
+    const top = hoverPosition.chartMiddleY - containerRect.top
     const isRightSide = left > containerRect.width / 2
     return { left, top, isRightSide }
   })
@@ -673,8 +674,8 @@
       <div
         class="pointer-events-none absolute z-50 w-[320px] rounded-lg border bg-popover p-2.5 text-popover-foreground shadow-md"
         style="left: {tooltipPosition.left}px; top: {tooltipPosition.top}px; transform: {tooltipPosition.isRightSide
-          ? 'translate(-100%, 0) translateY(8px)'
-          : 'translateY(8px)'};"
+          ? 'translate(calc(-100% - 8px), -50%)'
+          : 'translate(8px, -50%)'};"
       >
         <ChartTooltipContent
           year={hoveredData.year}
