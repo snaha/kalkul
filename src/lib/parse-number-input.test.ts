@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { decimalSeparatorOf, formatNumberInput, parseNumberInput } from './parse-number-input'
+import {
+  decimalSeparatorOf,
+  evaluateNumberInput,
+  formatNumberInput,
+  parseNumberInput,
+} from './parse-number-input'
 import { formatNumber } from './utils'
 
 const enFormat = (n: number) => formatNumber(n, 'en')
@@ -97,5 +102,63 @@ describe('formatNumberInput', () => {
     expect(formatNumberInput(1234.56, enFormat)).toBe('1,234.56')
     expect(formatNumberInput(undefined, enFormat)).toBe('')
     expect(formatNumberInput(Number.NaN, enFormat)).toBe('')
+  })
+})
+
+describe('evaluateNumberInput', () => {
+  const en = (raw: string) => evaluateNumberInput(raw, '.')
+  const cs = (raw: string) => evaluateNumberInput(raw, ',')
+
+  it('reads a plain number like parseNumberInput', () => {
+    expect(en('1234.56')).toBe(1234.56)
+    expect(en('1,234')).toBe(1234)
+    expect(en('-42')).toBe(-42)
+    expect(cs('1,5')).toBe(1.5)
+    expect(en('')).toBeUndefined()
+    expect(en('-')).toBeUndefined()
+  })
+
+  it('adds, subtracts, multiplies and divides', () => {
+    expect(en('100+50')).toBe(150)
+    expect(en('100-30')).toBe(70)
+    expect(en('12*3')).toBe(36)
+    expect(en('100/8')).toBe(12.5)
+    expect(en('1000 + 250 + 75')).toBe(1325)
+  })
+
+  it('multiplies and divides before it adds and subtracts', () => {
+    expect(en('2+3*4')).toBe(14)
+    expect(en('10-6/2')).toBe(7)
+    expect(en('2*3+4*5')).toBe(26)
+  })
+
+  it('reads a minus after an operator, or at the start, as a sign', () => {
+    expect(en('5*-3')).toBe(-15)
+    expect(en('-5+2')).toBe(-3)
+    expect(en('5--3')).toBe(8)
+  })
+
+  it('computes in decimal, not binary floating point', () => {
+    expect(en('0.1+0.2')).toBe(0.3)
+    expect(en('1.1*3')).toBe(3.3)
+  })
+
+  it('parses each operand with the locale rules', () => {
+    expect(cs('1,5+2')).toBe(3.5)
+    expect(en('1,234+5')).toBe(1239)
+    expect(cs('1 234,5+0,5')).toBe(1235)
+  })
+
+  it('ignores a trailing operator, so a half-typed sum keeps its value', () => {
+    expect(en('100+')).toBe(100)
+    expect(en('100+5*')).toBe(105)
+  })
+
+  it('is undefined for a malformed sum or a division by zero', () => {
+    expect(en('5++3')).toBeUndefined()
+    expect(en('*5')).toBeUndefined()
+    expect(en('1/0')).toBeUndefined()
+    expect(en('+')).toBeUndefined()
+    expect(en('5+abc')).toBeUndefined()
   })
 })
