@@ -3612,10 +3612,37 @@ describe('liability start and pay-off', () => {
       },
     ]
     const result = project(
-      makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' }),
-      makeProfile({ liabilities }),
+      makePlan({ start_date: '2025-01-01', end_date: '2030-01-01', liabilities }),
+      makeProfile(),
     )
     expect(result.map((r) => Math.round(r.liabilities))).toEqual([0, 0, 750, 500, 250, 0])
+  })
+
+  it('ignores a start on debt the user already carries (#458)', () => {
+    // Financial data holds the loan, so it is owed from the plan's first
+    // month whatever start the plan's copy has picked up.
+    const existing: ProfileLiability = {
+      id: 'l1',
+      name: 'Loan',
+      outstanding_balance: 1000,
+      installment_frequency: 'yearly',
+      annual_rate: 0,
+      installment_amount: 250,
+      remaining_term: 4,
+    }
+    const deferred: ProfileLiability = {
+      ...existing,
+      start: 'at_specific_date',
+      start_year: 2027,
+      start_month: 1,
+    }
+    const result = project(
+      makePlan({ liabilities: [deferred] }),
+      makeProfile({ cash_amount: 1000, liabilities: [existing] }),
+    )
+    expect(result.map((r) => r.liabilities)).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => r.cash)).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => r.netWorth)).toEqual([0, 0, 0, 0, 0, 0])
   })
 
   const loan: ProfileLiability = {

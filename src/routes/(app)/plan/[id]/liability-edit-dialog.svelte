@@ -11,7 +11,7 @@
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import { liabilityTimingValid, payOffWithinPlan } from '$lib/liability-form'
+  import { liabilityTimingValid, payOffWithinPlan, storedLiabilityStart } from '$lib/liability-form'
   import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
   import { planRangeOf, planYearOptions } from '$lib/plan-range'
@@ -134,15 +134,7 @@
       installment_amount: f.installment_amount ?? 0,
       remaining_term: f.remaining_term ?? 0,
       remaining_term_unit: f.remaining_term_unit,
-      // 'immediately' is the engine default, so it collapses to undefined.
-      ...(f.start !== 'immediately'
-        ? {
-            start: f.start,
-            start_year: f.start === 'at_specific_date' ? f.start_year : undefined,
-            start_month: f.start === 'at_specific_date' ? f.start_month : undefined,
-            start_age: f.start === 'when_age_is' ? f.start_age : undefined,
-          }
-        : {}),
+      ...storedLiabilityStart(f, imported),
       // 'at_term' is the engine default, so it collapses to undefined.
       ...(f.pay_off === 'at_specific_date'
         ? { pay_off: f.pay_off, pay_off_year: f.pay_off_year, pay_off_month: f.pay_off_month }
@@ -205,7 +197,7 @@
 
   const canSave = $derived(
     (form.outstanding_balance ?? 0) > 0 &&
-      liabilityTimingValid(range, form) &&
+      liabilityTimingValid(range, form, imported) &&
       // Compound interest must state its cadence.
       (form.interest_type !== 'compound' || form.compounding_frequency !== undefined),
   )

@@ -10,6 +10,23 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-09 Existing debt has no start
+
+**Context.** A loan copied from financial data could be given a future start
+in a plan. Until that month nothing was owed or paid, and since it is existing
+debt nothing was paid into cash when it began, so net worth was overstated by
+the whole balance in the years before (#458). The dialog for an imported
+liability has not offered Start since the local-override redesign
+(2026-11-13); a start already stored was still read.
+
+**Decision.** Debt the user already carries, a liability whose id is in
+`base.liabilities`, is owed from the projection's first month. A start stored
+on the plan's copy of it is not read, does not stop the dialog saving, and is
+dropped when the dialog saves.
+
+**Why.** A start says when money is borrowed, and this money was borrowed
+before the plan began.
+
 ## 2026-12-09 A loan follows its start and pay-off month
 
 **Context.** The projection has run month by month since 2026-11-25, and a

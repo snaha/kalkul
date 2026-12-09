@@ -101,6 +101,11 @@ one fact: whether the liability's id is in `base.liabilities`. Never by dates
 or names. A new loan pays its balance into cash in the month it starts; existing
 debt pays nothing in, however the plan has edited it since.
 
+Existing debt has no start. It is owed from the projection's first month, its
+dialog offers no Start, and a start stored on the plan's copy of it is not
+read. Saving the dialog drops such a start (`storedLiabilityStart` in
+`src/lib/liability-form.ts`).
+
 ### The liabilities breakdown lists every loan
 
 A projection's per-year liabilities breakdown (`liabilitiesByItem`, the plan
@@ -535,6 +540,12 @@ rather than papering over it.
     2025 with 5,000 of cash, existing debt of 1,000 at 0% with a pay-off
     dated March 2025 is settled in June: the year pays 1,000 and ends with
     4,000 of cash and nothing owed.
+
+20. **Existing debt has no start.** Financial data holds 1,000 of cash and a
+    loan of 1,000 at 0%, repaid at 250 a year for four years. The plan's copy
+    of the loan carries a start of January 2027. The plan from January 2025
+    owes 750, 500, 250 and then nothing, as it would with no start: nothing is
+    borrowed in 2027 and the debt is never missing from net worth.
 
 ## Open questions
 

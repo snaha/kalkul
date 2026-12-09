@@ -1411,36 +1411,37 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
     )
 
   const planEndsAt = monthIndex(endYear, 12)
-  // A standalone loan runs from the month of its planned start (the plan's
-  // first month when unset or earlier) to the month of its planned pay-off.
-  // A liability the plan was created with is debt the user already carries:
-  // it is still owed when it begins here, so a pay-off dated before that
-  // settles it in that month instead of making it vanish unpaid.
+  // A liability the plan was created with is debt the user already carries,
+  // however the plan has edited it since: it is owed from the plan's first
+  // month, so a start on it is not read (#458), and a pay-off dated before
+  // that month settles it there instead of making it vanish unpaid. Any other
+  // is a loan the plan takes on, which runs from the month of its planned
+  // start (the plan's first month when unset or earlier). Either is settled
+  // in the month of a planned pay-off.
   const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
-    const firstAt = Math.max(liabilityStartsAt(liability, birth) ?? planStartsAt, planStartsAt)
+    const existing = currentDebtIds.has(liability.id)
+    const plannedAt = existing ? undefined : liabilityStartsAt(liability, birth)
+    const firstAt = Math.max(plannedAt ?? planStartsAt, planStartsAt)
     const payOffAt = liabilityPayOffAt(liability)
-    const settleAt =
-      payOffAt !== undefined && currentDebtIds.has(liability.id)
-        ? Math.max(payOffAt, firstAt)
-        : payOffAt
+    const settleAt = payOffAt !== undefined && existing ? Math.max(payOffAt, firstAt) : payOffAt
     return {
       liability,
+      existing,
       firstAt,
       settleAt,
       schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
     }
   })
   // The month each loan the plan takes on pays its principal into cash (#322):
-  // that is new money, whereas a liability the plan was created with is debt
-  // the user already carries, so that money is already in today's balances,
-  // however the plan has edited it since. A start before the plan pays in at
-  // plan start. A planned pay-off before that start means the schedule above
-  // never goes live, so nothing is borrowed either.
+  // that is new money, whereas the money of existing debt is already in
+  // today's balances. A start before the plan pays in at plan start. A planned
+  // pay-off before that start means the schedule above never goes live, so
+  // nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
   const borrowedByMonth = new Map<number, Decimal>()
-  for (const { liability, firstAt, settleAt } of standaloneLoans) {
-    if (currentDebtIds.has(liability.id)) continue
+  for (const { liability, existing, firstAt, settleAt } of standaloneLoans) {
+    if (existing) continue
     if (settleAt !== undefined && settleAt < firstAt) continue
     const soFar = borrowedByMonth.get(firstAt) ?? DECIMAL_0
     borrowedByMonth.set(firstAt, soFar.plus(new Decimal(liability.outstanding_balance)))
