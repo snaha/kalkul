@@ -52,8 +52,8 @@ as they are revised.
   exception: the first of the two typed fills the other, and keeps doing so
   while it is edited. Typing into the filled side ends that, and both stay as
   typed from then on.
-- A stored loan with only one of the two is left as it is. An installment
-  without a term is a loan with no scheduled end.
+- A stored loan that has either of the two is left as it is, however little
+  the other says.
 - The ⇄ is a switch. Switched on, it calculates the side that was not typed
   last (the installment when neither was typed since the form opened), and
   that side follows every edit until the switch is turned off or the user
