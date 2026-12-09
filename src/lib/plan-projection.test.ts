@@ -4570,3 +4570,256 @@ describe('a purchase or sale timed by an age', () => {
     expect(result[0].investments).toBeCloseTo(10_000 * 1.12 ** (9 / 12), 6)
   })
 })
+
+// docs/product/loans.md, worked examples 8 to 17. Jan's household: three loans
+// on a salary of 8,000 and expenses of 5,000 a month, from January 2027.
+describe('loans.md worked examples', () => {
+  const house: ProfileTangibleAsset = {
+    id: 'house',
+    name: 'House',
+    value: 401_000,
+    status: 'financed',
+    outstanding_balance: 391_949,
+    installment_frequency: 'monthly',
+    annual_rate: 4.5,
+    installment_amount: 2_013.45,
+    remaining_term: 350,
+    remaining_term_unit: 'months',
+  }
+  const land: ProfileTangibleAsset = {
+    id: 'land',
+    name: 'Land',
+    value: 182_000,
+    status: 'financed',
+    outstanding_balance: 182_000,
+    installment_frequency: 'monthly',
+    annual_rate: 1.75,
+    installment_amount: 265.42,
+    remaining_term: 51,
+    remaining_term_unit: 'months',
+  }
+  const familyLoan: ProfileLiability = {
+    id: 'family',
+    name: 'Family loan',
+    outstanding_balance: 32_800,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 400,
+    remaining_term: 82,
+    remaining_term_unit: 'months',
+  }
+  const cabin: ProfileTangibleAsset = {
+    id: 'cabin',
+    name: 'Cabin',
+    value: 100_000,
+    status: 'financed',
+    purchase: 'at_specific_date',
+    purchase_year: 2029,
+    purchase_month: 5,
+    down_payment: 20_000,
+    outstanding_balance: 80_000,
+    installment_frequency: 'monthly',
+    annual_rate: 5,
+    installment_amount: 848.52,
+    remaining_term: 10,
+  }
+  const household = (tangibleAssets: ProfileTangibleAsset[]) =>
+    makeProfile({
+      cash_amount: 30_000,
+      incomes: [
+        {
+          id: 'salary',
+          name: 'Salary',
+          amount: 8_000,
+          schedule: 'recurring',
+          frequency: 'monthly',
+          start: 'immediately',
+          end: 'never',
+          change_over_time: 'none',
+        },
+      ],
+      expenses: [
+        {
+          id: 'living',
+          name: 'Living',
+          amount: 5_000,
+          schedule: 'recurring',
+          frequency: 'monthly',
+          start: 'immediately',
+          end: 'never',
+          change_over_time: 'none',
+        },
+      ],
+      tangible_assets: tangibleAssets,
+      liabilities: [familyLoan],
+    })
+  const withLand = household([house, land])
+  const withoutLand = household([house])
+
+  /** The household's plan from January 2027, with `edits` on top, by year. */
+  function years(profile: Profile, edits: PlanEdits = {}) {
+    const result = project(
+      { start_date: '2027-01-01', end_date: '2058-01-01', inflation_rate: 0, ...edits },
+      profile,
+    )
+    const byYear = new Map(result.map((r) => [r.year, r]))
+    return (year: number) => {
+      const r = byYear.get(year)
+      if (r === undefined) throw new Error(`no year ${year}`)
+      const valueOf = (items: { name: string; value: number }[], name: string) =>
+        items.find((i) => i.name === name)?.value
+      return {
+        cash: r.cash,
+        cashFlow: r.cashFlow,
+        owed: (name: string) => valueOf(r.liabilitiesByItem, name),
+        paid: (name: string) => valueOf(r.installmentsByItem, name),
+      }
+    }
+  }
+
+  it('8. runs the mortgage to the end of its term', () => {
+    const at = years(withLand)
+    expect(at(2027).paid('House')).toBeCloseTo(24_161.4, 2)
+    expect(at(2027).owed('House')).toBeCloseTo(385_289.06, 2)
+    expect(at(2055).owed('House')).toBeCloseTo(3_615.29, 2)
+    // January's installment and a last payment of 1,621.46 in February.
+    expect(at(2056).paid('House')).toBeCloseTo(2_013.45 + 1_621.46, 2)
+    expect(at(2056).owed('House')).toBe(0)
+    expect(at(2057).owed('House')).toBe(0)
+    expect(at(2057).paid('House')).toBeUndefined()
+  })
+
+  it('9. ends the family loan in October 2033', () => {
+    const at = years(withLand)
+    expect(at(2027).paid('Family loan')).toBe(4_800)
+    expect(at(2032).owed('Family loan')).toBe(4_000)
+    expect(at(2033).paid('Family loan')).toBe(4_000)
+    expect(at(2033).owed('Family loan')).toBe(0)
+    expect(at(2034).paid('Family loan')).toBeUndefined()
+  })
+
+  it('10. ends an interest-only loan with its whole balance', () => {
+    const at = years(withLand)
+    expect(at(2027).paid('Land')).toBeCloseTo(3_185.04, 2)
+    expect(at(2030).owed('Land')).toBeCloseTo(181_999.83, 2)
+    expect(at(2030).cash).toBeCloseTo(45_414.24, 2)
+    // Two installments and a last payment of 182,265.24 in March.
+    expect(at(2031).paid('Land')).toBeCloseTo(2 * 265.42 + 182_265.24, 2)
+    expect(at(2031).owed('Land')).toBe(0)
+  })
+
+  it('11. settles the loan of an asset that is sold', () => {
+    const kept = years(withLand)
+    const sold = years(withLand, {
+      tangible_assets: [
+        house,
+        { ...land, sale: 'at_specific_date', sale_year: 2029, sale_month: 6 },
+      ],
+    })
+    // Six installments and 181,999.90 settled.
+    expect(sold(2029).paid('Land')).toBeCloseTo(6 * 265.42 + 181_999.9, 2)
+    expect(sold(2029).owed('Land')).toBe(0)
+    expect(kept(2029).cash).toBeCloseTo(41_560.68, 2)
+    expect(sold(2029).cash).toBeCloseTo(43_153.3, 2)
+    // The settlement is in the year's cash flow and the sale price is not.
+    expect(sold(2029).cashFlow).toBeCloseTo(-176_553.82, 2)
+    expect(sold(2030).paid('Land')).toBeUndefined()
+  })
+
+  it('12. pays the principal of a loan the plan takes on into cash', () => {
+    const carLoan: ProfileLiability = {
+      id: 'car',
+      name: 'Car loan',
+      outstanding_balance: 20_000,
+      installment_frequency: 'monthly',
+      annual_rate: 6,
+      installment_amount: 386.66,
+      remaining_term: 5,
+      start: 'at_specific_date',
+      start_year: 2028,
+      start_month: 1,
+    }
+    const before = years(withoutLand)
+    const at = years(withoutLand, { liabilities: [familyLoan, carLoan] })
+    expect(at(2027).owed('Car loan')).toBe(0)
+    expect(at(2027).cash).toBeCloseTo(37_038.6, 2)
+    expect(before(2028).cash).toBeCloseTo(44_077.2, 2)
+    expect(at(2028).cash).toBeCloseTo(59_437.28, 2)
+    expect(at(2028).paid('Car loan')).toBeCloseTo(4_639.92, 2)
+    expect(at(2028).owed('Car loan')).toBeCloseTo(16_463.89, 2)
+    expect(at(2032).paid('Car loan')).toBeCloseTo(4_639.64, 2)
+    expect(at(2032).owed('Car loan')).toBe(0)
+  })
+
+  it('13. moves no cash when existing debt is edited', () => {
+    const at = years(withoutLand, {
+      liabilities: [{ ...familyLoan, outstanding_balance: 40_000 }],
+    })
+    expect(at(2027).cash).toBeCloseTo(37_038.6, 2)
+    expect(at(2027).owed('Family loan')).toBe(35_200)
+  })
+
+  it('14. pays a loan off in December of its pay-off year', () => {
+    const at = years(withoutLand, {
+      liabilities: [
+        { ...familyLoan, pay_off: 'at_specific_date', pay_off_year: 2028, pay_off_month: 12 },
+      ],
+    })
+    // Twelve installments and 23,200 settled.
+    expect(at(2028).paid('Family loan')).toBe(28_000)
+    expect(at(2028).owed('Family loan')).toBe(0)
+    expect(at(2028).cash).toBeCloseTo(20_877.2, 2)
+    expect(at(2029).paid('Family loan')).toBeUndefined()
+  })
+
+  it('15. pays a loan with no installment in the last month of its term', () => {
+    const at = years(withoutLand, {
+      liabilities: [{ ...familyLoan, installment_amount: 0, remaining_term: 24 }],
+    })
+    expect(at(2027).paid('Family loan')).toBeUndefined()
+    expect(at(2027).owed('Family loan')).toBe(32_800)
+    expect(at(2028).paid('Family loan')).toBe(32_800)
+    expect(at(2028).owed('Family loan')).toBe(0)
+  })
+
+  it('16. runs the loan of an asset the plan buys from the month of the purchase', () => {
+    const at = years(withoutLand, { tangible_assets: [house, cabin] })
+    expect(at(2028).owed('Cabin')).toBe(0)
+    // Eight installments, from May.
+    expect(at(2029).paid('Cabin')).toBeCloseTo(6_788.16, 2)
+    expect(at(2029).owed('Cabin')).toBeCloseTo(75_817.9, 2)
+    // 44,077.20 + 7,038.60 saved - 20,000 down - 6,788.16: no principal came in.
+    expect(at(2029).cash).toBeCloseTo(24_327.64, 2)
+    // The 120th installment is April 2039.
+    expect(at(2039).paid('Cabin')).toBeCloseTo(3_394.72, 2)
+    expect(at(2039).owed('Cabin')).toBe(0)
+    expect(at(2031).cash).toBeCloseTo(18_040.36, 2)
+
+    const sold = years(withoutLand, {
+      tangible_assets: [
+        house,
+        { ...cabin, sale: 'at_specific_date', sale_year: 2031, sale_month: 9 },
+      ],
+    })
+    // Nine installments and 64,154.48 settled.
+    expect(sold(2031).paid('Cabin')).toBeCloseTo(9 * 848.52 + 64_154.48, 2)
+    expect(sold(2031).cash).toBeCloseTo(56_431.44, 2)
+  })
+
+  it('17. pays weekly installments 52 a year and yearly ones each December', () => {
+    const weekly = years(withoutLand, {
+      liabilities: [{ ...familyLoan, installment_frequency: 'weekly', installment_amount: 100 }],
+    })
+    expect(weekly(2027).paid('Family loan')).toBe(5_200)
+
+    // 82 months of yearly installments: six, and a seventh that pays the rest.
+    const yearly = years(withoutLand, {
+      liabilities: [{ ...familyLoan, installment_frequency: 'yearly', installment_amount: 4_800 }],
+    })
+    expect(yearly(2027).paid('Family loan')).toBe(4_800)
+    expect(yearly(2032).paid('Family loan')).toBe(4_800)
+    expect(yearly(2032).owed('Family loan')).toBe(4_000)
+    expect(yearly(2033).paid('Family loan')).toBe(4_000)
+    expect(yearly(2033).owed('Family loan')).toBe(0)
+  })
+})
