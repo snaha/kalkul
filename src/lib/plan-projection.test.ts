@@ -3911,6 +3911,32 @@ describe('a loan follows its start and pay-off month (#456)', () => {
     expect(yearlyPaidOffIn(6, compound)[0].totalInstallments).toBeCloseTo(1058.3, 2)
   })
 
+  it('charges the interest of the part period when a sale settles the loan', () => {
+    // An asset worth 5,000 with 1,000 owed, sold in June 2025: the sale pays
+    // the 1,000 and six months of the year's 120.
+    const tangible_assets: ProfileTangibleAsset[] = [
+      {
+        id: 't1',
+        name: 'House',
+        value: 5000,
+        status: 'financed',
+        outstanding_balance: 1000,
+        installment_frequency: 'yearly',
+        annual_rate: 12,
+        interest_type: 'simple',
+        installment_amount: 120,
+        remaining_term: 10,
+        sale: 'at_specific_date',
+        sale_year: 2025,
+        sale_month: 6,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ tangible_assets }))
+    expect(result[0].totalInstallments).toBe(1060)
+    expect(result[0].cash).toBe(3940)
+    expect(result[0].netWorth).toBe(3940)
+  })
+
   // Debt the user already carries: 1,000 at 0%, 10 a month.
   const carried: ProfileLiability = {
     ...monthly,
