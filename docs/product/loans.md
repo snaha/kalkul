@@ -50,14 +50,20 @@ as they are revised.
   rewritten to fit the others.
 - A new loan, one with neither an installment nor a term yet, is the
   exception: the first of the two typed fills the other, and keeps doing so
-  while it is edited. Typing into the filled side ends that, and both stay as
-  typed from then on.
+  while it is edited. Typing into the filled side, or clearing it, ends that,
+  and both stay as they are from then on.
 - A stored loan that has either of the two is left as it is, however little
   the other says.
-- The ⇄ is a switch. Switched on, it calculates the side that was not typed
-  last (the installment when neither was typed since the form opened), and
-  that side follows every edit until the switch is turned off or the user
-  types into it. Its label says which side it will calculate.
+- The ⇄ is a switch. Switched on, it calculates the side that is empty. When
+  both are filled it calculates the side that was not typed last (the
+  installment when neither was typed since the form opened). That side follows
+  every edit until the switch is turned off or the user types into it or
+  clears it. Switched on with both sides empty, the first one typed fills the
+  other, as on a new loan.
+- While the switch is off, its label says which side switching on calculates.
+- A side cannot be calculated while the other does not describe a loan: a
+  term from an installment that does not cover the interest. It then keeps the
+  figure it had.
 - The switch's state is not stored. A loan that is opened again keeps its
   figures as stored.
 
@@ -69,10 +75,16 @@ somewhere the user may not expect, and a line under the two fields says where:
 
 - When the last payment is more than two installments: "These installments
   leave <amount> for the last payment."
-- When the loan is repaid at least one installment before its term ends: "The
-  loan is repaid with installment <n> of <total>, before its term ends."
-- Nothing when the figures agree to within one installment, when one side is
-  being calculated, or on a designed loan.
+- When the loan is repaid at least one whole period before its term ends: "The
+  loan is repaid with installment <n> of <total>, before its term ends." A term
+  that is not a whole number of periods counts the next whole number as
+  <total>, and a loan repaid in the period before that part period is not
+  early.
+- Nothing when the figures agree to within one installment, or on a designed
+  loan. A calculated side fits the other, so the line shows for figures typed
+  apart, and for a side that could not be calculated.
+- The amount is shown as every other amount in the form: in whole units, with
+  the currency.
 
 ## Worked examples
 
@@ -87,10 +99,14 @@ somewhere the user may not expect, and a line under the two fields says where:
 3. **Recalculating on request.** With the rate at 5%, the user types the
    installment again and switches ⇄ on: the term becomes 400.81 months and the
    line goes. Had nothing been typed since the form opened, the switch would
-   keep the term and set the installment to 2,130.15.
+   keep the term and set the installment to 2,130.15. Had the installment been
+   cleared, the switch would fill it with the same 2,130.15. With the term
+   calculated, a rate of 8% leaves it at 400.81 months, since 2,013.45 no
+   longer covers the interest, and the line reads "These installments leave
+   1,595,467 for the last payment."
 4. **An interest-only loan.** 182,000 at 1.75% with 265.42 a month and 51
    months left is recorded as typed. The line reads "These installments leave
-   182,265.24 for the last payment."
+   182,265 for the last payment."
 5. **An installment that is too high.** 12,000 at 0% with 1,000 a month and a
    term of 2 years: "The loan is repaid with installment 12 of 24, before its
    term ends."
@@ -114,8 +130,9 @@ somewhere the user may not expect, and a line under the two fields says where:
 ## Where this lives in the code
 
 - `src/lib/loan-pair.ts` holds the pair: `openLoanPair`, `editLoanPair` and
-  `toggleLoanPair` are the three things a form does to it, and
-  `loanPairOutcome` is the line under the fields.
+  `toggleLoanPair` are the three things a form does to it, `calculatedSide`
+  is the side the switch's label names, and `loanPairNote` is the line under
+  the fields.
 - `src/lib/components/loan-pair-link.svelte` is the ⇄ and
   `src/lib/components/loan-pair-note.svelte` the line.
 - Recorded: `src/lib/components/liabilities-editor.svelte` and

@@ -4,29 +4,28 @@
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
 
   import { Button } from '$lib/components/ui/button'
-  import { type LoanPairState, calculatedSide } from '$lib/loan-pair'
+  import { type LoanPairFields, type LoanPairState, calculatedSide } from '$lib/loan-pair'
   import { cn } from '$lib/utils'
 
   interface Props {
+    loan: LoanPairFields
     pair: LoanPairState
     /** Links or unlinks a recorded loan's pair. */
     onToggle: () => void
   }
 
-  let { pair, onToggle }: Props = $props()
+  let { loan, pair, onToggle }: Props = $props()
 
   let label = $derived(
     pair.linked
       ? $_('page.setup.loanPair.keepAsTyped')
-      : calculatedSide(pair) === 'amount'
+      : calculatedSide(loan, pair) === 'amount'
         ? $_('page.setup.loanPair.calculateInstallment')
         : $_('page.setup.loanPair.calculateTerm'),
   )
 </script>
 
-<!-- Installment amount ⇄ Term. A loan being designed always has one side
-     follow the other, so the arrows only say so. A loan being recorded keeps
-     its figures as typed, and the arrows are the switch that calculates one. -->
+<!-- Installment amount ⇄ Term: a sign on a designed loan, a switch on a recorded one. -->
 {#if pair.mode === 'designed'}
   <span class="flex h-8 shrink-0 items-center text-muted-foreground" aria-hidden="true">
     <ArrowLeftRight class="size-4" />
@@ -37,7 +36,6 @@
     variant={pair.linked ? 'secondary' : 'outline'}
     size="icon"
     class={cn('shrink-0', pair.linked ? 'text-foreground' : 'text-muted-foreground')}
-    aria-pressed={pair.linked}
     aria-label={label}
     title={label}
     onclick={onToggle}

@@ -136,9 +136,7 @@
     return appStore.formatCurrencyCode(val)
   }
 
-  // Installment amount ⇄ Term. This is a loan being recorded, so both keep
-  // what was typed; only a new loan has the first one typed fill the other,
-  // and the arrows between them calculate one on request.
+  // Installment amount ⇄ Term of a recorded loan.
   function onInstallmentAmountChange(liability: LiabilityUI, v: number | undefined): void {
     liability.installment_amount = v
     liability.pair = editLoanPair(liability, liability.pair, 'amount')
@@ -235,6 +233,7 @@
               />
             </div>
             <LoanPairLink
+              loan={liability}
               pair={liability.pair}
               onToggle={() => (liability.pair = toggleLoanPair(liability, liability.pair))}
             />

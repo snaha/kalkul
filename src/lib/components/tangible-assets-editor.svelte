@@ -221,6 +221,7 @@
                 />
               </div>
               <LoanPairLink
+                loan={asset}
                 pair={asset.pair}
                 onToggle={() => (asset.pair = toggleLoanPair(asset, asset.pair))}
               />
