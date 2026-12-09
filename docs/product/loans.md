@@ -169,10 +169,15 @@ its whole term.
   with the projection. One that starts on a date or at an age starts in
   January of that year: its start month is not read.
 - **The loan of an asset a projection buys** runs from the month of the
-  purchase. The purchase takes the down payment out of cash; the loan is the
-  price less the down payment and pays nothing into cash. A purchase the
-  projection cannot afford does not happen, and neither does its loan
-  (`projections.md`, "An asset added in a projection is bought there").
+  purchase. A purchase on a date or at an age, from the projection's start
+  month on, takes the price less the balance owed out of cash. That is the
+  down payment, as the dialog keeps the balance at the price less the down
+  payment. The loan pays nothing into cash. A purchase the projection cannot afford does not happen,
+  and neither does its loan (`projections.md`, "An asset added in a projection
+  is bought there").
+- An asset added with the purchase "When projection starts" or "Now", or
+  dated before the projection, is held as already owned: nothing leaves cash
+  for it, and its loan runs from the projection's start month.
 - A loan's payments leave cash in step 4 of the month, with the expenses
   (`projections.md`, "The projection runs month by month"). What happens when
   cash cannot cover them is decided there too, not here.
@@ -214,7 +219,9 @@ the Current projection's opening balances, show them as of today
   date in history restores the term that was true then.
 - A financed asset's snapshot entry records its debt too. An entry without a
   debt means the asset was fully owned on that date.
-- Quick update asks for each loan's balance and nothing else about the loan.
+- Quick update asks for cash and investments only. Confirming it records each
+  loan carried forward to that day, its term with it. A loan's balance is
+  typed into a snapshot on the History page, or on its financial data card.
 
 ### On the dashboard
 
@@ -223,6 +230,9 @@ the Current projection's opening balances, show them as of today
 - Every installment is an outflow in the savings rate, FI % and runway
   (`financial-independence.md`, `runway.md`). A loan with a balance of 0 costs
   nothing, whatever installment it still states.
+- The runway pays no loan whose installment is 0: its balance is still owed,
+  but nothing leaves cash for it (`runway.md`). The projection pays such a
+  loan in its last period.
 
 ## Worked examples
 
@@ -272,13 +282,14 @@ at 0, and assets have no value rate, so every figure is nominal.
 
 ### In a projection
 
-8. **The mortgage runs its term.** The house loan pays 24,161.40 in 2027,
+8. **The mortgage runs its term.** Without the land, the house loan pays 24,161.40 in 2027,
    twelve installments, and owes 385,289.06 at the end of the year. It owes
    3,615.29 at the end of 2055. In 2056 it pays 3,634.91: the installment in
    January and a last payment of 1,621.46 in February, the 350th month. It is
    listed at 0 from 2056 on, and from 2057 has no row under Liability
    installments.
-9. **The family loan ends in October 2033.** It pays 4,800 a year, owes 4,000
+9. **The family loan ends in October 2033.** Without the land, it pays 4,800
+   a year, owes 4,000
    at the end of 2032 and pays that in the ten months of 2033.
 10. **An interest-only loan ends with its balance.** The land loan pays
     3,185.04 a year and still owes 181,999.83 at the end of 2030. Its 51st
@@ -333,15 +344,21 @@ at 0, and assets have no value rate, so every figure is nominal.
 Decisions that open pull requests make. Each rewrites its rule here when it
 lands:
 
+- **Which installments are FI outflows.** Every installment is one today.
+  #504 counts only those of loans secured by an asset, takes a standalone
+  loan's balance off investable net worth instead, and reads a projection
+  year from the loans still paying in December.
 - **A liability's start month and pay-off month are not read** (#456). A loan
   starting in June is taken out in January, and a pay-off in June settles in
   December. #524 makes both follow their month.
 - **Existing debt given a later start** is listed at 0 until that start and
   never pays its balance into cash (#458). #525 makes existing debt run from
   the projection's start whatever start it stores.
-- **A loan with a term of 0 is never repaid.** Its installment is never
-  taken and its balance stays for good. #467 and #471 make it a loan paid
-  until nothing is owed, stored without a term.
+- **A loan with a term of 0 is never repaid in a projection.** Its
+  installment is never taken and its balance stays for good. Carried forward
+  to today its balance stays too, while cash is charged its installments; the
+  runway pays it until nothing is owed. #467 and #471 make it a loan paid
+  until nothing is owed everywhere, stored without a term.
 - **When cash cannot cover a payment** the month's expenses are flagged, not
   the loan. #520 and #523 make the projection stop at the loan.
 - **Carrying forward charges cash evenly**, so cash never pays the last
@@ -351,8 +368,8 @@ Behaviour no decision backs yet:
 
 - **The switch and the line under the pair have no Figma frame.** The frames
   for the financial data cards and the imported override draw the ⇄ as a sign.
-- **The line's thresholds**, more than two installments and one installment
-  early, are a first guess.
+- **The line's thresholds**, more than two installments for the last payment
+  and one whole period early, are a first guess.
 - **A financed asset stored with a term and an installment of 0** is given
   the calculated installment when its financial data card opens. That rewrites
   a stored figure; whether it stays is not decided.
@@ -399,7 +416,9 @@ Behaviour no decision backs yet:
 - Carrying forward: `amortizeLoan` and `getCurrentProfile` in
   `src/lib/current-values.ts`.
 - Snapshots: `snapshotBalances` and `withRecordedDebt` in
-  `src/lib/snapshots.ts`; Quick update's fields in `src/lib/snapshot-form.ts`.
+  `src/lib/snapshots.ts`; the History page's snapshot fields in
+  `src/lib/snapshot-form.ts`; Quick update's rows in
+  `src/routes/(app)/quick-update-dialog.svelte`.
 - Dashboard totals: `getAnnualDebtServiceTotal` and `getInvestableNetWorth` in
   `src/lib/financial-totals.ts`.
 - The worked examples are tests: 1 to 7 in `src/lib/loan-pair.test.ts`, 8 to

@@ -4678,19 +4678,19 @@ describe('loans.md worked examples', () => {
   }
 
   it('8. runs the mortgage to the end of its term', () => {
-    const at = years(withLand)
+    const at = years(withoutLand)
     expect(at(2027).paid('House')).toBeCloseTo(24_161.4, 2)
     expect(at(2027).owed('House')).toBeCloseTo(385_289.06, 2)
     expect(at(2055).owed('House')).toBeCloseTo(3_615.29, 2)
     // January's installment and a last payment of 1,621.46 in February.
-    expect(at(2056).paid('House')).toBeCloseTo(2_013.45 + 1_621.46, 2)
+    expect(at(2056).paid('House')).toBeCloseTo(3_634.91, 2)
     expect(at(2056).owed('House')).toBe(0)
     expect(at(2057).owed('House')).toBe(0)
     expect(at(2057).paid('House')).toBeUndefined()
   })
 
   it('9. ends the family loan in October 2033', () => {
-    const at = years(withLand)
+    const at = years(withoutLand)
     expect(at(2027).paid('Family loan')).toBe(4_800)
     expect(at(2032).owed('Family loan')).toBe(4_000)
     expect(at(2033).paid('Family loan')).toBe(4_000)
@@ -4704,7 +4704,7 @@ describe('loans.md worked examples', () => {
     expect(at(2030).owed('Land')).toBeCloseTo(181_999.83, 2)
     expect(at(2030).cash).toBeCloseTo(45_414.24, 2)
     // Two installments and a last payment of 182,265.24 in March.
-    expect(at(2031).paid('Land')).toBeCloseTo(2 * 265.42 + 182_265.24, 2)
+    expect(at(2031).paid('Land')).toBeCloseTo(182_796.08, 2)
     expect(at(2031).owed('Land')).toBe(0)
   })
 
@@ -4717,7 +4717,7 @@ describe('loans.md worked examples', () => {
       ],
     })
     // Six installments and 181,999.90 settled.
-    expect(sold(2029).paid('Land')).toBeCloseTo(6 * 265.42 + 181_999.9, 2)
+    expect(sold(2029).paid('Land')).toBeCloseTo(183_592.42, 2)
     expect(sold(2029).owed('Land')).toBe(0)
     expect(kept(2029).cash).toBeCloseTo(41_560.68, 2)
     expect(sold(2029).cash).toBeCloseTo(43_153.3, 2)
@@ -4802,7 +4802,7 @@ describe('loans.md worked examples', () => {
       ],
     })
     // Nine installments and 64,154.48 settled.
-    expect(sold(2031).paid('Cabin')).toBeCloseTo(9 * 848.52 + 64_154.48, 2)
+    expect(sold(2031).paid('Cabin')).toBeCloseTo(71_791.16, 2)
     expect(sold(2031).cash).toBeCloseTo(56_431.44, 2)
   })
 

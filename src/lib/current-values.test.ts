@@ -608,7 +608,7 @@ describe('carrying the loans of loans.md forward', () => {
     ])
   })
 
-  test('counts days, so 1 December to 1 June is five installments', () => {
+  test('counts five installments from 1 December to 1 June by elapsed days', () => {
     expect(loansOn(new Date(2027, 5, 1))).toEqual([
       ['House', 389_210, 345],
       ['Land', 182_000, 46],
