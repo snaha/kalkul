@@ -22,11 +22,21 @@ and an interest-only loan paid off in January paid a year of interest first
 
 **Decision.** A loan the plan takes on begins in its start month: the month
 of its date, the birthday month of an age, the current month for "Now". A
-pay-off settles in its pay-off month, after that month's installment.
+pay-off settles in its pay-off month, after that month's installment. A
+pay-off between two installments pays the interest of the part of the period
+that has run, a share of it on simple interest and compounded otherwise.
+Existing debt with a pay-off dated before the plan's first month is settled
+in the first month, and the dialog no longer accepts such a date.
 
 **Why.** The dialog asks for a month, so the projection uses it, as it does
-for every other dated item. Supersedes "a standalone loan timed by an age
-stays in January until its months are read" in the 2026-12-03 entry.
+for every other dated item. With pay-offs in December only, a pay-off always
+fell on an installment; in any month, a yearly loan would otherwise be
+settled up to eleven months interest-free. Existing debt is in the balances
+the plan opens with, so it cannot be gone before the plan starts: dropping it
+unpaid overstated net worth by the whole balance, and settling it at the
+start is how a start before the plan is already read. Supersedes "a
+standalone loan timed by an age stays in January until its months are read"
+in the 2026-12-03 entry.
 
 ## 2026-12-04 A number field takes a sum
 

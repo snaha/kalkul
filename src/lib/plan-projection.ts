@@ -521,6 +521,25 @@ export function remainingInstallmentPeriods(liability: ProfileLiability): number
   )
 }
 
+/**
+ * Interest a balance earns over `partPeriod` of an installment period (0 to 1)
+ * at that period's rate: a share of it on simple interest, compounded
+ * otherwise, as `periodRate` reads the loan.
+ */
+function partPeriodInterest(
+  balance: Decimal,
+  periodRate: Decimal,
+  partPeriod: number,
+  liability: Pick<ProfileLiability, 'interest_type'>,
+): Decimal {
+  if (!(partPeriod > 0)) return DECIMAL_0
+  const rate =
+    liability.interest_type === 'simple'
+      ? periodRate.mul(partPeriod)
+      : DECIMAL_1.plus(periodRate).pow(partPeriod).minus(DECIMAL_1)
+  return balance.mul(rate)
+}
+
 function simulateLiability(
   liability: ProfileLiability,
   /** The month the loan is taken out, or the plan's start for debt already owed. */
@@ -574,9 +593,18 @@ function simulateLiability(
         periodsRemaining -= 1
       }
       // Selling the asset settles the rest of the loan from the proceeds; for a
-      // standalone liability this is a planned pay-off date.
+      // standalone liability this is a planned pay-off date. Between two
+      // installments the part of the period that has run since the last one
+      // has earned its interest, which is owed with the rest.
       if (at === settleAt && balance.greaterThan(0)) {
-        paid = paid.plus(balance)
+        const partPeriod = Math.min(
+          ((at - firstAt + 1) * periodsPerYear) / 12 - periodsPaid,
+          periodsRemaining,
+        )
+        const owed = balance.plus(
+          partPeriodInterest(balance, installmentPeriodInterestRate, partPeriod, liability),
+        )
+        paid = paid.plus(owed)
         balance = DECIMAL_0
       }
     } else if (settleAt !== undefined && at > settleAt) {
@@ -1385,9 +1413,17 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
   const planEndsAt = monthIndex(endYear, 12)
   // A standalone loan runs from the month of its planned start (the plan's
   // first month when unset or earlier) to the month of its planned pay-off.
+  // A liability the plan was created with is debt the user already carries:
+  // it is still owed when it begins here, so a pay-off dated before that
+  // settles it in that month instead of making it vanish unpaid.
+  const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
     const firstAt = Math.max(liabilityStartsAt(liability, birth) ?? planStartsAt, planStartsAt)
-    const settleAt = liabilityPayOffAt(liability)
+    const payOffAt = liabilityPayOffAt(liability)
+    const settleAt =
+      payOffAt !== undefined && currentDebtIds.has(liability.id)
+        ? Math.max(payOffAt, firstAt)
+        : payOffAt
     return {
       liability,
       firstAt,
@@ -1402,7 +1438,6 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
   // plan start. A planned pay-off before that start means the schedule above
   // never goes live, so nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
-  const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const borrowedByMonth = new Map<number, Decimal>()
   for (const { liability, firstAt, settleAt } of standaloneLoans) {
     if (currentDebtIds.has(liability.id)) continue

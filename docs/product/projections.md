@@ -328,8 +328,19 @@ of its months.
 - A loan with a pay-off date is settled in that month: the installment due
   that month is paid, then whatever is still owed, interest to that month
   included. Nothing is paid or owed afterwards.
+- Between two installments, the interest to that month is the interest of the
+  part of the installment period that has run: a yearly loan paid off six
+  months after its last installment owes half a period's interest, as a share
+  of it on simple interest and compounded otherwise. The same holds when the
+  sale of a financed asset settles its loan.
 - A pay-off in the month the loan starts borrows and repays it in that month.
-  A pay-off before the start means the loan is never taken out.
+  A pay-off before the start means a loan the plan takes on is never taken
+  out.
+- Existing debt is still owed when the plan starts, so a pay-off dated before
+  the plan's first month settles it in the first month, after that month's
+  installment. The dialog does not accept a pay-off before the plan's first
+  month; one after the plan's last year is accepted and the loan runs to the
+  end of the plan.
 
 ### A projection starts in its start month
 
@@ -518,7 +529,12 @@ rather than papering over it.
     costs 10 a month, which is only its interest. With a pay-off in January
     2026 the plan pays 120 in 2025 and 1,010 in 2026: January's installment
     and the 1,000. With a pay-off in June 2025 it pays 1,060 that year and
-    nothing after.
+    nothing after. Repaid at 120 a year instead, no installment is due before
+    December: a pay-off in June 2025 still pays 1,060, the 1,000 and half a
+    year's interest, and one in November 1,110. In a plan that starts in June
+    2025 with 5,000 of cash, existing debt of 1,000 at 0% with a pay-off
+    dated March 2025 is settled in June: the year pays 1,000 and ends with
+    4,000 of cash and nothing owed.
 
 ## Open questions
 
@@ -568,6 +584,9 @@ rather than papering over it.
   fed by `itemSections` in the page beside it.
 - The right sidebar is `src/routes/(app)/plan/[id]/plan-details-panel.svelte`;
   the badge's change is `yearChange` in `src/lib/year-change.ts`.
+- `simulateLiability` in `src/lib/plan-projection.ts` runs a loan from its
+  start month to its pay-off month; `liabilityTimingValid` in
+  `src/lib/liability-form.ts` is what the plan's liability dialog accepts.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.

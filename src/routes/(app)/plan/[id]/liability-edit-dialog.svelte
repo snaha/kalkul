@@ -11,9 +11,10 @@
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
+  import { liabilityTimingValid, payOffWithinPlan } from '$lib/liability-form'
   import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
-  import { planRangeOf, planYearOptions, timingWithinPlan } from '$lib/plan-range'
+  import { planRangeOf, planYearOptions } from '$lib/plan-range'
   import type {
     CashFlowStart,
     CompoundingFrequency,
@@ -23,7 +24,6 @@
     ProfileLiability,
     RemainingTermUnit,
   } from '$lib/schemas'
-  import { timingComplete } from '$lib/schemas'
   import {
     getCompoundingFrequencyItems,
     getFrequencyItems,
@@ -199,15 +199,13 @@
     rederiveFromAnchor()
   }
 
+  // Nothing is paid off before the plan begins: a pay-off dated before its
+  // first month is said so under the field, and cannot be saved.
+  const payOffBeforePlan = $derived(!payOffWithinPlan(range, form))
+
   const canSave = $derived(
     (form.outstanding_balance ?? 0) > 0 &&
-      timingComplete(form.start, form.start_year, form.start_month, form.start_age) &&
-      timingWithinPlan(range, 'start', form.start, form.start_year, form.start_age) &&
-      (form.pay_off !== 'at_specific_date' ||
-        (form.pay_off_year !== undefined &&
-          form.pay_off_month !== undefined &&
-          // The pay-off is an end: after the plan it just amortizes to the last year.
-          timingWithinPlan(range, 'end', 'at_specific_date', form.pay_off_year, undefined))) &&
+      liabilityTimingValid(range, form) &&
       // Compound interest must state its cadence.
       (form.interest_type !== 'compound' || form.compounding_frequency !== undefined),
   )
@@ -265,9 +263,11 @@
         />
         <HelpTooltip text={$_('page.plan.payOffDescription')} />
       </div>
-      {#if !timingWithinPlan(range, 'end', 'at_specific_date', form.pay_off_year, undefined)}
+      {#if payOffBeforePlan}
         <p class="text-xs text-destructive">
-          {$_('validation.end_before_plan', { values: { start: String(range.startYear) } })}
+          {$_('validation.end_before_plan', {
+            values: { start: `${months[range.startMonth - 1].label} ${range.startYear}` },
+          })}
         </p>
       {/if}
     {:else}

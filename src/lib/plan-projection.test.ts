@@ -3847,18 +3847,96 @@ describe('a loan follows its start and pay-off month (#456)', () => {
       { ...startingIn(2027, 6), pay_off: 'at_specific_date', pay_off_year: 2027, pay_off_month: 3 },
     ]
     const result = project(makePlan({ liabilities }), makeProfile())
+    // Nothing is borrowed, so nothing is repaid either.
+    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 0, 0, 0, 0])
     expect(result.map((r) => r.cash)).toEqual([0, 0, 0, 0, 0, 0])
     expect(result.map((r) => r.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
   })
 
   it('borrows and repays a loan paid off in the month it starts', () => {
+    // An interest-only loan taken out and paid off in June 2027 pays one
+    // installment of 10 and the 1,000, not a year of interest first.
     const liabilities: ProfileLiability[] = [
-      { ...startingIn(2027, 6), pay_off: 'at_specific_date', pay_off_year: 2027, pay_off_month: 6 },
+      {
+        ...interestOnly,
+        start: 'at_specific_date',
+        start_year: 2027,
+        start_month: 6,
+        pay_off: 'at_specific_date',
+        pay_off_year: 2027,
+        pay_off_month: 6,
+      },
     ]
-    const result = project(makePlan({ liabilities }), makeProfile())
-    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1200, 0, 0, 0])
-    expect(result.map((r) => r.cash)).toEqual([0, 0, 0, 0, 0, 0])
+    const result = project(makePlan({ liabilities }), makeProfile({ cash_amount: 100 }))
+    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1010, 0, 0, 0])
+    expect(result.map((r) => r.cash)).toEqual([100, 100, 90, 90, 90, 90])
     expect(result.map((r) => r.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
+  })
+
+  // 1,000 at 12%, repaid at 120 a year: the installment is the year's interest.
+  const yearly: ProfileLiability = {
+    id: 'l1',
+    name: 'Loan',
+    outstanding_balance: 1000,
+    installment_frequency: 'yearly',
+    annual_rate: 12,
+    interest_type: 'simple',
+    installment_amount: 120,
+    remaining_term: 10,
+  }
+  const yearlyPaidOffIn = (month: number, loan = yearly) =>
+    project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 2000,
+        liabilities: [
+          { ...loan, pay_off: 'at_specific_date', pay_off_year: 2025, pay_off_month: month },
+        ],
+      }),
+    )
+
+  it('charges the interest of the part period at a pay-off between installments', () => {
+    // No installment is due before December, so a pay-off in June owes six
+    // months of the year's 120, and one in November eleven.
+    expect(yearlyPaidOffIn(6).map((r) => r.totalInstallments)).toEqual([1060, 0, 0, 0, 0, 0])
+    expect(yearlyPaidOffIn(6).map((r) => r.cash)).toEqual([940, 940, 940, 940, 940, 940])
+    expect(yearlyPaidOffIn(11)[0].totalInstallments).toBe(1110)
+    // In December the installment is due: it pays the year's interest.
+    expect(yearlyPaidOffIn(12)[0].totalInstallments).toBe(1120)
+  })
+
+  it('compounds the interest of the part period on a compound loan', () => {
+    // Half a year at 12% compounded yearly: 1,000 x (1.12^0.5 - 1) = 58.30.
+    const compound: ProfileLiability = { ...yearly, interest_type: 'compound' }
+    expect(yearlyPaidOffIn(6, compound)[0].totalInstallments).toBeCloseTo(1058.3, 2)
+  })
+
+  // Debt the user already carries: 1,000 at 0%, 10 a month.
+  const carried: ProfileLiability = {
+    ...monthly,
+    outstanding_balance: 1000,
+    installment_amount: 10,
+  }
+  const carriedPaidOffIn = (year: number, month: number) =>
+    project(
+      makePlan({
+        start_date: '2025-06-01',
+        liabilities: [
+          { ...carried, pay_off: 'at_specific_date', pay_off_year: year, pay_off_month: month },
+        ],
+      }),
+      makeProfile({ cash_amount: 5000, liabilities: [carried] }),
+    )
+
+  it("settles existing debt in the plan's first month when its pay-off is before it", () => {
+    // The plan starts in June 2025 and the debt is still owed then: a pay-off
+    // dated March pays June's installment and the rest in June.
+    for (const result of [carriedPaidOffIn(2025, 3), carriedPaidOffIn(2024, 3)]) {
+      expect(result.map((r) => r.totalInstallments)).toEqual([1000, 0, 0, 0, 0, 0])
+      expect(result.map((r) => r.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
+      expect(result.map((r) => r.cash)).toEqual([4000, 4000, 4000, 4000, 4000, 4000])
+      expect(result.map((r) => r.netWorth)).toEqual([4000, 4000, 4000, 4000, 4000, 4000])
+    }
   })
 })
 
