@@ -228,7 +228,8 @@ added in the plan whose down payment covers the whole price says so beside the d
 investment may be saved empty, to be fed by transfers, and cash may be 0.
 
 Balances and values are as of the projection's start. A field that is not
-shown keeps whatever the item stores. An imported item is not renamed in a
+shown keeps whatever the item stores, except the Start of an imported
+liability, which saving the dialog drops. An imported item is not renamed in a
 projection: its name is the one financial data gives it. An item added in the
 plan keeps the name and its start or purchase, with the same sections: Fees for an investment,
 Financing details (financed), Value & tax and Sale for a tangible asset, Pay-off & interest for a
@@ -371,8 +372,8 @@ between its balances and the first month it pays, and none is counted twice.
   when it starts "immediately" or on an earlier date that year.
 - A one-time item dated before the start month does not happen.
 - A loan runs from the start month: its installments fall on their cadence
-  from there, and the rest of its term follows on. A loan with its own start
-  runs from that month instead, when it is later.
+  from there, and the rest of its term follows on. A loan the plan takes on
+  runs from its own start month instead, when that is later.
 - Property tax is paid a twelfth a month, so the first year pays for its
   months only.
 - Balances grow from the start month.
