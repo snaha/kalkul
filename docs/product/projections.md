@@ -466,15 +466,6 @@ rather than papering over it.
     "100" and "102 EUR", each "(100 EUR in today's money)". A salary of 1,000
     a month that adjusts for inflation pays 1,001.65 in December 2026 and
     1,003.31 in January 2027, and the right sidebar shows 12,000 of income in 2027.
-12. **A loan without a term.** A plan takes on 1,000 at 0% with 250 a year and
-    the term left empty. It owes 750, 500, 250 and then nothing, exactly as
-    with a term of four years. At 400 a year it owes 600, 200 and then nothing:
-    the third installment is the 200 that is left. At 10% interest with 60 a
-    year, the interest of 100 is more than the installment, and it owes 1,040,
-    then 1,084, then 1,132. At 10% with no installment it owes 1,100, then
-    1,210, then 1,331; with a pay-off planned for the third year, that year
-    takes 1,331 out of cash and nothing is owed afterwards.
-
 12. **A plan that starts in November.** It opens with 10,000 of cash, a
     salary of 1,000 a month, rent of 400 a month and a transfer of 500 a
     month into an ETF, all starting "immediately", and a car loan of 12,000
@@ -515,6 +506,15 @@ rather than papering over it.
     at 60 and rent of 1,000 a month from 60, in a plan from January 2025 with
     no cash. The ETF is sold in March 2025, the month the rent starts: nothing
     is flagged and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
+
+18. **A loan without a term.** A plan takes on 1,000 at 0% with 250 a year and
+    the term left empty. It owes 750, 500, 250 and then nothing, exactly as
+    with a term of four years. At 400 a year it owes 600, 200 and then nothing:
+    the third installment is the 200 that is left. At 10% interest with 60 a
+    year, the interest of 100 is more than the installment, and it owes 1,040,
+    then 1,084, then 1,132. At 10% with no installment it owes 1,100, then
+    1,210, then 1,331; with a pay-off planned for the third year, that year
+    takes 1,331 out of cash and nothing is owed afterwards.
 
 ## Open questions
 
