@@ -81,10 +81,7 @@
     formatNumber: (n: number) => string
     /** Formats the financed remainder in the down-payment hint. */
     formatCurrency: (n: number) => string
-    /**
-     * Bindable: whether Installment amount and Term follow each other. The
-     * caller opens it with the form, since it knows when the form is reseeded.
-     */
+    /** Bindable: whether Installment amount and Term follow each other. */
     pair: LoanPairState
   }
 
@@ -168,7 +165,7 @@
         }}
       />
     </div>
-    <LoanPairLink {pair} onToggle={() => (pair = toggleLoanPair(item, pair))} />
+    <LoanPairLink loan={item} {pair} onToggle={() => (pair = toggleLoanPair(item, pair))} />
     <div class="flex flex-1 flex-col gap-2">
       <Label for="{idPrefix}-term">{$_('page.plan.term')}</Label>
       <!-- Figma 1382: the number and its unit share the half equally, and the

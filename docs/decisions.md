@@ -25,9 +25,9 @@ into a projection, and designed when a projection takes it on. A designed
 loan's installment and term follow each other as before. A recorded loan keeps
 both as typed. A new recorded loan has the first of the two typed fill the
 other until that one is typed too. The ⇄ of a recorded loan is a switch that
-calculates one side on request, and a line under the fields says where typed
-figures lead when they disagree by an installment or more. The rule is
-`docs/product/loans.md`.
+calculates one side on request, and a line under the fields says where the
+figures lead when the last payment is more than two installments or the loan
+is repaid a period early. The rule is `docs/product/loans.md`.
 
 **Why.** A statement's figures are facts, and the projection can pay a loan
 whose figures do not agree: it pays the installment and settles the rest in

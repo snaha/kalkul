@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   type LoanPairFields,
+  calculatedSide,
   editLoanPair,
+  loanPairNote,
   loanPairOutcome,
   openLoanPair,
   rederiveLoanPair,
@@ -201,6 +203,102 @@ describe('a loan being recorded', () => {
     expect(l.remaining_term).toBe(349.81)
     expect(state.kept).toBe('amount')
   })
+
+  it('recalculates the term on request after the installment is typed again', () => {
+    // docs/product/loans.md, worked example 3.
+    const l = { ...mortgage, annual_rate: 5 }
+    let state = openLoanPair(l, 'recorded')
+    l.installment_amount = 2013.45
+    state = editLoanPair(l, state, 'amount')
+    state = toggleLoanPair(l, state)
+    expect(l.remaining_term).toBe(400.81)
+    expect(loanPairNote(l, state)).toBeUndefined()
+
+    // At 8% the installment does not cover the interest: the term stays.
+    l.annual_rate = 8
+    state = editLoanPair(l, state)
+    expect(l.remaining_term).toBe(400.81)
+    expect(loanPairNote(l, state)).toEqual({ kind: 'final_payment', amount: 1595466.75 })
+
+    const cleared: LoanPairFields = { ...mortgage, annual_rate: 5, installment_amount: undefined }
+    toggleLoanPair(cleared, openLoanPair(cleared, 'recorded'))
+    expect(cleared.installment_amount).toBe(2130.15)
+  })
+
+  it('calculates on request the side that is empty', () => {
+    const cleared: LoanPairFields = { ...mortgage }
+    let state = openLoanPair(cleared, 'recorded')
+    cleared.installment_amount = undefined
+    state = editLoanPair(cleared, state, 'amount')
+    expect(calculatedSide(cleared, state)).toBe('amount')
+    state = toggleLoanPair(cleared, state)
+    expect(cleared.installment_amount).toBe(2012.91)
+    expect(state).toEqual({ mode: 'recorded', linked: true, kept: 'term' })
+
+    const noTerm: LoanPairFields = { ...mortgage, remaining_term: undefined }
+    state = openLoanPair(noTerm, 'recorded')
+    expect(calculatedSide(noTerm, state)).toBe('term')
+    state = toggleLoanPair(noTerm, state)
+    expect(noTerm.remaining_term).toBe(349.81)
+    expect(state).toEqual({ mode: 'recorded', linked: true, kept: 'amount' })
+  })
+
+  it('names the installment as the side to calculate when both are stored', () => {
+    expect(calculatedSide(mortgage, openLoanPair(mortgage, 'recorded'))).toBe('amount')
+  })
+
+  it('keeps filling a new loan after the typed side is cleared', () => {
+    const l: LoanPairFields = {
+      ...mortgage,
+      installment_amount: undefined,
+      remaining_term: undefined,
+    }
+    let state = openLoanPair(l, 'recorded')
+    l.remaining_term = 35
+    state = editLoanPair(l, state, 'term')
+    expect(l.installment_amount).toBe(11970.47)
+
+    l.remaining_term = undefined
+    state = editLoanPair(l, state, 'term')
+    l.installment_amount = 2013.45
+    state = editLoanPair(l, state, 'amount')
+    expect(l.remaining_term).toBe(349.81)
+    expect(state).toEqual({ mode: 'recorded', linked: true, kept: 'amount' })
+  })
+
+  it('leaves the calculated side empty once the user clears it', () => {
+    const l: LoanPairFields = {
+      ...mortgage,
+      installment_amount: undefined,
+      remaining_term: undefined,
+    }
+    let state = openLoanPair(l, 'recorded')
+    l.installment_amount = 2013.45
+    state = editLoanPair(l, state, 'amount')
+    expect(l.remaining_term).toBe(349.81)
+
+    l.remaining_term = undefined
+    state = editLoanPair(l, state, 'term')
+    expect(state).toEqual({ mode: 'recorded', linked: false, kept: 'amount' })
+    l.annual_rate = 5
+    editLoanPair(l, state)
+    expect(l.remaining_term).toBeUndefined()
+  })
+
+  it('fills a blank loan from the first side typed after the switch was cycled', () => {
+    const l: LoanPairFields = {
+      ...mortgage,
+      installment_amount: undefined,
+      remaining_term: undefined,
+    }
+    let state = openLoanPair(l, 'recorded')
+    state = toggleLoanPair(l, state)
+    state = toggleLoanPair(l, state)
+    expect(state).toEqual({ mode: 'recorded', linked: true, kept: undefined })
+    l.installment_amount = 2013.45
+    editLoanPair(l, state, 'amount')
+    expect(l.remaining_term).toBe(349.81)
+  })
 })
 
 describe('loanPairOutcome', () => {
@@ -255,8 +353,84 @@ describe('loanPairOutcome', () => {
     ).toBeUndefined()
   })
 
+  it('says nothing for a last payment of exactly two installments', () => {
+    const loan: LoanPairFields = {
+      outstanding_balance: 3000,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 1000,
+      remaining_term: 2,
+      remaining_term_unit: 'months',
+    }
+    expect(loanPairOutcome(loan)).toBeUndefined()
+    expect(loanPairOutcome({ ...loan, outstanding_balance: 3001 })).toEqual({
+      kind: 'final_payment',
+      amount: 2001,
+    })
+  })
+
+  it('says nothing when the loan is repaid in the last whole period of its term', () => {
+    // 785 a month repays 100,000 at 5% in 182.04 months, which is 15.17 years.
+    const loan: LoanPairFields = {
+      outstanding_balance: 100_000,
+      installment_frequency: 'monthly',
+      annual_rate: 5,
+      installment_amount: 785,
+      remaining_term: 15.17,
+      remaining_term_unit: 'years',
+    }
+    expect(loanPairOutcome(loan)).toBeUndefined()
+    expect(loanPairOutcome({ ...loan, remaining_term: 15.25 })).toEqual({
+      kind: 'repaid_early',
+      installment: 182,
+      of: 183,
+    })
+  })
+
   it('says nothing for a loan it cannot schedule', () => {
     expect(loanPairOutcome({ ...mortgage, outstanding_balance: undefined })).toBeUndefined()
     expect(loanPairOutcome({ ...mortgage, remaining_term: undefined })).toBeUndefined()
+  })
+})
+
+describe('loanPairNote', () => {
+  it('shows what typed figures lead to on a recorded loan', () => {
+    const l = { ...mortgage, annual_rate: 5 }
+    expect(loanPairNote(l, openLoanPair(l, 'recorded'))).toEqual({
+      kind: 'final_payment',
+      amount: 94039.35,
+    })
+  })
+
+  it('shows nothing while the calculated side fits', () => {
+    const l = { ...mortgage }
+    const state = toggleLoanPair(l, openLoanPair(l, 'recorded'))
+    expect(l.installment_amount).toBe(2012.91)
+    expect(loanPairNote(l, state)).toBeUndefined()
+  })
+
+  it('shows the last payment when the term can no longer be calculated', () => {
+    const l: LoanPairFields = {
+      outstanding_balance: 391_949,
+      installment_frequency: 'monthly',
+      annual_rate: 4.5,
+      installment_amount: undefined,
+      remaining_term: undefined,
+    }
+    let state = openLoanPair(l, 'recorded')
+    l.installment_amount = 2013.45
+    state = editLoanPair(l, state, 'amount')
+    expect(l.remaining_term).toBe(29.15)
+
+    // At 8% the installment no longer covers the interest, so no term fits it.
+    l.annual_rate = 8
+    state = editLoanPair(l, state)
+    expect(l.remaining_term).toBe(29.15)
+    expect(loanPairNote(l, state)).toEqual({ kind: 'final_payment', amount: 1224274.37 })
+  })
+
+  it('shows nothing on a designed loan', () => {
+    const l = { ...mortgage, annual_rate: 5 }
+    expect(loanPairNote(l, openLoanPair(l, 'designed'))).toBeUndefined()
   })
 })

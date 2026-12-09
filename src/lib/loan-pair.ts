@@ -29,9 +29,9 @@ export type LoanPairAnchor = LoanPairSide
 
 /**
  * What the form's user is doing. A loan being designed (one a projection takes
- * on) has an installment and a term that follow each other, since the user is
- * choosing them. A loan being recorded (financial data, and existing debt in a
- * projection) has figures that come from a statement, so each stays as typed.
+ * on) has an installment and a term that follow each other. A loan being
+ * recorded (financial data, and existing debt in a projection) keeps both as
+ * typed.
  */
 export type LoanPairMode = 'designed' | 'recorded'
 
@@ -41,9 +41,28 @@ export interface LoanPairState {
   linked: boolean
   /**
    * The side that is kept, so the other is the one calculated: the side typed
-   * last. Undefined on a new recorded loan until one side is typed.
+   * last. Undefined on a recorded loan until one side is typed, and again once
+   * that side is cleared.
    */
   kept: LoanPairSide | undefined
+}
+
+type LoanPairFigures = { installment_amount?: number; remaining_term?: number }
+
+function filled(loan: LoanPairFigures, side: LoanPairSide): boolean {
+  return ((side === 'amount' ? loan.installment_amount : loan.remaining_term) ?? 0) > 0
+}
+
+/**
+ * The side a request to link the pair keeps: the only one filled, else the
+ * one typed last, else the term. Undefined when neither is filled.
+ */
+function keptOnRequest(loan: LoanPairFigures, state: LoanPairState): LoanPairSide | undefined {
+  const amount = filled(loan, 'amount')
+  const term = filled(loan, 'term')
+  if (!amount && !term) return undefined
+  if (amount !== term) return amount ? 'amount' : 'term'
+  return state.kept ?? 'term'
 }
 
 function round2(value: number): number {
@@ -87,12 +106,9 @@ export function rederiveLoanPair(loan: LoanPairFields, anchor: LoanPairAnchor): 
  * from its term. A recorded loan keeps what is stored; only one with neither
  * side yet, a new loan, has the first side typed fill the other.
  */
-export function openLoanPair(
-  loan: { installment_amount?: number; remaining_term?: number },
-  mode: LoanPairMode,
-): LoanPairState {
+export function openLoanPair(loan: LoanPairFigures, mode: LoanPairMode): LoanPairState {
   if (mode === 'designed') return { mode, linked: true, kept: 'term' }
-  const blank = !loan.installment_amount && !loan.remaining_term
+  const blank = !filled(loan, 'amount') && !filled(loan, 'term')
   return { mode, linked: blank, kept: undefined }
 }
 
@@ -102,8 +118,8 @@ export function openLoanPair(
  * frequency, unit or interest options). Writes the calculated side in place
  * and returns the pair's new state.
  *
- * Typing into the calculated side of a recorded loan unlinks the pair, so both
- * figures stay as typed from then on.
+ * Typing into the calculated side of a recorded loan, or clearing it, unlinks
+ * the pair. A side that is cleared is no longer the one kept.
  */
 export function editLoanPair(
   loan: LoanPairFields,
@@ -112,28 +128,34 @@ export function editLoanPair(
 ): LoanPairState {
   let next = state
   if (edited !== undefined) {
-    const typedOverCalculated =
-      state.mode === 'recorded' && state.kept !== undefined && state.kept !== edited
-    next = { ...state, kept: edited, linked: state.linked && !typedOverCalculated }
+    const recorded = state.mode === 'recorded'
+    const typedOverCalculated = recorded && state.kept !== undefined && state.kept !== edited
+    const cleared = recorded && !filled(loan, edited)
+    const keptAfterClearing = state.kept === edited ? undefined : state.kept
+    next = {
+      ...state,
+      kept: cleared ? keptAfterClearing : edited,
+      linked: state.linked && !typedOverCalculated,
+    }
   }
   if (next.linked && next.kept !== undefined) rederiveLoanPair(loan, next.kept)
   return next
 }
 
 /**
- * Links or unlinks a recorded loan's pair on request. Linking recalculates the
- * side that was not typed last (the installment when neither was), and it
- * follows from then on.
+ * Links or unlinks a recorded loan's pair on request. Linking calculates the
+ * side that is empty, or the one that was not typed last when both are filled
+ * (the installment when neither was typed), and it follows from then on. With
+ * neither filled, the first one typed fills the other.
  */
 export function toggleLoanPair(loan: LoanPairFields, state: LoanPairState): LoanPairState {
   if (state.linked) return { ...state, linked: false }
-  const next: LoanPairState = { ...state, linked: true, kept: state.kept ?? 'term' }
-  return editLoanPair(loan, next)
+  return editLoanPair(loan, { ...state, linked: true, kept: keptOnRequest(loan, state) })
 }
 
 /** The side a request to link the pair would calculate. */
-export function calculatedSide(state: LoanPairState): LoanPairSide {
-  return other(state.kept ?? 'term')
+export function calculatedSide(loan: LoanPairFigures, state: LoanPairState): LoanPairSide {
+  return other(keptOnRequest(loan, state) ?? 'term')
 }
 
 /**
@@ -144,15 +166,15 @@ export type LoanPairOutcome =
   | { kind: 'repaid_early'; installment: number; of: number }
   | { kind: 'final_payment'; amount: number }
 
-/** A schedule longer than this is not walked: the note is not worth the wait. */
+/** The longest schedule `loanPairOutcome` walks. */
 const MAX_OUTCOME_PERIODS = 6000
 
 /**
- * Where a loan's installment and term disagree by a whole installment or more.
- * The projection pays the installment each period and whatever is owed in the
- * last one, so an installment too high repays the loan early and one too low
- * leaves a larger last payment. Undefined when the figures agree, or cannot
- * be scheduled (no balance or no term).
+ * Where a loan's installment and term disagree. The projection pays the
+ * installment each period and whatever is owed in the last one. An installment
+ * too high repays the loan at least one period before its term ends; one too
+ * low leaves a last payment of more than two installments. Undefined when the
+ * figures agree, or cannot be scheduled (no balance or no term).
  */
 export function loanPairOutcome(loan: LoanPairFields): LoanPairOutcome | undefined {
   const liability = {
@@ -172,7 +194,8 @@ export function loanPairOutcome(loan: LoanPairFields): LoanPairOutcome | undefin
   // periods is paid in the next whole number, the last one settling the rest.
   const perYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const years = liability.remaining_term / (liability.remaining_term_unit === 'months' ? 12 : 1)
-  const count = Math.ceil(new Decimal(years).mul(perYear).toDecimalPlaces(9).toNumber())
+  const periods = new Decimal(years).mul(perYear).toDecimalPlaces(9).toNumber()
+  const count = Math.ceil(periods)
   if (count > MAX_OUTCOME_PERIODS) return undefined
 
   const rate = installmentPeriodRate(liability)
@@ -180,8 +203,12 @@ export function loanPairOutcome(loan: LoanPairFields): LoanPairOutcome | undefin
   let balance = new Decimal(liability.outstanding_balance)
   for (let paid = 1; paid < count; paid++) {
     const due = balance.plus(balance.mul(rate))
-    if (due.lessThanOrEqualTo(installment))
-      return { kind: 'repaid_early', installment: paid, of: count }
+    if (due.lessThanOrEqualTo(installment)) {
+      // A part period left over is not a period early.
+      return paid + 1 <= periods
+        ? { kind: 'repaid_early', installment: paid, of: count }
+        : undefined
+    }
     balance = due.minus(installment)
   }
   const last = balance.plus(balance.mul(rate))
@@ -189,4 +216,16 @@ export function loanPairOutcome(loan: LoanPairFields): LoanPairOutcome | undefin
     return { kind: 'final_payment', amount: round2(last.toNumber()) }
   }
   return undefined
+}
+
+/**
+ * The line under the two fields: the outcome of a recorded loan's figures. A
+ * calculated side fits the other, so it shows only for figures typed apart or
+ * a side that could not be calculated.
+ */
+export function loanPairNote(
+  loan: LoanPairFields,
+  state: LoanPairState,
+): LoanPairOutcome | undefined {
+  return state.mode === 'recorded' ? loanPairOutcome(loan) : undefined
 }

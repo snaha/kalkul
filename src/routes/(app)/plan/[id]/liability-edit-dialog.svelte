@@ -440,7 +440,7 @@
         onValueChange={onInstallmentAmountChange}
       />
     </div>
-    <LoanPairLink {pair} onToggle={() => (pair = toggleLoanPair(form, pair))} />
+    <LoanPairLink loan={form} {pair} onToggle={() => (pair = toggleLoanPair(form, pair))} />
     <div class="flex flex-1 flex-col gap-2">
       <Label for="{uid}-term">
         {imported ? $_('page.setup.liabilities.remainingTerm') : $_('page.plan.term')}
