@@ -1,3 +1,4 @@
+import { liabilityStartsAt, monthIndex } from '$lib/plan-projection'
 import { type PlanRange, timingWithinPlan } from '$lib/plan-range'
 import {
   type CashFlowStart,
@@ -37,12 +38,28 @@ export function payOffWithinPlan(range: PlanRange, f: PayOffTiming): boolean {
 }
 
 /**
+ * Whether a pay-off date falls before the month the loan starts in: the month
+ * of a start date, the birthday month of a start age, the current month for
+ * 'now'. False while the pay-off or the start has no date.
+ */
+export function payOffBeforeStart(range: PlanRange, f: LiabilityTiming): boolean {
+  if (f.pay_off !== 'at_specific_date') return false
+  if (f.pay_off_year === undefined || f.pay_off_month === undefined) return false
+  const birth =
+    range.birthYear === undefined
+      ? undefined
+      : { year: range.birthYear, month: range.birthMonth ?? 1 }
+  const startsAt = liabilityStartsAt(f, birth)
+  return startsAt !== undefined && monthIndex(f.pay_off_year, f.pay_off_month) < startsAt
+}
+
+/**
  * Whether a loan's start and pay-off are filled in and can take effect in the
  * plan (docs/product/projections.md, "A loan follows its start and pay-off
  * month"). A start has to fall by the plan's last year, and a pay-off on a
- * date needs its year and month and has to pass `payOffWithinPlan`. Existing
- * debt has no start: one left on it is neither shown nor read, so it is not
- * checked.
+ * date needs its year and month, has to pass `payOffWithinPlan` and cannot be
+ * before the loan's start month. Existing debt has no start: one left on it
+ * is not checked.
  */
 export function liabilityTimingValid(
   range: PlanRange,
@@ -56,7 +73,7 @@ export function liabilityTimingValid(
   const payOffComplete =
     f.pay_off !== 'at_specific_date' ||
     (f.pay_off_year !== undefined && f.pay_off_month !== undefined)
-  return startValid && payOffComplete && payOffWithinPlan(range, f)
+  return startValid && payOffComplete && payOffWithinPlan(range, f) && !payOffBeforeStart(range, f)
 }
 
 type StartTiming = Pick<LiabilityTiming, 'start' | 'start_year' | 'start_month' | 'start_age'>

@@ -609,7 +609,7 @@ export const interestTypeSchema = z.enum(['compound', 'simple'])
 export const compoundingFrequencySchema = z.enum(['daily', 'monthly', 'yearly'])
 
 // When a liability is settled. Absent (or 'at_term') amortizes it for its whole
-// term; 'at_specific_date' pays whatever is left in that year.
+// term; 'at_specific_date' pays whatever is left in that month.
 export const liabilityPayOffSchema = z.enum(['at_term', 'at_specific_date'])
 
 export const profileTangibleAssetSchema = z
@@ -709,13 +709,13 @@ export const profileLiabilitySchema = z
     remaining_term: z.number(),
     remaining_term_unit: remainingTermUnitSchema.optional(),
     // Planned timing. An absent start means the loan runs from the plan's first
-    // year (the pre-timing behaviour); a future start defers it until then.
+    // month; a later start defers it until its month.
     start: cashFlowStartSchema.optional(),
     start_year: z.number().optional(),
     start_month: z.number().optional(),
     start_age: z.number().optional(),
     // When the loan is settled. Absent/'at_term' amortizes for the whole term;
-    // 'at_specific_date' pays the remaining balance off in that year.
+    // 'at_specific_date' pays the remaining balance off in that month.
     pay_off: liabilityPayOffSchema.optional(),
     pay_off_year: z.number().optional(),
     pay_off_month: z.number().optional(),

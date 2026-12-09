@@ -3596,7 +3596,7 @@ describe("the plan's own copy", () => {
 })
 
 describe('liability start and pay-off', () => {
-  it('defers a liability until its planned start year', () => {
+  it('defers a liability until its planned start month', () => {
     const liabilities: ProfileLiability[] = [
       {
         id: 'l1',
@@ -3747,7 +3747,7 @@ describe('liability start and pay-off', () => {
     expect(result.map((r) => r.cash)).toEqual(result.map((r) => r.liabilities))
   })
 
-  it('settles the remaining balance in the planned pay-off year', () => {
+  it('settles the remaining balance in the planned pay-off month', () => {
     const liabilities: ProfileLiability[] = [
       {
         id: 'l1',
@@ -3770,7 +3770,7 @@ describe('liability start and pay-off', () => {
   })
 })
 
-describe('a loan follows its start and pay-off month (#456)', () => {
+describe('a loan follows its start and pay-off month', () => {
   // 1,200 at 0%, 100 a month for a year.
   const monthly: ProfileLiability = {
     id: 'l1',
@@ -3882,7 +3882,7 @@ describe('a loan follows its start and pay-off month (#456)', () => {
 
   it('borrows and repays a loan paid off in the month it starts', () => {
     // An interest-only loan taken out and paid off in June 2027 pays one
-    // installment of 10 and the 1,000, not a year of interest first.
+    // installment of 10 and the 1,000.
     const liabilities: ProfileLiability[] = [
       {
         ...interestOnly,
@@ -3936,6 +3936,32 @@ describe('a loan follows its start and pay-off month (#456)', () => {
     // Half a year at 12% compounded yearly: 1,000 x (1.12^0.5 - 1) = 58.30.
     const compound: ProfileLiability = { ...yearly, interest_type: 'compound' }
     expect(yearlyPaidOffIn(6, compound)[0].totalInstallments).toBeCloseTo(1058.3, 2)
+  })
+
+  it('charges the interest of the part period when a sale settles the loan', () => {
+    // An asset worth 5,000 with 1,000 owed, sold in June 2025: the sale pays
+    // the 1,000 and six months of the year's 120.
+    const tangible_assets: ProfileTangibleAsset[] = [
+      {
+        id: 't1',
+        name: 'House',
+        value: 5000,
+        status: 'financed',
+        outstanding_balance: 1000,
+        installment_frequency: 'yearly',
+        annual_rate: 12,
+        interest_type: 'simple',
+        installment_amount: 120,
+        remaining_term: 10,
+        sale: 'at_specific_date',
+        sale_year: 2025,
+        sale_month: 6,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ tangible_assets }))
+    expect(result[0].totalInstallments).toBe(1060)
+    expect(result[0].cash).toBe(3940)
+    expect(result[0].netWorth).toBe(3940)
   })
 
   // Debt the user already carries: 1,000 at 0%, 10 a month.

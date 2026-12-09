@@ -11,7 +11,12 @@
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import { liabilityTimingValid, payOffWithinPlan, storedLiabilityStart } from '$lib/liability-form'
+  import {
+    liabilityTimingValid,
+    payOffBeforeStart,
+    payOffWithinPlan,
+    storedLiabilityStart,
+  } from '$lib/liability-form'
   import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
   import { planRangeOf, planYearOptions } from '$lib/plan-range'
@@ -85,7 +90,7 @@
       remaining_term: undefined,
       remaining_term_unit: 'years',
       // New liabilities start "Now" per the Figma; an absent start on stored
-      // data keeps meaning "from the plan's first year".
+      // data means "from the plan's first month".
       start: 'now',
       start_year: undefined,
       start_month: undefined,
@@ -118,7 +123,7 @@
     f.pay_off_month = src.pay_off_month
     // Legacy rows omit interest_type (the engine then compounds at the
     // installment frequency); a stored compounding frequency means they were
-    // compound, otherwise simple is the exact equivalent.
+    // compound, the rest are shown as simple.
     f.interest_type = src.interest_type ?? (src.compounding_frequency ? 'compound' : 'simple')
     f.compounding_frequency = src.compounding_frequency
     return f
@@ -191,9 +196,10 @@
     rederiveFromAnchor()
   }
 
-  // Nothing is paid off before the plan begins: a pay-off dated before its
-  // first month is said so under the field, and cannot be saved.
+  // A pay-off dated before the plan's first month or before the loan's own
+  // start month is said so under the field, and cannot be saved.
   const payOffBeforePlan = $derived(!payOffWithinPlan(range, form))
+  const payOffBeforeLoanStart = $derived(payOffBeforeStart(range, form))
 
   const canSave = $derived(
     (form.outstanding_balance ?? 0) > 0 &&
@@ -261,6 +267,8 @@
             values: { start: `${months[range.startMonth - 1].label} ${range.startYear}` },
           })}
         </p>
+      {:else if payOffBeforeLoanStart}
+        <p class="text-xs text-destructive">{$_('validation.pay_off_before_start')}</p>
       {/if}
     {:else}
       <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">

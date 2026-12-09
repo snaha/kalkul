@@ -713,8 +713,8 @@ function plannedStartsAt(
  * planned start and runs from the plan's first month. 'now' is the real-world
  * current month, as for a cash flow.
  */
-function liabilityStartsAt(
-  liability: ProfileLiability,
+export function liabilityStartsAt(
+  liability: Pick<ProfileLiability, 'start' | 'start_year' | 'start_month' | 'start_age'>,
   birth: Birth | undefined,
 ): number | undefined {
   if (liability.start === undefined) return undefined
@@ -1399,10 +1399,7 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
     ]),
   ])
 
-  // A financed asset's loan only runs while the asset is owned: it starts at
-  // the purchase year and a sale settles whatever is left. A standalone
-  // liability runs from its planned start (or plan year one when unset) to its
-  // planned pay-off (or its whole term when unset).
+  // The loan of each financed asset.
   const tangibleAssetLiabilities = tangibleAssets
     .map((asset) => ({ asset, liability: financingToLiability(asset) }))
     .filter(
@@ -1413,11 +1410,11 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
   const planEndsAt = monthIndex(endYear, 12)
   // A liability the plan was created with is debt the user already carries,
   // however the plan has edited it since: it is owed from the plan's first
-  // month, so a start on it is not read (#458), and a pay-off dated before
-  // that month settles it there instead of making it vanish unpaid. Any other
-  // is a loan the plan takes on, which runs from the month of its planned
-  // start (the plan's first month when unset or earlier). Either is settled
-  // in the month of a planned pay-off.
+  // month, a start on it is not read, and a pay-off dated before that month
+  // settles it there. Any other is a loan the plan takes on, which runs from
+  // the month of its planned start (the plan's first month when unset or
+  // earlier). Either is settled in the month of a planned pay-off (its whole
+  // term when unset).
   const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
     const existing = currentDebtIds.has(liability.id)
