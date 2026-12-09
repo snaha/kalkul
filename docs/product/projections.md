@@ -126,6 +126,9 @@ Interest that is not paid joins what is owed at the end of its installment
 period and earns interest from then on, on a "Simple" loan as well. How fast
 an unpaid loan grows therefore depends on its installment frequency: 1,000 at
 10% owes 1,100 after a year on a yearly cadence and 1,104.71 on a monthly one.
+A "Compound" loan with its own compounding frequency grows at that frequency
+instead: compounded yearly, the same loan owes 1,100 after a year on monthly
+installments.
 
 A loan that is never paid down is repaid by giving it an end: a planned
 pay-off date in a plan, which settles what is owed then, interest included, or

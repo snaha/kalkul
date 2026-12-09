@@ -313,7 +313,8 @@ installments. The dashboard's carried-forward balances follow the same rule.
 balance entered, as `docs/product/runway.md` states. Unpaid interest joins the
 balance once per installment period, on simple interest too, so an unpaid
 loan grows faster on a monthly cadence than on a yearly one (1,104.71 against
-1,100 on 1,000 at 10%); that is how the engine already treated an installment
+1,100 on 1,000 at 10%), unless it is compound with its own compounding
+frequency; that is how the engine already treated an installment
 below the interest, and it is listed in `projections.md` as an open question.
 
 **Supersedes.** Nothing written; the engine's unstated reading of a term of 0

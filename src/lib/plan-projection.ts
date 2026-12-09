@@ -566,7 +566,7 @@ function simulateLiability(
 
   let balance = new Decimal(liability.outstanding_balance)
   // A loan without a term has no scheduled end: it is paid until nothing is
-  // owed (#457), and with no installment either it only accrues its interest.
+  // owed, and with no installment either it only accrues its interest.
   let periodsRemaining = hasOpenTerm(liability)
     ? Infinity
     : remainingTermPeriods(liability.remaining_term, liability.remaining_term_unit, periodsPerYear)
