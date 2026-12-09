@@ -515,7 +515,7 @@ export function termYearsForLoan(
 
 /**
  * How many whole scheduled installments a loan has left, in the unit its term
- * is stated in. Rounded because carrying a loan forward writes the term back as
+ * is stated in; Infinity for a loan without a term. Rounded because carrying a loan forward writes the term back as
  * a fraction of a year (whole installments over the periods per year), and
  * binary floating point leaves that a hair either side of the whole period
  * count it stands for.

@@ -574,7 +574,9 @@ rather than papering over it.
   range of ages and `timingWithinPlan` in `src/lib/plan-range.ts` an end
   with no month left in the plan.
 - `loanTermSchema` in `src/lib/schemas.ts` types the term: positive or
-  absent. `simulateLiability` in `src/lib/plan-projection.ts` and
+  absent, on a loan and on a snapshot entry alike. `recordedTerm` in
+  `src/lib/snapshots.ts` restores a debt recorded without a term as a loan
+  without one. `simulateLiability` in `src/lib/plan-projection.ts` and
   `amortizeLoan` in `src/lib/current-values.ts` run a loan without one
   open-ended, and `enteredTerm` in `src/lib/loan-pair.ts` is how a form field
   becomes a stored term.

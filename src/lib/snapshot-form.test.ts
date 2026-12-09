@@ -591,6 +591,42 @@ describe('buildSnapshotSections on a date the snapshot does not record', () => {
     expect(saved.tangible_assets).toEqual(estimate.tangible_assets)
     expect(estimate.liabilities?.[0].remaining_term).toBeLessThan(2)
   })
+
+  test('estimates a loan from a snapshot recorded before it had a term', () => {
+    // 5,000 at 50 a month with no term on 2023-01-01; a three-year term was
+    // added by 2026-06-01. 37 installments fell due by 2026-03-01.
+    const history: Profile = {
+      name: 'T',
+      email: 't@example.com',
+      cash_amount: 0,
+      liabilities: [
+        {
+          id: 'l1',
+          name: 'Loan',
+          outstanding_balance: 2_950,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 50,
+          remaining_term: 3,
+        },
+      ],
+      snapshots: [
+        {
+          date: '2023-01-01',
+          cash_amount: 0,
+          liabilities: [{ id: 'l1', outstanding_balance: 5_000 }],
+        },
+        {
+          date: '2026-06-01',
+          cash_amount: 0,
+          liabilities: [{ id: 'l1', outstanding_balance: 2_950, remaining_term: 3 }],
+        },
+      ],
+    }
+    expect(seedSnapshotOn(history, '2026-03-01').liabilities).toEqual([
+      { id: 'l1', outstanding_balance: 3_150 },
+    ])
+  })
 })
 
 describe('openingDate', () => {

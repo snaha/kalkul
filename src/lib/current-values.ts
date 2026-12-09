@@ -240,7 +240,7 @@ function periodsToTerm(
 /** Where a loan stands after part of its schedule has been paid. */
 interface AmortizedLoan {
   outstanding_balance: number
-  /** Absent when the loan has no scheduled end, or has none left. */
+  /** Absent when the loan has no scheduled end, or is paid off. */
   remaining_term: number | undefined
 }
 
@@ -291,12 +291,17 @@ function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): Amort
     periodsRemaining -= 1
   }
 
+  // A term shorter than half a period has no whole installment to take: the
+  // loan keeps it, and the balance it still owes.
+  const termLeft =
+    periodsRemaining > 0
+      ? periodsToTerm(periodsRemaining, periodsPerYear, liability.remaining_term_unit)
+      : balance.greaterThan(0)
+        ? liability.remaining_term
+        : undefined
   return {
     outstanding_balance: Decimal.max(balance, DECIMAL_0).toDecimalPlaces(MONEY_DECIMALS).toNumber(),
-    remaining_term:
-      Number.isFinite(periodsRemaining) && periodsRemaining > 0
-        ? periodsToTerm(periodsRemaining, periodsPerYear, liability.remaining_term_unit)
-        : undefined,
+    remaining_term: Number.isFinite(periodsRemaining) ? termLeft : undefined,
   }
 }
 

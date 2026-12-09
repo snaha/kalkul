@@ -332,12 +332,15 @@ financed asset no longer needs a term. A loan that has run out its term is
 carried forward with no term and nothing owed. Stored data holding a term of
 0 is repaired on load by dropping it.
 
-In a snapshot entry an absent term already meant "not recorded, the loan's
-own term stands". It now also covers "recorded as having no term": rewinding
-to such a snapshot uses the loan's current term, which differs only if a term
-was added since. A separate marker was judged not worth the format.
+In a snapshot entry an absent term means the same: the loan had no term on
+that date. Rewinding to the snapshot restores the loan without a term, also
+when it has been given one since. Reading an absent term as "not recorded,
+the loan's own term stands" was rejected: a term added later would be spread
+over the older, larger balance, and the loan would show as paid off on a
+balloon it never paid. Every writer of a snapshot records the term beside the
+balance, so no entry needs the other reading.
 
-**Supersedes.** The 0 in the entry below; the rule there is unchanged.
+**Supersedes.** The 0 in the entry above; the rule there is unchanged.
 
 ## 2026-11-16 An investment has no Exit field
 

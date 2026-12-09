@@ -32,7 +32,13 @@ export const remainingTermUnitSchema = z.enum(['years', 'months'])
 
 // How long a loan still runs, in `remaining_term_unit`. Absent means the loan
 // has no scheduled end (docs/product/projections.md); a term is never 0.
-const loanTermSchema = z.number().positive().optional()
+const loanTermSchema = z
+  .number()
+  .positive()
+  .optional()
+  .describe(
+    'How long the loan still runs, in remaining_term_unit. Left out for a loan with no scheduled end, which is paid until nothing is owed; never 0.',
+  )
 
 export const planStartTypeSchema = z.enum(['now', 'at_specific_date'])
 
@@ -215,11 +221,7 @@ function repairZeroMonths(item: unknown): void {
   }
 }
 
-/**
- * Drops a loan term stored as 0 or less. "No term" used to be written as 0 and
- * is now an absent term, which is all `loanTermSchema` accepts besides a
- * positive one.
- */
+/** Drops a loan term stored as 0 or less: `loanTermSchema` accepts a positive term or none. */
 function repairLoanTerms(owner: unknown): void {
   if (!isRecord(owner)) return
   for (const key of ['liabilities', 'tangible_assets']) {
