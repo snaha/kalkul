@@ -219,7 +219,7 @@ describe('a projection stops at a loan it cannot pay', () => {
   // Everything a loan takes out of cash is an outflow the projection can stop
   // at: an installment, a planned pay-off and the last scheduled payment. The
   // year it stops in is not kept, so a debt is never reduced by money the plan
-  // did not have (#334).
+  // did not have.
   const loan: ProfileLiability = {
     id: 'loan',
     name: 'Loan',
@@ -242,7 +242,7 @@ describe('a projection stops at a loan it cannot pay', () => {
     remaining_term_unit: 'months',
   }
 
-  // 1,000 at 0%, repaid at 250 a year for four years: #334's own loan.
+  // 1,000 at 0%, repaid at 250 a year for four years.
   const yearlyLoan: ProfileLiability = {
     ...loan,
     installment_frequency: 'yearly',
@@ -250,9 +250,38 @@ describe('a projection stops at a loan it cannot pay', () => {
     remaining_term: 4,
   }
 
-  it('stops at the first installment of a plan with no cash (#334)', () => {
-    // Carrying on, the debt went 750, 500, 250 with cash at 0 all along.
+  it('stops at the first installment of a plan with no cash', () => {
     const run = stopping(makePlan(), makeProfile({ liabilities: [yearlyLoan] }))
+    expect(run.error).toEqual({
+      year: 2025,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+    expect(run.years).toEqual([])
+  })
+
+  it('stops at the first installment once the loan it borrowed has bought a car', () => {
+    // The plan borrows 1,000 in January 2025 and spends it on a car in March.
+    const run = stopping(
+      makePlan({
+        liabilities: [
+          { ...yearlyLoan, start: 'at_specific_date', start_year: 2025, start_month: 1 },
+        ],
+        tangible_assets: [
+          {
+            id: 'car',
+            name: 'Car',
+            value: 1000,
+            status: 'fully_owned',
+            purchase: 'at_specific_date',
+            purchase_year: 2025,
+            purchase_month: 3,
+          },
+        ],
+      }),
+      makeProfile(),
+    )
     expect(run.error).toEqual({
       year: 2025,
       month: 12,
