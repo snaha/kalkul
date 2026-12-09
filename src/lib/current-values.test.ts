@@ -177,7 +177,7 @@ describe('getCurrentProfile', () => {
     expect(current.tangible_assets?.[0].remaining_term).toBe(24.58)
   })
 
-  test("takes a loan's final balloon out of cash (#374)", () => {
+  test("takes a loan's final balloon out of cash", () => {
     // 1,000,000 with no installment, due in three months: the whole balance is
     // the last scheduled payment, and it falls inside the window.
     const profile: Profile = {
@@ -203,7 +203,7 @@ describe('getCurrentProfile', () => {
     expect(current.cash_amount).toBe(4_000_000)
   })
 
-  test("takes a financed asset's final balloon out of cash (#374)", () => {
+  test("takes a financed asset's final balloon out of cash", () => {
     const profile: Profile = {
       name: 'Alice',
       email: 'a@example.com',
@@ -230,8 +230,8 @@ describe('getCurrentProfile', () => {
   })
 
   test('stops charging cash once a loan is paid off inside the window', () => {
-    // 400 left at 200 a month: two installments (with a little interest) clear
-    // it, and the other three months of the window cost nothing.
+    // 400 left at 200 a month and 0%: two installments clear it, and the other
+    // three months of the window cost nothing.
     const profile: Profile = {
       ...PROFILE,
       incomes: [],

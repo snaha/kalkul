@@ -250,10 +250,8 @@ interface LoanCarry {
  * Only whole periods count — a part-paid month leaves the balance where the
  * last installment put it.
  *
- * `paid` is the sum of those payments, the final balloon included. Cash pays
- * exactly that, so the debt and the cash side of a loan cannot drift apart
- * (#374): a balloon comes out of cash, and a loan that pays off partway
- * through the window stops costing anything.
+ * `paid` is the sum of those payments, the final balloon included, and is what
+ * cash is charged.
  */
 function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): LoanCarry {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
@@ -327,12 +325,7 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
   // Every flow runs for the whole elapsed window at today's rates.
   const flows = annualFlows(profile)
 
-  // Every balance after its own movement and before the transfers: cash after
-  // the flows running on it, each investment after its growth. Growth first,
-  // then the transfers over it — the order the projection's year loop uses, so
-  // a contribution does not compound in the same window it arrives in.
-  // Each loan after the payments that fell due in the window. What they paid
-  // comes out of cash, final balloon included.
+  // Each loan after the payments that fell due, summed in `loanPayments`.
   let loanPayments = DECIMAL_0
   const carryLoan = (loan: ProfileLiability): AmortizedLoan => {
     const carry = amortizeLoan(loan, yearFraction)
@@ -350,6 +343,10 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
     return financing ? { ...asset, ...carryLoan(financing) } : asset
   })
 
+  // Every balance after its own movement and before the transfers: cash after
+  // the flows running on it, each investment after its growth. Growth first,
+  // then the transfers over it — the order the projection's year loop uses, so
+  // a contribution does not compound in the same window it arrives in.
   const before = new Map<string, Decimal>([
     [
       CASH_ENDPOINT,
@@ -363,9 +360,9 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
     ]),
   ])
   const after = settleTransfers(before, flows.transfers, yearFraction)
-  // Cash outrun by expenses and loan payments stops at zero rather than going into overdraft —
-  // the shortfall is not modelled as debt. Transfers never take a balance
-  // below zero on their own; see `settleTransfers`.
+  // Cash outrun by expenses and loan payments stops at zero rather than going
+  // into overdraft — the shortfall is not modelled as debt. Transfers never
+  // take a balance below zero on their own; see `settleTransfers`.
   const balance = (id: string) =>
     Decimal.max(after.get(id) ?? DECIMAL_0, DECIMAL_0)
       .toDecimalPlaces(MONEY_DECIMALS)

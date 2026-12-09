@@ -166,9 +166,7 @@ function impliedLiquidGrowth(profile: Profile, today: Date, fallback = 0.06): nu
     ...profile,
     snapshots: [captureSnapshot(profile, toDateOnlyString(today))],
   }
-  // A day past the anniversary: the carry-forward counts whole installment
-  // periods of a 365.25-day year, so the twelfth monthly installment lands on
-  // day 366, and a year's growth should hold all twelve.
+  // A day past the anniversary, when twelve monthly installments have been paid.
   const aYearOn = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate() + 1)
   const growth = liquidTotal(getCurrentProfile(seeded, aYearOn)) / current - 1
   // A shrinking profile is fine to draw; a factor at or below zero is not.

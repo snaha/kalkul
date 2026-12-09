@@ -148,8 +148,7 @@ export function getSavingsRate(profile: Profile): SavingsRate | undefined {
 // service is a non-optional outflow, so FI %/runway count it alongside
 // living expenses.
 //
-// A loan is only serviced while it still has a balance — the same gate the
-// dashboard's cash accrual applies in `current-values.ts`. A paid-off loan whose
+// A loan is only serviced while it still has a balance. A paid-off loan whose
 // installment was never cleared out would otherwise drain phantom money from
 // the savings rate, FI % and runway.
 export function getAnnualDebtServiceTotal(profile: Profile): number {
