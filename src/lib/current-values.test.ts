@@ -148,6 +148,9 @@ describe('getCurrentProfile', () => {
     const current = getCurrentProfile(profile, TODAY)
     expect(current.liabilities?.[0].outstanding_balance).toBe(0)
     expect(current.liabilities?.[0].remaining_term).toBe(0)
+    // 15,000 + 24,000 × 3.4989733 − 35 installments of 100 − a last one of
+    // 3,193.50.
+    expect(current.cash_amount).toBe(92_282)
   })
 
   test("amortizes a financed asset's debt while leaving its value alone", () => {
@@ -238,6 +241,90 @@ describe('getCurrentProfile', () => {
     const current = getCurrentProfile(profile, TODAY)
     expect(current.liabilities?.[0].outstanding_balance).toBe(0)
     expect(current.cash_amount).toBe(14_600)
+  })
+
+  test('charges cash the interest a loan paid along with its principal', () => {
+    // 12% simple is 1% a period. No installment, so the balance grows to
+    // 12,120, then 12,241.20, and the third and last period pays 12,363.612.
+    const profile: Profile = {
+      name: 'Alice',
+      email: 'a@example.com',
+      cash_amount: 20_000,
+      liabilities: [
+        {
+          id: 'l1',
+          name: 'Bullet loan',
+          outstanding_balance: 12_000,
+          installment_frequency: 'monthly',
+          annual_rate: 12,
+          interest_type: 'simple',
+          installment_amount: 0,
+          remaining_term: 3,
+          remaining_term_unit: 'months',
+        },
+      ],
+      snapshots: [{ date: SNAPSHOT_DATE, cash_amount: 20_000 }],
+    }
+    const current = getCurrentProfile(profile, TODAY)
+    expect(current.liabilities?.[0].outstanding_balance).toBe(0)
+    expect(current.cash_amount).toBe(7_636)
+  })
+
+  describe('a monthly installment of 1,000', () => {
+    const profile: Profile = {
+      name: 'Alice',
+      email: 'a@example.com',
+      cash_amount: 100_000,
+      liabilities: [
+        {
+          id: 'l1',
+          name: 'Loan',
+          outstanding_balance: 120_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 1_000,
+          remaining_term: 10,
+        },
+      ],
+      snapshots: [{ date: SNAPSHOT_DATE, cash_amount: 100_000 }],
+    }
+
+    test('costs nothing 30 days on', () => {
+      const current = getCurrentProfile(profile, new Date(2026, 0, 31))
+      expect(current.cash_amount).toBe(100_000)
+      expect(current.liabilities?.[0].outstanding_balance).toBe(120_000)
+    })
+
+    test('is paid 31 days on', () => {
+      const current = getCurrentProfile(profile, new Date(2026, 1, 1))
+      expect(current.cash_amount).toBe(99_000)
+      expect(current.liabilities?.[0].outstanding_balance).toBe(119_000)
+    })
+  })
+
+  test('floors cash at zero when the loan payments outrun it', () => {
+    // Balloons of 1,000 and 700 fell due against 500 of cash.
+    const balloon = {
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 0,
+      remaining_term: 3,
+      remaining_term_unit: 'months',
+    } as const
+    const profile: Profile = {
+      name: 'Alice',
+      email: 'a@example.com',
+      cash_amount: 500,
+      liabilities: [
+        { ...balloon, id: 'l1', name: 'First loan', outstanding_balance: 1_000 },
+        { ...balloon, id: 'l2', name: 'Second loan', outstanding_balance: 700 },
+      ],
+      snapshots: [{ date: SNAPSHOT_DATE, cash_amount: 500 }],
+    }
+    const current = getCurrentProfile(profile, TODAY)
+    expect(current.cash_amount).toBe(0)
+    expect(current.liabilities?.[0].outstanding_balance).toBe(0)
+    expect(current.liabilities?.[1].outstanding_balance).toBe(0)
   })
 
   test('floors a liability that pays off inside the window at zero', () => {
