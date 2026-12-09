@@ -1,7 +1,7 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n'
 
-  import { type LoanPairFields, type LoanPairState, loanPairOutcome } from '$lib/loan-pair'
+  import { type LoanPairFields, type LoanPairState, loanPairNote } from '$lib/loan-pair'
 
   interface Props {
     loan: LoanPairFields
@@ -11,10 +11,7 @@
 
   let { loan, pair, formatCurrency }: Props = $props()
 
-  // Only figures typed apart can disagree: a calculated side always fits.
-  let outcome = $derived(
-    pair.mode === 'recorded' && !pair.linked ? loanPairOutcome(loan) : undefined,
-  )
+  let outcome = $derived(loanPairNote(loan, pair))
 </script>
 
 {#if outcome?.kind === 'final_payment'}
