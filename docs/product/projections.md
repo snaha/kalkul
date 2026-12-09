@@ -332,6 +332,16 @@ with the income, expenses and installments of the days in between,
 investments with their growth and transfers, loans paid down. So no day falls
 between its balances and the first month it pays, and none is counted twice.
 
+Carrying forward pays each loan out of cash. A loan follows its schedule over
+the days carried: every installment that fell due is paid, and the last
+scheduled one settles whatever is left, the final balloon. Cash is charged
+exactly what the schedules paid, for standalone loans and the loans behind
+financed assets alike, so a payment that takes a debt down takes the same
+amount out of cash and net worth changes only by the interest. A loan costs
+cash in whole installments: a period that has only partly passed costs
+nothing, and a loan paid off inside the days carried costs nothing after its
+last payment. Income and expenses are carried as a daily rate.
+
 - A recurring income, expense or transfer runs from the start month, even
   when it starts "immediately" or on an earlier date that year.
 - A one-time item dated before the start month does not happen.
@@ -489,8 +499,20 @@ rather than papering over it.
     no cash. The ETF is sold in March 2025, the month the rent starts: nothing
     is flagged and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
 
+18. **A balloon carried forward.** Financial data recorded on 1 January 2026
+    holds 5,000,000 of cash and a loan of 1,000,000 at 0% with no installment
+    and three months left. On 15 May 2026 the dashboard shows the loan at 0
+    and cash at 4,000,000: the balloon left cash when it cleared the debt, and
+    net worth is the 4,000,000 it was in January. The same holds when the
+    1,000,000 is the financing of a flat.
+
 ## Open questions
 
+- Carrying balances forward never lets cash go below 0: when cash cannot cover
+  the loan payments that fell due, it stops at 0 and the loans are still paid
+  down in full, so net worth rises by what cash could not pay. A projection in
+  the same position stops at the month or flags the year. What the dashboard
+  shows instead is not decided (second half of #374).
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
@@ -515,6 +537,9 @@ rather than papering over it.
 
 ## Where this lives in the code
 
+- `getCurrentProfile` and `amortizeLoan` in `src/lib/current-values.ts` carry
+  balances forward; `amortizeLoan` returns what a loan's schedule paid, which
+  is what cash is charged.
 - `createPlan` (`src/lib/plan-defaults.ts`) and `buildCurrentProjectionPlan`
   (`src/lib/current-projection.ts`) take the copy with `snapshotFinancialData`
   (`src/lib/plan-base.ts`), which also holds `isPlanOutdated`.

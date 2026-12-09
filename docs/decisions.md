@@ -302,11 +302,13 @@ paid off partway kept costing cash to the end of the window.
 since the snapshot, the final balloon included, for standalone loans and
 financed assets alike. Income and expenses still accrue as a rate. A loan
 therefore costs cash in whole installments: nothing for a part-elapsed
-period.
+period. The rule is in `docs/product/projections.md`, beside the Current
+projection's opening balances.
 
 **Not decided.** When cash cannot cover the payments it stops at 0 and the
 loans are still paid down in full; a plan in the same position stops or
-flags the year. The second half of #374 stays open.
+flags the year. The second half of #374 stays open, and is listed in
+`projections.md` as an open question.
 
 **Supersedes.** Nothing written; the engine charged debt service as a rate.
 
