@@ -3743,7 +3743,7 @@ describe('liability start and pay-off', () => {
   })
 })
 
-describe('a loan without a term (#457)', () => {
+describe('a loan without a term', () => {
   // 1,000 at 0 %, 250 a year, and no term.
   const loan: ProfileLiability = {
     id: 'l1',
@@ -3791,7 +3791,7 @@ describe('a loan without a term (#457)', () => {
     expect(result.map((r) => Math.round(r.cash))).toEqual([1000, 1000, 1000, 1000, 1000, 1000])
   })
 
-  it('adds unpaid interest once per installment period, whatever the interest type', () => {
+  it('adds unpaid interest once per installment period, on simple interest too', () => {
     // The same loan on a monthly cadence adds 10 % / 12 of what is owed every
     // month, so the unpaid interest earns interest twelve times a year:
     // 1,000 x (1 + 0.1 / 12)^12 = 1,104.71, on simple interest too.
@@ -3801,6 +3801,25 @@ describe('a loan without a term (#457)', () => {
     expect(owedAfterAYear({ installment_frequency: 'monthly' })).toBeCloseTo(1104.71, 2)
     expect(
       owedAfterAYear({ installment_frequency: 'monthly', interest_type: 'simple' }),
+    ).toBeCloseTo(1104.71, 2)
+  })
+
+  it('adds unpaid interest at its own compounding frequency when compound', () => {
+    const owedAfterAYear = (overrides: Partial<ProfileLiability>) =>
+      project({ ...plan, liabilities: [{ ...unpaid, ...overrides }] }, makeProfile())[0].liabilities
+    expect(
+      owedAfterAYear({
+        installment_frequency: 'monthly',
+        interest_type: 'compound',
+        compounding_frequency: 'yearly',
+      }),
+    ).toBeCloseTo(1100, 2)
+    expect(
+      owedAfterAYear({
+        installment_frequency: 'yearly',
+        interest_type: 'compound',
+        compounding_frequency: 'monthly',
+      }),
     ).toBeCloseTo(1104.71, 2)
   })
 
