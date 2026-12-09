@@ -335,7 +335,8 @@ of its months.
   sale of a financed asset settles its loan.
 - A pay-off in the month the loan starts borrows and repays it in that month.
   A pay-off before the start means a loan the plan takes on is never taken
-  out.
+  out. The dialog does not accept a pay-off before the start month of a loan
+  the plan takes on.
 - Existing debt is still owed when the plan starts, so a pay-off dated before
   the plan's first month settles it in the first month, after that month's
   installment. The dialog does not accept a pay-off before the plan's first

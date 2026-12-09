@@ -11,7 +11,7 @@
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import { liabilityTimingValid, payOffWithinPlan } from '$lib/liability-form'
+  import { liabilityTimingValid, payOffBeforeStart, payOffWithinPlan } from '$lib/liability-form'
   import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
   import { planRangeOf, planYearOptions } from '$lib/plan-range'
@@ -199,9 +199,10 @@
     rederiveFromAnchor()
   }
 
-  // Nothing is paid off before the plan begins: a pay-off dated before its
-  // first month is said so under the field, and cannot be saved.
+  // A pay-off dated before the plan's first month or before the loan's own
+  // start month is said so under the field, and cannot be saved.
   const payOffBeforePlan = $derived(!payOffWithinPlan(range, form))
+  const payOffBeforeLoanStart = $derived(payOffBeforeStart(range, form))
 
   const canSave = $derived(
     (form.outstanding_balance ?? 0) > 0 &&
@@ -269,6 +270,8 @@
             values: { start: `${months[range.startMonth - 1].label} ${range.startYear}` },
           })}
         </p>
+      {:else if payOffBeforeLoanStart}
+        <p class="text-xs text-destructive">{$_('validation.pay_off_before_start')}</p>
       {/if}
     {:else}
       <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">

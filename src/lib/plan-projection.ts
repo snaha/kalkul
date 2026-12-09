@@ -713,8 +713,8 @@ function plannedStartsAt(
  * planned start and runs from the plan's first month. 'now' is the real-world
  * current month, as for a cash flow.
  */
-function liabilityStartsAt(
-  liability: ProfileLiability,
+export function liabilityStartsAt(
+  liability: Pick<ProfileLiability, 'start' | 'start_year' | 'start_month' | 'start_age'>,
   birth: Birth | undefined,
 ): number | undefined {
   if (liability.start === undefined) return undefined
