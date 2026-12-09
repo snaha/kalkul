@@ -40,10 +40,15 @@ export function payOffWithinPlan(range: PlanRange, f: PayOffTiming): boolean {
 /**
  * Whether a pay-off date falls before the month the loan starts in: the month
  * of a start date, the birthday month of a start age, the current month for
- * 'now'. False while the pay-off or the start has no date.
+ * 'now'. False while the pay-off or the start has no date, and for existing
+ * debt, which has no start.
  */
-export function payOffBeforeStart(range: PlanRange, f: LiabilityTiming): boolean {
-  if (f.pay_off !== 'at_specific_date') return false
+export function payOffBeforeStart(
+  range: PlanRange,
+  f: LiabilityTiming,
+  existingDebt = false,
+): boolean {
+  if (existingDebt || f.pay_off !== 'at_specific_date') return false
   if (f.pay_off_year === undefined || f.pay_off_month === undefined) return false
   const birth =
     range.birthYear === undefined
@@ -73,15 +78,19 @@ export function liabilityTimingValid(
   const payOffComplete =
     f.pay_off !== 'at_specific_date' ||
     (f.pay_off_year !== undefined && f.pay_off_month !== undefined)
-  return startValid && payOffComplete && payOffWithinPlan(range, f) && !payOffBeforeStart(range, f)
+  return (
+    startValid &&
+    payOffComplete &&
+    payOffWithinPlan(range, f) &&
+    !payOffBeforeStart(range, f, existingDebt)
+  )
 }
 
 type StartTiming = Pick<LiabilityTiming, 'start' | 'start_year' | 'start_month' | 'start_age'>
 
 /**
- * The start a saved loan stores. Existing debt stores none, so a start it
- * still carries is dropped on its next save. 'immediately' is what the engine
- * reads from an absent start, so it stores nothing either.
+ * The start fields a saved loan stores: none for existing debt or for
+ * 'immediately', which the engine reads from an absent start.
  */
 export function storedLiabilityStart(
   f: StartTiming,
