@@ -98,7 +98,7 @@ copies.
 
 The engine tells a loan the plan takes on from debt the user already carries by
 one fact: whether the liability's id is in `base.liabilities`. Never by dates
-or names. A new loan pays its balance into cash in the year it starts; existing
+or names. A new loan pays its balance into cash in the month it starts; existing
 debt pays nothing in, however the plan has edited it since.
 
 ### The liabilities breakdown lists every loan
@@ -277,8 +277,8 @@ an age reached in the plan's first year is rejected the same way when no
 month of that year is left before the birthday.
 
 A planned purchase or sale timed by an age happens in the birthday month, so
-a sale at 60 pays for an expense that starts at 60. A standalone loan timed
-by an age is still taken out in January of that year (#456).
+a sale at 60 pays for an expense that starts at 60. A loan the plan takes on
+at an age is taken out in the birthday month too.
 
 ### The projection runs month by month
 
@@ -313,6 +313,24 @@ the month it runs from: monthly every month, yearly in every twelfth month.
 A year's balances are those at the end of its December; its flows are the sum
 of its months.
 
+### A loan follows its start and pay-off month
+
+| UI label | Field / code                                      | Meaning                                   |
+| -------- | ------------------------------------------------- | ----------------------------------------- |
+| Start    | `start`, `start_year`, `start_month`, `start_age` | The month a loan the plan takes on begins |
+| Pay-off  | `pay_off`, `pay_off_year`, `pay_off_month`        | The month the rest of the loan is settled |
+
+- A loan the plan takes on begins in its start month: the given month of a
+  date, the birthday month of an age, the current month for "Now". Its
+  balance is paid into cash that month and its installments fall on their
+  cadence from it, so a monthly loan pays its first installment that month. A
+  start before the plan's first month begins with the plan.
+- A loan with a pay-off date is settled in that month: the installment due
+  that month is paid, then whatever is still owed, interest to that month
+  included. Nothing is paid or owed afterwards.
+- A pay-off in the month the loan starts borrows and repays it in that month.
+  A pay-off before the start means the loan is never taken out.
+
 ### A projection starts in its start month
 
 A projection's first year has only the months from its start month on. What
@@ -336,7 +354,8 @@ between its balances and the first month it pays, and none is counted twice.
   when it starts "immediately" or on an earlier date that year.
 - A one-time item dated before the start month does not happen.
 - A loan runs from the start month: its installments fall on their cadence
-  from there, and the rest of its term follows on.
+  from there, and the rest of its term follows on. A loan with its own start
+  runs from that month instead, when it is later.
 - Property tax is paid a twelfth a month, so the first year pays for its
   months only.
 - Balances grow from the start month.
@@ -488,6 +507,18 @@ rather than papering over it.
     at 60 and rent of 1,000 a month from 60, in a plan from January 2025 with
     no cash. The ETF is sold in March 2025, the month the rent starts: nothing
     is flagged and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
+
+18. **A loan from December.** A plan from January 2025 takes on 1,200 at 0%,
+    repaid at 100 a month for a year, starting in December 2026. December
+    pays 1,200 into cash and the first 100 out: 2026 ends with 1,100 owed and
+    1,100 of cash. The other eleven installments are paid by November 2027.
+    Taken out at 48 by someone born in March 1979 instead, it starts in March
+    2027, pays ten installments that year and owes 200 at its end.
+19. **A pay-off in January.** Existing debt of 1,000 at 12% simple interest
+    costs 10 a month, which is only its interest. With a pay-off in January
+    2026 the plan pays 120 in 2025 and 1,010 in 2026: January's installment
+    and the 1,000. With a pay-off in June 2025 it pays 1,060 that year and
+    nothing after.
 
 ## Open questions
 

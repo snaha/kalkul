@@ -10,6 +10,24 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-09 A loan follows its start and pay-off month
+
+**Context.** The projection has run month by month since 2026-11-25, and a
+purchase or sale has followed its month since then, its birthday month since
+2026-12-03. Loans were left out both times: a loan the plan takes on began in
+January of its start year and a pay-off settled in December, whatever month
+the dialog recorded. A loan from December paid twelve installments that year,
+and an interest-only loan paid off in January paid a year of interest first
+(#456).
+
+**Decision.** A loan the plan takes on begins in its start month: the month
+of its date, the birthday month of an age, the current month for "Now". A
+pay-off settles in its pay-off month, after that month's installment.
+
+**Why.** The dialog asks for a month, so the projection uses it, as it does
+for every other dated item. Supersedes "a standalone loan timed by an age
+stays in January until its months are read" in the 2026-12-03 entry.
+
 ## 2026-12-04 A number field takes a sum
 
 **Context.** A number field took one number. Cash held in several places had

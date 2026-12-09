@@ -168,26 +168,12 @@ function resolveEndYear(cashFlow: CashFlowTemporal, birth: Birth | undefined): n
   return Number.POSITIVE_INFINITY
 }
 
-/**
- * The year a standalone liability is taken on. Undefined means "runs from the
- * plan's first year", which is the absent/'immediately' case — so the schedule
- * can defer the loan without needing the plan's start year here.
- */
-function liabilityStartYear(
-  liability: ProfileLiability,
-  birth: Birth | undefined,
-): number | undefined {
-  if (liability.start === undefined || liability.start === 'immediately') return undefined
-  if (liability.start === 'now') return new Date().getFullYear()
-  if (liability.start === 'at_specific_date') return liability.start_year
-  if (liability.start === 'when_age_is' && birth !== undefined && liability.start_age !== undefined)
-    return birth.year + liability.start_age
-  return undefined
-}
-
-/** The year a standalone liability is paid off early, or undefined when it runs its term. */
-function liabilityPayOffYear(liability: ProfileLiability): number | undefined {
-  return liability.pay_off === 'at_specific_date' ? liability.pay_off_year : undefined
+/** The month a standalone liability is settled early, or undefined when it runs its term. */
+function liabilityPayOffAt(liability: ProfileLiability): number | undefined {
+  if (liability.pay_off !== 'at_specific_date' || liability.pay_off_year === undefined) {
+    return undefined
+  }
+  return monthIndex(liability.pay_off_year, liability.pay_off_month ?? 12)
 }
 
 /**
@@ -680,7 +666,10 @@ function monthOf(at: number): { year: number; month: number } {
  * The month an explicitly planned start falls in, or undefined when the start
  * is not planned ('immediately'/'now') or its field was never filled in.
  */
-function plannedStartsAt(flow: TimingWindow, birth: Birth | undefined): number | undefined {
+function plannedStartsAt(
+  flow: Pick<TimingWindow, 'start' | 'start_year' | 'start_month' | 'start_age'>,
+  birth: Birth | undefined,
+): number | undefined {
   if (flow.start === 'at_specific_date' && flow.start_year !== undefined) {
     return monthIndex(flow.start_year, flow.start_month ?? 1)
   }
@@ -689,6 +678,23 @@ function plannedStartsAt(flow: TimingWindow, birth: Birth | undefined): number |
     return monthIndex(birth.year + flow.start_age, birth.month)
   }
   return undefined
+}
+
+/**
+ * The month a standalone liability is taken out, or undefined when it has no
+ * planned start and runs from the plan's first month. 'now' is the real-world
+ * current month, as for a cash flow.
+ */
+function liabilityStartsAt(
+  liability: ProfileLiability,
+  birth: Birth | undefined,
+): number | undefined {
+  if (liability.start === undefined) return undefined
+  if (liability.start === 'now') {
+    const now = new Date()
+    return monthIndex(now.getFullYear(), now.getMonth() + 1)
+  }
+  return plannedStartsAt({ ...liability, start: liability.start }, birth)
 }
 
 interface PlannedWindow {
@@ -1377,16 +1383,11 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
     )
 
   const planEndsAt = monthIndex(endYear, 12)
-  // A standalone loan runs from its planned start (the plan's first month when
-  // unset or earlier) to its planned pay-off. Their own start and pay-off
-  // months are not read yet (#456): a later start is taken out in January, a
-  // pay-off settles in December.
-  const loanStartsAt = (year: number | undefined) =>
-    year === undefined || year <= startYear ? planStartsAt : monthIndex(year, 1)
+  // A standalone loan runs from the month of its planned start (the plan's
+  // first month when unset or earlier) to the month of its planned pay-off.
   const standaloneLoans = liabilities.map((liability) => {
-    const firstAt = loanStartsAt(liabilityStartYear(liability, birth))
-    const payOffYear = liabilityPayOffYear(liability)
-    const settleAt = payOffYear === undefined ? undefined : monthIndex(payOffYear, 12)
+    const firstAt = Math.max(liabilityStartsAt(liability, birth) ?? planStartsAt, planStartsAt)
+    const settleAt = liabilityPayOffAt(liability)
     return {
       liability,
       firstAt,
