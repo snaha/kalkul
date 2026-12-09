@@ -294,7 +294,6 @@ describe('profileSchema birth date', () => {
 })
 
 describe('repairStoredData: a loan term stored as 0', () => {
-  // "No term" used to be stored as 0; it is now an absent term.
   const loan = {
     id: 'liab-1',
     name: 'Loan',

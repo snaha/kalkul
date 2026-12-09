@@ -251,16 +251,13 @@ export const recordsDebt = (entry: { outstanding_balance?: number }): boolean =>
 type LoanTerm = Pick<ProfileTangibleAsset, 'remaining_term' | 'remaining_term_unit'>
 
 /**
- * The term a recorded debt restores, to spread over the loan. The unit comes
- * with it — 25 read in months is not 25 years, and a loan restated in the other
- * unit since would otherwise reinterpret the recorded number. A term is not a
- * balance, so there is no "none" for an omission to mean: a snapshot that
- * recorded no term restores nothing, and the loan's own term stands.
+ * The term a recorded debt restores, to spread over the loan, with the unit it
+ * is stated in. A debt recorded without a term restores a loan without one.
  */
-const recordedTerm = (entry: LoanTerm) =>
-  entry.remaining_term === undefined
-    ? {}
-    : { remaining_term: entry.remaining_term, remaining_term_unit: entry.remaining_term_unit }
+const recordedTerm = (entry: LoanTerm): LoanTerm => ({
+  remaining_term: entry.remaining_term,
+  remaining_term_unit: entry.remaining_term_unit,
+})
 
 const withRecordedValue = (
   item: ProfileTangibleAsset,
@@ -288,7 +285,6 @@ const withRecordedValue = (
     installment_frequency: item.installment_frequency ?? 'monthly',
     annual_rate: item.annual_rate ?? 0,
     installment_amount: item.installment_amount ?? 0,
-    remaining_term: entry.remaining_term ?? item.remaining_term,
   }
 }
 

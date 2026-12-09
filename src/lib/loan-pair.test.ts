@@ -19,7 +19,7 @@ describe('enteredTerm', () => {
     expect(enteredTerm(0.5)).toBe(0.5)
   })
 
-  it('stores no term for an empty or zero field, which the schema would reject as 0', () => {
+  it('stores no term for an empty, zero or negative field', () => {
     expect(enteredTerm(undefined)).toBe(undefined)
     expect(enteredTerm(0)).toBe(undefined)
     expect(enteredTerm(-3)).toBe(undefined)

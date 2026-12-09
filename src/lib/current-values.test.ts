@@ -197,6 +197,17 @@ describe('getCurrentProfile', () => {
     expect(carried.remaining_term).toBeUndefined()
   })
 
+  test('keeps a term shorter than half an installment period', () => {
+    // 0.04 years is 0.48 of a month: no whole installment falls due.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0.04 }],
+    }
+    const carried = getCurrentProfile(profile, TODAY).liabilities![0]
+    expect(carried.outstanding_balance).toBe(6_000)
+    expect(carried.remaining_term).toBe(0.04)
+  })
+
   test('floors a liability that pays off inside the window at zero', () => {
     const profile: Profile = {
       ...PROFILE,
