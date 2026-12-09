@@ -418,6 +418,12 @@ source.
     taken in the order they are paid in: the source is Cash, the item the
     loan (for the loan behind a financed asset, the asset), the taxed asset
     or the expense.
+- Everything a loan takes out of cash counts as its installment here: a
+  scheduled installment, a planned pay-off, and the last scheduled payment,
+  which settles whatever is still owed. A loan is therefore never paid down
+  with money the plan did not have: in the last year shown it still owes what
+  it owed. The settlement of a loan by the sale of its asset is not an error
+  when the proceeds cover it, since they arrive in the same month before it.
 - The projection stops at the first error. Only that one is shown; the next
   shows once it is fixed.
 - The years before the year of the error are projected as usual. The year of
