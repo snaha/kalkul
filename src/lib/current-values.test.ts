@@ -173,7 +173,7 @@ describe('getCurrentProfile', () => {
     expect(current.tangible_assets?.[0].remaining_term).toBe(24.58)
   })
 
-  test('amortizes a liability with an installment and no term (#457)', () => {
+  test('amortizes a liability with an installment and no term', () => {
     // The same five installments come off as with a term; the term stays empty.
     const profile: Profile = {
       ...PROFILE,
