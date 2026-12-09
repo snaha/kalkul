@@ -1,7 +1,6 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n'
 
-  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
   import Gavel from '@lucide/svelte/icons/gavel'
   import HandCoins from '@lucide/svelte/icons/hand-coins'
   import Percent from '@lucide/svelte/icons/percent'
@@ -9,10 +8,12 @@
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import LoanPairLink from '$lib/components/loan-pair-link.svelte'
+  import LoanPairNote from '$lib/components/loan-pair-note.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Label } from '$lib/components/ui/label'
-  import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
+  import { type LoanPairState, editLoanPair, toggleLoanPair } from '$lib/loan-pair'
   import { type PlanRange } from '$lib/plan-range'
   import type {
     CashFlowEnd,
@@ -80,6 +81,11 @@
     formatNumber: (n: number) => string
     /** Formats the financed remainder in the down-payment hint. */
     formatCurrency: (n: number) => string
+    /**
+     * Bindable: whether Installment amount and Term follow each other. The
+     * caller opens it with the form, since it knows when the form is reseeded.
+     */
+    pair: LoanPairState
   }
 
   let {
@@ -92,6 +98,7 @@
     birthDateSet = true,
     formatNumber,
     formatCurrency,
+    pair = $bindable(),
   }: Props = $props()
 
   let paymentMethodItems = $derived(getPaymentMethodItems($_))
@@ -110,12 +117,8 @@
   function syncFinanced(): void {
     if (item.status !== 'financed') return
     item.outstanding_balance = financedAmount(item.value, item.down_payment)
-    rederiveLoanPair(item, anchor)
+    pair = editLoanPair(item, pair)
   }
-
-  // Installment amount ⇄ Term: the side last edited anchors the pair,
-  // and the financed amount, rate and frequency re-derive the other.
-  let anchor = $state<LoanPairAnchor>('term')
 </script>
 
 {#snippet financingRows()}
@@ -130,7 +133,7 @@
         items={frequencyItems}
         onValueChange={(v) => {
           if (v) item.installment_frequency = v
-          rederiveLoanPair(item, anchor)
+          pair = editLoanPair(item, pair)
         }}
       />
     </div>
@@ -143,7 +146,7 @@
         {formatNumber}
         onValueChange={(v) => {
           item.annual_rate = v
-          rederiveLoanPair(item, anchor)
+          pair = editLoanPair(item, pair)
         }}
       />
     </div>
@@ -161,14 +164,11 @@
         {formatNumber}
         onValueChange={(v) => {
           item.installment_amount = v
-          anchor = 'amount'
-          rederiveLoanPair(item, anchor)
+          pair = editLoanPair(item, pair, 'amount')
         }}
       />
     </div>
-    <span class="inline-flex h-8 items-center text-muted-foreground">
-      <ArrowLeftRight class="size-4" />
-    </span>
+    <LoanPairLink {pair} onToggle={() => (pair = toggleLoanPair(item, pair))} />
     <div class="flex flex-1 flex-col gap-2">
       <Label for="{idPrefix}-term">{$_('page.plan.term')}</Label>
       <!-- Figma 1382: the number and its unit share the half equally, and the
@@ -180,8 +180,7 @@
           {formatNumber}
           onValueChange={(v) => {
             item.remaining_term = v
-            anchor = 'term'
-            rederiveLoanPair(item, anchor)
+            pair = editLoanPair(item, pair, 'term')
           }}
         />
         <SelectField
@@ -192,12 +191,13 @@
           items={remainingTermUnitItems}
           onValueChange={(v) => {
             if (v) item.remaining_term_unit = v
-            rederiveLoanPair(item, anchor)
+            pair = editLoanPair(item, pair)
           }}
         />
       </div>
     </div>
   </div>
+  <LoanPairNote loan={item} {pair} {formatCurrency} />
 {/snippet}
 
 {#snippet saleSelector()}
@@ -319,7 +319,7 @@
           {formatNumber}
           onValueChange={(v) => {
             item.outstanding_balance = v
-            rederiveLoanPair(item, anchor)
+            pair = editLoanPair(item, pair)
           }}
         />
       </div>
