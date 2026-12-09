@@ -199,7 +199,7 @@
   // A pay-off dated before the plan's first month or before the loan's own
   // start month is said so under the field, and cannot be saved.
   const payOffBeforePlan = $derived(!payOffWithinPlan(range, form))
-  const payOffBeforeLoanStart = $derived(payOffBeforeStart(range, form))
+  const payOffBeforeLoanStart = $derived(payOffBeforeStart(range, form, imported))
 
   const canSave = $derived(
     (form.outstanding_balance ?? 0) > 0 &&

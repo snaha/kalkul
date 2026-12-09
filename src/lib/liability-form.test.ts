@@ -129,9 +129,10 @@ describe('payOffBeforeStart', () => {
   })
 })
 
-describe('existing debt has no start (#458)', () => {
-  // A start that existing debt still carries from before it stopped having one.
-  const stale = timing({ start: 'at_specific_date', start_year: 2090, start_month: 1 })
+describe('existing debt has no start', () => {
+  // A start stored on existing debt, after the plan's last year.
+  const staleStart = { start: 'at_specific_date' as const, start_year: 2090, start_month: 1 }
+  const stale = timing(staleStart)
 
   test('a start left on existing debt does not block saving', () => {
     expect(liabilityTimingValid(range, stale)).toBe(false)
@@ -139,10 +140,18 @@ describe('existing debt has no start (#458)', () => {
     expect(liabilityTimingValid(range, timing({ start: 'when_age_is' }), true)).toBe(true)
   })
 
-  test('its pay-off is still checked', () => {
-    const paidOffBeforePlan = { ...stale, ...payOff(2026, 8) }
-    expect(liabilityTimingValid(range, paidOffBeforePlan, true)).toBe(false)
-    expect(liabilityTimingValid(range, { ...stale, ...payOff(2026, 9) }, true)).toBe(true)
+  test("its pay-off is checked against the plan's first month", () => {
+    expect(liabilityTimingValid(range, { ...payOff(2026, 8), ...staleStart }, true)).toBe(false)
+    expect(liabilityTimingValid(range, { ...payOff(2026, 9), ...staleStart }, true)).toBe(true)
+  })
+
+  test('its pay-off is not checked against a start left on it', () => {
+    const fromJuly = { start: 'at_specific_date' as const, start_year: 2027, start_month: 7 }
+    const paidOffInMarch = { ...payOff(2027, 3), ...fromJuly }
+    expect(payOffBeforeStart(range, paidOffInMarch)).toBe(true)
+    expect(payOffBeforeStart(range, paidOffInMarch, true)).toBe(false)
+    expect(liabilityTimingValid(range, paidOffInMarch)).toBe(false)
+    expect(liabilityTimingValid(range, paidOffInMarch, true)).toBe(true)
   })
 
   test('saving existing debt drops a start it still carries', () => {

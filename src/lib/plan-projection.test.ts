@@ -3618,9 +3618,9 @@ describe('liability start and pay-off', () => {
     expect(result.map((r) => Math.round(r.liabilities))).toEqual([0, 0, 750, 500, 250, 0])
   })
 
-  it('ignores a start on debt the user already carries (#458)', () => {
-    // Financial data holds the loan, so it is owed from the plan's first
-    // month whatever start the plan's copy has picked up.
+  it('ignores a start on debt the user already carries', () => {
+    // The plan's copy of the loan stores a start of January 2027: the loan is
+    // owed from the plan's first month.
     const existing: ProfileLiability = {
       id: 'l1',
       name: 'Loan',
@@ -3655,6 +3655,28 @@ describe('liability start and pay-off', () => {
     remaining_term: 4,
   }
   const plan = makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' })
+
+  it("ignores a start at an age or 'now' on debt the user already carries", () => {
+    // Born in March 1979: 48 in March 2027. 'Now' is April 2027.
+    vi.setSystemTime(new Date('2027-04-15'))
+    try {
+      const starts: Partial<ProfileLiability>[] = [
+        { start: 'when_age_is', start_age: 48 },
+        { start: 'now' },
+      ]
+      for (const start of starts) {
+        const result = project(
+          { ...plan, liabilities: [{ ...loan, ...start }] },
+          makeProfile({ cash_amount: 1000, birth_date: '1979-03-15', liabilities: [loan] }),
+        )
+        expect(result.map((r) => r.liabilities)).toEqual([750, 500, 250, 0, 0, 0])
+        expect(result.map((r) => r.cash)).toEqual([750, 500, 250, 0, 0, 0])
+        expect(result.map((r) => r.netWorth)).toEqual([0, 0, 0, 0, 0, 0])
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   it('pays the principal of a loan the plan takes on into cash in its start year (#322)', () => {
     const liabilities: ProfileLiability[] = [
