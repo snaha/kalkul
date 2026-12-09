@@ -29,10 +29,11 @@ const CURRENT_PROJECTION_YEARS = 20
  * a copy of it, like a saved plan is at creation.
  *
  * `profile` is the stored one, with the balances as last recorded. They are
- * carried forward to the start here, so the projection opens with what the
- * user will have on that day and no day falls between the balances and the
- * first month it pays. Passing a profile already carried to today would carry
- * it twice.
+ * carried forward to the start here: income, expenses, growth and transfers
+ * by the day, loans by the whole installments that fell due. An installment
+ * period only partly passed at the start is paid in neither the opening
+ * balances nor the projection. Passing a profile already carried to today
+ * would carry it twice.
  */
 export function buildCurrentProjectionPlan(
   profile: Profile,
