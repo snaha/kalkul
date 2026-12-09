@@ -10,6 +10,31 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-09 A recorded loan keeps its figures as typed
+
+**Context.** Every loan form calculated the installment from the term, or the
+term from the installment, on each edit. That suits a loan being designed in a
+projection. For a loan that exists it rewrote figures copied from a statement:
+a mortgage of 391,949 at 4.5% with 2,013.45 a month and 350 months left lost
+its 2,013.45 to the textbook 2,012.91 as soon as its balance or rate was
+corrected, and an interest-only loan could not be entered at all, since its
+installment and its term each replaced the other.
+
+**Decision.** A loan is recorded when it is in financial data or was imported
+into a projection, and designed when a projection takes it on. A designed
+loan's installment and term follow each other as before. A recorded loan keeps
+both as typed. A new recorded loan has the first of the two typed fill the
+other until that one is typed too. The ⇄ of a recorded loan is a switch that
+calculates one side on request, and a line under the fields says where typed
+figures lead when they disagree by an installment or more. The rule is
+`docs/product/loans.md`.
+
+**Why.** A statement's figures are facts, and the projection can pay a loan
+whose figures do not agree: it pays the installment and settles the rest in
+the last period. The form now says so instead of changing a figure. The Figma
+frames draw the ⇄ as a sign on every loan form; the switch and the line are
+not drawn yet.
+
 ## 2026-12-04 A number field takes a sum
 
 **Context.** A number field took one number. Cash held in several places had

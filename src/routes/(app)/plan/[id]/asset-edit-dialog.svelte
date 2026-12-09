@@ -5,7 +5,7 @@
   import TangibleAssetFields from '$lib/components/tangible-asset-fields.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import { rederiveLoanPair } from '$lib/loan-pair'
+  import { type LoanPairState, openLoanPair, rederiveLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
   import { planRangeOf, timingWithinPlan } from '$lib/plan-range'
   import type {
@@ -241,10 +241,15 @@
   // needs its value, and a financed one what is owed on it.
   const canSave = $derived(timingWithin && (kind === 'investment' || tangibleAssetComplete(form)))
   // Re-seed form whenever the dialog opens.
+  // Installment amount ⇄ Term of a financed asset. An asset that came from
+  // financial data has a loan being recorded, whose figures stay as typed;
+  // one the plan buys has a loan being designed, whose pair follows itself.
+  let pair = $state<LoanPairState>(openLoanPair({}, 'designed'))
   let wasOpen = false
   $effect(() => {
     if (open && !wasOpen) {
       form = seedForm(target)
+      pair = openLoanPair(form, isImported(target) ? 'recorded' : 'designed')
     }
     wasOpen = open
   })
@@ -408,6 +413,7 @@
 
     <TangibleAssetFields
       bind:item={form}
+      bind:pair
       idPrefix={uid}
       {imported}
       {currencyLabel}

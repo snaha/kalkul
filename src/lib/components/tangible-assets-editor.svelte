@@ -2,19 +2,20 @@
   import { onDestroy } from 'svelte'
   import { _ } from 'svelte-i18n'
 
-  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
   import Plus from '@lucide/svelte/icons/plus'
 
   import EditableItemCard from '$lib/components/editable-item-card.svelte'
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import LoanPairLink from '$lib/components/loan-pair-link.svelte'
+  import LoanPairNote from '$lib/components/loan-pair-note.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
   import { Separator } from '$lib/components/ui/separator'
   import { createListEditor } from '$lib/list-editor.svelte'
-  import { rederiveLoanPair } from '$lib/loan-pair'
+  import { editLoanPair, openLoanPair, rederiveLoanPair, toggleLoanPair } from '$lib/loan-pair'
   import type { ProfileTangibleAsset } from '$lib/schemas'
   import {
     getFrequencyItems,
@@ -55,7 +56,7 @@
         // not hidden here.
         showAdvanced: a.value_rate !== undefined || a.property_tax_rate !== undefined,
         editing: false,
-        derivedFrom: 'term',
+        pair: openLoanPair(a, 'recorded'),
       }
       // An asset saved with a term but no installment would otherwise be paid
       // as one lump in its last period; give it the installment on open.
@@ -78,7 +79,7 @@
       property_tax_rate: undefined,
       showAdvanced: false,
       editing: true,
-      derivedFrom: 'term',
+      pair: openLoanPair({}, 'recorded'),
     }),
     copyName: (name) => $_('page.setup.common.copySuffix', { values: { name } }),
     hasValue: (a) => (a.value ?? 0) > 0,
@@ -168,7 +169,7 @@
                 formatNumber={appStore.formatNumber}
                 onValueChange={(v) => {
                   asset.outstanding_balance = v
-                  rederiveLoanPair(asset, asset.derivedFrom)
+                  asset.pair = editLoanPair(asset, asset.pair)
                 }}
               />
             </div>
@@ -183,7 +184,7 @@
                   items={frequencyItems}
                   onValueChange={(v) => {
                     asset.installment_frequency = v
-                    rederiveLoanPair(asset, asset.derivedFrom)
+                    asset.pair = editLoanPair(asset, asset.pair)
                   }}
                 />
               </div>
@@ -198,12 +199,12 @@
                   formatNumber={appStore.formatNumber}
                   onValueChange={(v) => {
                     asset.annual_rate = v
-                    rederiveLoanPair(asset, asset.derivedFrom)
+                    asset.pair = editLoanPair(asset, asset.pair)
                   }}
                 />
               </div>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-end gap-2">
               <div class="flex flex-1 flex-col gap-2">
                 <Label for="installmentAmount-{asset.id}"
                   >{$_('page.setup.tangibleAssets.installmentAmount')}</Label
@@ -215,14 +216,14 @@
                   formatNumber={appStore.formatNumber}
                   onValueChange={(v) => {
                     asset.installment_amount = v
-                    asset.derivedFrom = 'amount'
-                    rederiveLoanPair(asset, asset.derivedFrom)
+                    asset.pair = editLoanPair(asset, asset.pair, 'amount')
                   }}
                 />
               </div>
-              <span class="inline-flex h-8 items-center text-muted-foreground">
-                <ArrowLeftRight class="size-4" />
-              </span>
+              <LoanPairLink
+                pair={asset.pair}
+                onToggle={() => (asset.pair = toggleLoanPair(asset, asset.pair))}
+              />
               <div class="flex flex-1 flex-col gap-2">
                 <Label for="remainingTerm-{asset.id}"
                   >{$_('page.setup.tangibleAssets.remainingTerm')}</Label
@@ -235,8 +236,7 @@
                     class="w-24"
                     onValueChange={(v) => {
                       asset.remaining_term = v
-                      asset.derivedFrom = 'term'
-                      rederiveLoanPair(asset, asset.derivedFrom)
+                      asset.pair = editLoanPair(asset, asset.pair, 'term')
                     }}
                   />
                   <SelectField
@@ -245,12 +245,17 @@
                     items={remainingTermUnitItems}
                     onValueChange={(v) => {
                       if (v) asset.remaining_term_unit = v
-                      rederiveLoanPair(asset, asset.derivedFrom)
+                      asset.pair = editLoanPair(asset, asset.pair)
                     }}
                   />
                 </div>
               </div>
             </div>
+            <LoanPairNote
+              loan={asset}
+              pair={asset.pair}
+              formatCurrency={appStore.formatCurrencyCode}
+            />
           {/if}
 
           {#if asset.showAdvanced}

@@ -405,8 +405,8 @@ rather than papering over it.
    financial data, so its dialog has no down payment: it shows an initial
    value of 420,000 and an outstanding balance of 235,000. Changing the value
    there to 430,000 leaves the plan's loan at 235,000; typing a balance of
-   200,000 makes the plan's loan 200,000 and re-derives the installment,
-   while Financial data still says 235,000 owed.
+   200,000 makes the plan's loan 200,000 and leaves its installment and term
+   as they were (`loans.md`), while Financial data still says 235,000 owed.
 
 7. **Every loan is in the breakdown.** A plan starting in January holds a standalone loan of
    1,000 paid off at 250 a year, and a house financed with 3,000,000

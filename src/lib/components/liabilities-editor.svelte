@@ -2,19 +2,20 @@
   import { onDestroy } from 'svelte'
   import { _ } from 'svelte-i18n'
 
-  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
   import Plus from '@lucide/svelte/icons/plus'
 
   import EditableItemCard from '$lib/components/editable-item-card.svelte'
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import LoanPairLink from '$lib/components/loan-pair-link.svelte'
+  import LoanPairNote from '$lib/components/loan-pair-note.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
   import { Separator } from '$lib/components/ui/separator'
   import { createListEditor } from '$lib/list-editor.svelte'
-  import { rederiveLoanPair } from '$lib/loan-pair'
+  import { type LoanPairState, editLoanPair, openLoanPair, toggleLoanPair } from '$lib/loan-pair'
   import type {
     CompoundingFrequency,
     Frequency,
@@ -48,10 +49,9 @@
     // card menu.
     showAdvanced: boolean
     editing: boolean
-    // UI-only: which of Installment amount / Remaining term the user last
-    // edited, so changing the rate/principal/frequency re-derives its
-    // counterpart instead of leaving both stale.
-    derivedFrom: 'amount' | 'term'
+    // UI-only: whether Installment amount and Remaining term follow each
+    // other. They do not on a stored loan: its figures stay as typed.
+    pair: LoanPairState
   }
 
   const editor = createListEditor<ProfileLiability, LiabilityUI>({
@@ -74,7 +74,7 @@
       // in the plan dialog are not hidden here.
       showAdvanced: l.interest_type !== undefined || l.compounding_frequency !== undefined,
       editing: false,
-      derivedFrom: 'term',
+      pair: openLoanPair(l, 'recorded'),
     }),
     makeBlank: (index) => ({
       id: crypto.randomUUID(),
@@ -89,7 +89,7 @@
       compounding_frequency: undefined,
       showAdvanced: false,
       editing: true,
-      derivedFrom: 'term',
+      pair: openLoanPair({}, 'recorded'),
     }),
     copyName: (name) => $_('page.setup.common.copySuffix', { values: { name } }),
     hasValue: (l) => (l.outstanding_balance ?? 0) > 0,
@@ -136,27 +136,21 @@
     return appStore.formatCurrencyCode(val)
   }
 
-  // Installment amount ⇄ Term: the field the user last edited anchors
-  // the pair; rederiveLoanPair derives the other from the principal, rate,
-  // frequency and unit whenever any of them changes.
-  function rederive(liability: LiabilityUI): void {
-    rederiveLoanPair(liability, liability.derivedFrom)
-  }
-
+  // Installment amount ⇄ Term. This is a loan being recorded, so both keep
+  // what was typed; only a new loan has the first one typed fill the other,
+  // and the arrows between them calculate one on request.
   function onInstallmentAmountChange(liability: LiabilityUI, v: number | undefined): void {
     liability.installment_amount = v
-    liability.derivedFrom = 'amount'
-    rederive(liability)
+    liability.pair = editLoanPair(liability, liability.pair, 'amount')
   }
 
   function onRemainingTermChange(liability: LiabilityUI, v: number | undefined): void {
     liability.remaining_term = v
-    liability.derivedFrom = 'term'
-    rederive(liability)
+    liability.pair = editLoanPair(liability, liability.pair, 'term')
   }
 
   function onLoanInputChange(liability: LiabilityUI): void {
-    rederive(liability)
+    liability.pair = editLoanPair(liability, liability.pair)
   }
 </script>
 
@@ -227,7 +221,7 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex items-end gap-2">
             <div class="flex flex-1 flex-col gap-2">
               <Label for="installmentAmount-{liability.id}"
                 >{$_('page.setup.liabilities.installmentAmount')}</Label
@@ -240,9 +234,10 @@
                 onValueChange={(v) => onInstallmentAmountChange(liability, v)}
               />
             </div>
-            <span class="inline-flex h-8 items-center text-muted-foreground">
-              <ArrowLeftRight class="size-4" />
-            </span>
+            <LoanPairLink
+              pair={liability.pair}
+              onToggle={() => (liability.pair = toggleLoanPair(liability, liability.pair))}
+            />
             <div class="flex flex-1 flex-col gap-2">
               <Label for="remainingTerm-{liability.id}"
                 >{$_('page.setup.liabilities.remainingTerm')}</Label
@@ -269,6 +264,12 @@
               </div>
             </div>
           </div>
+
+          <LoanPairNote
+            loan={liability}
+            pair={liability.pair}
+            formatCurrency={appStore.formatCurrencyCode}
+          />
 
           {#if liability.showAdvanced}
             <Separator />

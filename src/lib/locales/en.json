@@ -638,6 +638,13 @@
         "remainingTerm": "Remaining term",
         "defaultName": "Liability {index}"
       },
+      "loanPair": {
+        "calculateInstallment": "Calculate the installment from the term",
+        "calculateTerm": "Calculate the term from the installment",
+        "keepAsTyped": "Keep both as typed",
+        "finalPayment": "These installments leave {amount} for the last payment.",
+        "repaidEarly": "The loan is repaid with installment {installment} of {of}, before its term ends."
+      },
       "investments": {
         "title": "Investments",
         "description": "Stocks, bonds, ETFs, funds, crypto, and other securities.",

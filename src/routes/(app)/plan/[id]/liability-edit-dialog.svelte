@@ -1,17 +1,18 @@
 <script lang="ts">
   import { _, locale } from 'svelte-i18n'
 
-  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
   import FileText from '@lucide/svelte/icons/file-text'
 
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import LoanPairLink from '$lib/components/loan-pair-link.svelte'
+  import LoanPairNote from '$lib/components/loan-pair-note.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
+  import { type LoanPairState, editLoanPair, openLoanPair, toggleLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
   import { planRangeOf, planYearOptions, timingWithinPlan } from '$lib/plan-range'
   import type {
@@ -157,7 +158,12 @@
   $effect(() => {
     if (open && !wasOpen) {
       form = seedForm(initial)
-      derivedFrom = 'term'
+      // Existing debt is being recorded, so its figures stay as typed; a loan
+      // the plan takes on is being designed, and its pair follows itself.
+      pair = openLoanPair(
+        form,
+        isImportedPlanItem(plan, 'liabilities', initial?.id) ? 'recorded' : 'designed',
+      )
     }
     wasOpen = open
   })
@@ -174,29 +180,21 @@
   let remainingTermUnitItems = $derived(getRemainingTermUnitItems($_))
   let yearItems = $derived(yearItemsIncluding(planYearOptions(range), form.pay_off_year))
 
-  // Installment amount ⇄ Term: the field the user last edited is the
-  // anchor; rederiveLoanPair derives the other from the principal, rate and
-  // frequency whenever any of them changes.
-  let derivedFrom = $state<LoanPairAnchor>('term')
-
-  function rederiveFromAnchor(): void {
-    rederiveLoanPair(form, derivedFrom)
-  }
+  // Installment amount ⇄ Term: whether one follows the other, and which.
+  let pair = $state<LoanPairState>(openLoanPair({}, 'designed'))
 
   function onInstallmentAmountChange(v: number | undefined): void {
     form.installment_amount = v
-    derivedFrom = 'amount'
-    rederiveFromAnchor()
+    pair = editLoanPair(form, pair, 'amount')
   }
 
   function onTermChange(v: number | undefined): void {
     form.remaining_term = v
-    derivedFrom = 'term'
-    rederiveFromAnchor()
+    pair = editLoanPair(form, pair, 'term')
   }
 
   function onLoanInputChange(): void {
-    rederiveFromAnchor()
+    pair = editLoanPair(form, pair)
   }
 
   const canSave = $derived(
@@ -442,9 +440,7 @@
         onValueChange={onInstallmentAmountChange}
       />
     </div>
-    <span class="flex h-8 shrink-0 items-center text-muted-foreground" aria-hidden="true">
-      <ArrowLeftRight class="size-4" />
-    </span>
+    <LoanPairLink {pair} onToggle={() => (pair = toggleLoanPair(form, pair))} />
     <div class="flex flex-1 flex-col gap-2">
       <Label for="{uid}-term">
         {imported ? $_('page.setup.liabilities.remainingTerm') : $_('page.plan.term')}
@@ -463,12 +459,13 @@
           items={remainingTermUnitItems}
           onValueChange={(v) => {
             if (v) form.remaining_term_unit = v
-            rederiveFromAnchor()
+            onLoanInputChange()
           }}
         />
       </div>
     </div>
   </div>
+  <LoanPairNote loan={form} {pair} formatCurrency={appStore.formatCurrencyCode} />
 
   <FormSection
     icon={FileText}
