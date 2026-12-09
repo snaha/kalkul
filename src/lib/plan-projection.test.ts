@@ -242,6 +242,42 @@ describe('a projection stops at a loan it cannot pay', () => {
     remaining_term_unit: 'months',
   }
 
+  // 1,000 at 0%, repaid at 250 a year for four years: #334's own loan.
+  const yearlyLoan: ProfileLiability = {
+    ...loan,
+    installment_frequency: 'yearly',
+    installment_amount: 250,
+    remaining_term: 4,
+  }
+
+  it('stops at the first installment of a plan with no cash (#334)', () => {
+    // Carrying on, the debt went 750, 500, 250 with cash at 0 all along.
+    const run = stopping(makePlan(), makeProfile({ liabilities: [yearlyLoan] }))
+    expect(run.error).toEqual({
+      year: 2025,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+    expect(run.years).toEqual([])
+  })
+
+  it('stops at an installment cash cannot cover, with the debt still owed', () => {
+    // 600 pays December 2025 and 2026, and not 2027: the last year kept still
+    // owes the 500 the plan could not go on paying.
+    const run = stopping(makePlan(), makeProfile({ cash_amount: 600, liabilities: [yearlyLoan] }))
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+    expect(run.years.map((y) => y.year)).toEqual([2025, 2026])
+    expect(run.years.map((y) => y.cash)).toEqual([350, 100])
+    expect(run.years.map((y) => y.liabilities)).toEqual([750, 500])
+    expect(run.years.map((y) => y.netWorth)).toEqual([-400, -400])
+  })
+
   it('stops at a planned pay-off cash cannot cover, with the debt still owed', () => {
     const run = stopping(
       makePlan({
