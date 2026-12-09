@@ -122,6 +122,11 @@ interest, the debt grows for as long as the projection runs. With no
 installment at all nothing is paid and the whole interest is added each
 period; at 0% such a loan stays at the balance entered.
 
+Interest that is not paid joins what is owed at the end of its installment
+period and earns interest from then on, on a "Simple" loan as well. How fast
+an unpaid loan grows therefore depends on its installment frequency: 1,000 at
+10% owes 1,100 after a year on a yearly cadence and 1,104.71 on a monthly one.
+
 A loan that is never paid down is repaid by giving it an end: a planned
 pay-off date in a plan, which settles what is owed then, interest included, or
 a term, whose last installment does the same.
@@ -440,6 +445,7 @@ rather than papering over it.
    none of them doubled. Were Jan born in January, the salary's last month
    would be December 2038. A flow set to run from 45 to 45 is rejected in
    the dialog, since it would have no month to run.
+
 9. **A year's cash flow.** A salary of 60,000 a year, rent of 24,000, a house
    taxed 2,000 a year and a car loan repaid at 500 a month. Income reads
    +60,000; Expenses −24,000 (rent); Liability installments −6,000 (the car
@@ -466,6 +472,7 @@ rather than papering over it.
     "100" and "102 EUR", each "(100 EUR in today's money)". A salary of 1,000
     a month that adjusts for inflation pays 1,001.65 in December 2026 and
     1,003.31 in January 2027, and the right sidebar shows 12,000 of income in 2027.
+
 12. **A plan that starts in November.** It opens with 10,000 of cash, a
     salary of 1,000 a month, rent of 400 a month and a transfer of 500 a
     month into an ETF, all starting "immediately", and a car loan of 12,000
@@ -514,10 +521,17 @@ rather than papering over it.
     year, the interest of 100 is more than the installment, and it owes 1,040,
     then 1,084, then 1,132. At 10% with no installment it owes 1,100, then
     1,210, then 1,331; with a pay-off planned for the third year, that year
-    takes 1,331 out of cash and nothing is owed afterwards.
+    takes 1,331 out of cash and nothing is owed afterwards. The same unpaid
+    loan with its frequency set to monthly owes 1,104.71 after the first year.
 
 ## Open questions
 
+- Unpaid interest on a loan joins the balance every installment period, so an
+  unpaid "Simple" loan still compounds, at the pace of its installment
+  frequency: 1,000 at 10% owes 1,104.71 after a year on a monthly cadence and
+  1,100 on a yearly one. Whether a simple loan's unpaid interest should stay
+  out of the balance, and whether the frequency of installments that are never
+  paid should matter at all, is not decided.
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
