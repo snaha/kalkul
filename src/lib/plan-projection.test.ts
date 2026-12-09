@@ -3596,7 +3596,7 @@ describe("the plan's own copy", () => {
 })
 
 describe('liability start and pay-off', () => {
-  it('defers a liability until its planned start year', () => {
+  it('defers a liability until its planned start month', () => {
     const liabilities: ProfileLiability[] = [
       {
         id: 'l1',
@@ -3720,7 +3720,7 @@ describe('liability start and pay-off', () => {
     expect(result.map((r) => r.cash)).toEqual(result.map((r) => r.liabilities))
   })
 
-  it('settles the remaining balance in the planned pay-off year', () => {
+  it('settles the remaining balance in the planned pay-off month', () => {
     const liabilities: ProfileLiability[] = [
       {
         id: 'l1',
@@ -3743,7 +3743,7 @@ describe('liability start and pay-off', () => {
   })
 })
 
-describe('a loan follows its start and pay-off month (#456)', () => {
+describe('a loan follows its start and pay-off month', () => {
   // 1,200 at 0%, 100 a month for a year.
   const monthly: ProfileLiability = {
     id: 'l1',
@@ -3855,7 +3855,7 @@ describe('a loan follows its start and pay-off month (#456)', () => {
 
   it('borrows and repays a loan paid off in the month it starts', () => {
     // An interest-only loan taken out and paid off in June 2027 pays one
-    // installment of 10 and the 1,000, not a year of interest first.
+    // installment of 10 and the 1,000.
     const liabilities: ProfileLiability[] = [
       {
         ...interestOnly,

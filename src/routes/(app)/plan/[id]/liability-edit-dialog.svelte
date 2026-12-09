@@ -85,7 +85,7 @@
       remaining_term: undefined,
       remaining_term_unit: 'years',
       // New liabilities start "Now" per the Figma; an absent start on stored
-      // data keeps meaning "from the plan's first year".
+      // data means "from the plan's first month".
       start: 'now',
       start_year: undefined,
       start_month: undefined,
@@ -118,7 +118,7 @@
     f.pay_off_month = src.pay_off_month
     // Legacy rows omit interest_type (the engine then compounds at the
     // installment frequency); a stored compounding frequency means they were
-    // compound, otherwise simple is the exact equivalent.
+    // compound, the rest are shown as simple.
     f.interest_type = src.interest_type ?? (src.compounding_frequency ? 'compound' : 'simple')
     f.compounding_frequency = src.compounding_frequency
     return f

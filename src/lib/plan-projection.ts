@@ -1399,10 +1399,7 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
     ]),
   ])
 
-  // A financed asset's loan only runs while the asset is owned: it starts at
-  // the purchase year and a sale settles whatever is left. A standalone
-  // liability runs from its planned start (or plan year one when unset) to its
-  // planned pay-off (or its whole term when unset).
+  // The loan of each financed asset.
   const tangibleAssetLiabilities = tangibleAssets
     .map((asset) => ({ asset, liability: financingToLiability(asset) }))
     .filter(
@@ -1412,10 +1409,10 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
 
   const planEndsAt = monthIndex(endYear, 12)
   // A standalone loan runs from the month of its planned start (the plan's
-  // first month when unset or earlier) to the month of its planned pay-off.
-  // A liability the plan was created with is debt the user already carries:
-  // it is still owed when it begins here, so a pay-off dated before that
-  // settles it in that month instead of making it vanish unpaid.
+  // first month when unset or earlier) to the month of its planned pay-off
+  // (its whole term when unset). A liability the plan was created with is
+  // debt the user already carries: a pay-off dated before the month it begins
+  // here settles it in that month.
   const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
     const firstAt = Math.max(liabilityStartsAt(liability, birth) ?? planStartsAt, planStartsAt)
