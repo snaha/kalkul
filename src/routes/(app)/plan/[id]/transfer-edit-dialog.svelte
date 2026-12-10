@@ -2,7 +2,6 @@
   import { _, locale } from 'svelte-i18n'
 
   import CircleHelp from '@lucide/svelte/icons/circle-help'
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
 
   import ChangeOverTimeSelector from '$lib/components/change-over-time-selector.svelte'
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
@@ -34,6 +33,7 @@
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
   import LocalOverrideNotice from './local-override-notice.svelte'
+  import MissingFunds from './missing-funds.svelte'
   import TransferBreakdown from './transfer-breakdown.svelte'
 
   interface Props {
@@ -194,9 +194,6 @@
     canSave ? transferBreakdown(draft, plan.toJSON(), appStore.profile.toJSON()) : undefined,
   )
   const endpointName = (id: string) => plan.investments.find((i) => i.id === id)?.name
-  const monthYear = $derived(
-    new Intl.DateTimeFormat($locale ?? undefined, { month: 'short', year: 'numeric' }),
-  )
 
   // A recurring amount is a rate ("EUR/m"), a one-time one the bare currency.
   let amountUnit = $derived(
@@ -266,32 +263,10 @@
   onSave={save}
   onDelete={remove}
 >
-  <!-- Figma frames 1705:58666 and 1705:59526. The frames say the projection
-       stops there; it does not (#67), so this says what happens: the
-       transfer is skipped. -->
-  {#if breakdown?.firstSkipped}
-    {@const source = endpointName(form.from_asset_id)}
-    <div
-      role="status"
-      class="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-2 text-sm text-destructive"
-    >
-      <TriangleAlert class="mt-0.5 size-4 shrink-0" />
-      <div class="flex flex-col gap-0.5">
-        <p class="font-medium">{$_('page.plan.transferMissingFundsTitle')}</p>
-        <p>
-          {$_('page.plan.transferMissingFunds', {
-            values: {
-              cash: source === undefined ? 'yes' : 'no',
-              source,
-              name: form.name,
-              month: monthYear.format(
-                new Date(breakdown.firstSkipped.year, breakdown.firstSkipped.month - 1),
-              ),
-            },
-          })}
-        </p>
-      </div>
-    </div>
+  <!-- Figma frames 1705:58666 and 1705:59526: the projection, run with the
+       dialog's values, stops at this transfer. -->
+  {#if breakdown?.error?.item.id === draft.id}
+    <MissingFunds error={breakdown.error} />
   {/if}
 
   {#if imported}

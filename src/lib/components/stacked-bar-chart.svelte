@@ -82,6 +82,12 @@
     // corresponding bar so the user can spot when things start going wrong.
     firstErrorYear?: number
     firstErrorTooltip?: string
+    // The year the projection stopped in, when it stopped at an error: that
+    // year and the ones after it have no bar (their `data` is empty). A
+    // destructive triangle sits on the baseline there, and the baseline runs
+    // red from it to the end of the chart.
+    stoppedYear?: number
+    stoppedTooltip?: string
     onYearClick?: (year: number) => void
     onYearHover?: (year: number | undefined, position?: HoverPosition) => void
   }
@@ -96,6 +102,8 @@
     showSelectedIndicator = true,
     firstErrorYear,
     firstErrorTooltip,
+    stoppedYear,
+    stoppedTooltip,
     onYearClick,
     onYearHover,
   }: Props = $props()
@@ -237,6 +245,9 @@
 
   // Bar to anchor the error triangle to.
   const firstErrorBar = $derived(bars.find((b) => b.year === firstErrorYear))
+
+  // Bar slot the projection stopped at.
+  const stoppedBar = $derived(bars.find((b) => b.year === stoppedYear))
 
   function handleBarClick(year: number) {
     onYearClick?.(year)
@@ -389,6 +400,36 @@
       class="text-muted-foreground pointer-events-none"
       stroke-width="1"
     />
+  {/if}
+
+  <!-- Stopped projection (Figma 1565:103646): no bars from the year of the
+       error on, a destructive triangle on the baseline in that year, and the
+       baseline in red from there to the end. -->
+  {#if stoppedBar}
+    <line
+      x1={stoppedBar.x + barWidth / 2 + 10}
+      y1={baselineY}
+      x2={chartWidth - PADDING_RIGHT}
+      y2={baselineY}
+      stroke="currentColor"
+      class="pointer-events-none text-destructive"
+      stroke-width="1"
+    />
+    <foreignObject
+      x={stoppedBar.x + barWidth / 2 - 8}
+      y={baselineY - 8}
+      width="16"
+      height="16"
+      class="pointer-events-none"
+    >
+      <div
+        role="img"
+        aria-label={stoppedTooltip}
+        class="flex size-4 items-center justify-center text-destructive"
+      >
+        <TriangleAlert class="size-4" />
+      </div>
+    </foreignObject>
   {/if}
 
   <!-- First-error marker: a destructive triangle in the bottom padding strip,

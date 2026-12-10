@@ -20,6 +20,8 @@
     onAdd?: () => void
     // A group that is a single thing (Cash): the row itself opens it.
     onClick?: () => void
+    // The group itself is what ran short (Cash).
+    hasInsufficientFunds?: boolean
   }
 
   export interface PlanItemSection {
@@ -32,6 +34,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { _ } from 'svelte-i18n'
 
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
@@ -45,10 +48,15 @@
     CollapsibleContent,
     CollapsibleTrigger,
   } from '$lib/components/ui/collapsible'
-  import * as Tooltip from '$lib/components/ui/tooltip'
   import { cn } from '$lib/utils'
 
-  let { sections }: { sections: PlanItemSection[] } = $props()
+  interface Props {
+    sections: PlanItemSection[]
+    // Shown above the sections: what stopped the projection.
+    header?: Snippet
+  }
+
+  let { sections, header }: Props = $props()
 
   // Which sections and groups are open, by id. The sections start open and
   // their groups closed.
@@ -77,7 +85,7 @@
     </span>
   {/if}
   {#if row.hasInsufficientFunds}
-    <span class="sr-only">{$_('page.plan.insufficientFundsTooltip')}</span>
+    <span class="sr-only">{$_('page.plan.missingFunds.title')}</span>
   {/if}
 {/snippet}
 
@@ -117,15 +125,19 @@
   {@const rowBase =
     'group/row relative flex items-center gap-2 rounded-md p-2 text-sm leading-none font-medium'}
   {@const hover = 'hover:bg-sidebar-accent'}
+  {@const short = g.hasInsufficientFunds ? 'bg-destructive/10 text-destructive' : undefined}
   {#if g.onClick}
-    <button type="button" onclick={g.onClick} class={cn(rowBase, hover, 'w-full text-left')}>
+    <button type="button" onclick={g.onClick} class={cn(rowBase, hover, 'w-full text-left', short)}>
       <span class="min-w-0 flex-1 truncate">{g.label}</span>
+      {#if g.hasInsufficientFunds}
+        <span class="sr-only">{$_('page.plan.missingFunds.title')}</span>
+      {/if}
     </button>
   {:else if g.rows.length === 0}
     <!-- Nothing to open: no chevron and no highlight, since only the + acts.
          A group that can be added to keeps its label in the column of the
          others; one that cannot (Cash, read-only) stays flush left. -->
-    <div class={cn(rowBase, g.onAdd && 'pl-8')}>
+    <div class={cn(rowBase, g.onAdd && 'pl-8', short)}>
       <span class="min-w-0 flex-1 truncate">{g.label}</span>
       {@render addButton(g)}
     </div>
@@ -154,22 +166,8 @@
               ? 'bg-destructive/10 text-destructive'
               : undefined}
             <li>
-              {#if row.hasInsufficientFunds}
-                <!-- The reason a row is red: a tooltip on hover and focus,
-                     and read out with the row. -->
-                <Tooltip.Provider delayDuration={150}>
-                  <Tooltip.Root>
-                    <Tooltip.Trigger>
-                      {#snippet child({ props })}
-                        {@render itemRow(row, failing, props)}
-                      {/snippet}
-                    </Tooltip.Trigger>
-                    <Tooltip.Content>{$_('page.plan.insufficientFundsTooltip')}</Tooltip.Content>
-                  </Tooltip.Root>
-                </Tooltip.Provider>
-              {:else}
-                {@render itemRow(row, failing, {})}
-              {/if}
+              <!-- A red row is one the "Missing funds" summary above names. -->
+              {@render itemRow(row, failing, {})}
             </li>
           {/each}
         </ul>
@@ -179,6 +177,7 @@
 {/snippet}
 
 <div class="flex w-[320px] shrink-0 flex-col gap-4 overflow-y-auto bg-sidebar p-2 pb-4">
+  {@render header?.()}
   {#each sections as section (section.id)}
     <Collapsible
       open={isOpen(section.id, true)}
