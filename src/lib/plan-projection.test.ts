@@ -325,9 +325,8 @@ describe('getYearlyPlanProjection', () => {
   })
 
   it('balloons a fractional final period so a months term with yearly installments clears', () => {
-    // 18 months at a yearly cadence is 1.5 periods: the countdown goes
-    // 1.5 -> 0.5, so an `=== 1` balloon check would never fire and the
-    // balance would stick at 800 forever.
+    // 18 months at a yearly cadence is 1.5 periods: one installment, then the
+    // term ends in June 2026 and settles the 800 left.
     const liabilities: ProfileLiability[] = [
       {
         id: 'l1',
@@ -345,7 +344,6 @@ describe('getYearlyPlanProjection', () => {
       makeProfile({ liabilities, cash_amount: 2000 }),
     )
     expect(result[0].liabilities).toBeCloseTo(800, 6)
-    // Year 1 is the fractional final period: it balloons to clear the rest.
     expect(result[1].liabilities).toBeCloseTo(0, 6)
     expect(result[2].liabilities).toBeCloseTo(0, 6)
     expect(result[1].cash).toBeCloseTo(2000 - 1000, 6)
@@ -3954,6 +3952,30 @@ describe('a loan follows its start and pay-off month', () => {
     expect(yearlyPaidOffIn(12)[0].totalInstallments).toBe(1120)
   })
 
+  it('charges simple interest for the part period when interest options are not set', () => {
+    const unset: ProfileLiability = { ...yearly, interest_type: undefined }
+    expect(yearlyPaidOffIn(6, unset)[0].totalInstallments).toBe(1060)
+  })
+
+  it('ends a term that is not a whole number of periods in its last month', () => {
+    // From July 2025, 18 months of yearly installments: one in June 2026, then
+    // the term ends in December 2026 with half a period of interest.
+    const loan: ProfileLiability = { ...yearly, remaining_term: 18, remaining_term_unit: 'months' }
+    const run = (edits: Partial<ProfileLiability> = {}) =>
+      project(
+        makePlan({ start_date: '2025-07-01', end_date: '2029-01-01' }),
+        makeProfile({ cash_amount: 2000, liabilities: [{ ...loan, ...edits }] }),
+      )
+    expect(run().map((r) => r.totalInstallments)).toEqual([0, 1180, 0, 0, 0])
+    expect(run().map((r) => r.liabilities)).toEqual([1000, 0, 0, 0, 0])
+    const paidOffAfterTerm = run({
+      pay_off: 'at_specific_date',
+      pay_off_year: 2027,
+      pay_off_month: 3,
+    })
+    expect(paidOffAfterTerm.map((r) => r.totalInstallments)).toEqual([0, 1180, 0, 0, 0])
+  })
+
   it('compounds the interest of the part period on a compound loan', () => {
     // Half a year at 12% compounded yearly: 1,000 x (1.12^0.5 - 1) = 58.30.
     const compound: ProfileLiability = { ...yearly, interest_type: 'compound' }
@@ -4862,7 +4884,7 @@ describe('an imported asset is already owned', () => {
   }
 
   it('ignores a purchase date on a financed asset the plan was created with', () => {
-    // docs/product/projections.md, worked example 21.
+    // docs/product/projections.md, worked example 22.
     const result = project(
       makePlan({ tangible_assets: [{ ...house, ...bought2027 }] }),
       makeProfile({ cash_amount: 1000, tangible_assets: [house] }),
