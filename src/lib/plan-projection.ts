@@ -1834,14 +1834,14 @@ function runPlanProjection(
           due.push({ item: { id: liability.id, name: liability.name, assetId }, amount: paid })
         }
       }
-      // Property tax is a yearly percentage of the purchase price —
-      // deliberately the flat nominal value, not the inflated or appreciated
-      // one — paid a twelfth each month the asset is held.
+      // Property tax is the yearly amount the user entered — deliberately
+      // flat, neither inflated nor following the asset's value — paid a
+      // twelfth each month the asset is held.
       for (const asset of tangibleAssets) {
-        if (!asset.property_tax_rate || abandonedAssetIds.has(asset.id)) continue
+        if (!asset.property_tax || abandonedAssetIds.has(asset.id)) continue
         const window = assetWindows.get(asset.id)
         if (window && (at < window.startsAt || at > window.exitsAt)) continue
-        const tax = new Decimal(asset.value).mul(asset.property_tax_rate).div(100).div(12)
+        const tax = new Decimal(asset.property_tax).div(12)
         addTo(propertyTaxNominal, asset.id, tax)
         addTo(propertyTaxReal, asset.id, tax.div(priceLevel))
         due.push({ item: { id: asset.id, name: asset.name }, amount: tax })
