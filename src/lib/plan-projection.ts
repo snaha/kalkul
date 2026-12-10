@@ -12,6 +12,7 @@ import type {
   Frequency,
   Income,
   InterestType,
+  LoanChange,
   Portfolio,
   Profile,
   ProfileInvestment,
@@ -478,10 +479,30 @@ export function installmentAmountForLoan(loan: LoanTerms): number | undefined {
     loan.interest_type,
     loan.compounding_frequency,
   )
-  if (rate.isZero()) return principal.div(periods).toNumber()
+  return annuity(principal, rate, periods)?.toNumber()
+}
+
+/**
+ * The equal installment that clears `principal` over `periods` (which may be
+ * fractional) at `rate` per period, or undefined when there is nothing to
+ * clear or no period left.
+ */
+function annuity(principal: Decimal, rate: Decimal, periods: Decimal): Decimal | undefined {
+  if (principal.lessThanOrEqualTo(0) || periods.lessThanOrEqualTo(0)) return undefined
+  if (rate.isZero()) return principal.div(periods)
   const discount = DECIMAL_1.minus(DECIMAL_1.plus(rate).pow(periods.neg()))
   if (discount.lessThanOrEqualTo(0)) return undefined
-  return principal.mul(rate).div(discount).toNumber()
+  return principal.mul(rate).div(discount)
+}
+
+/** A loan's dated changes by the month they apply in, each month's in date order. */
+function changesByMonth(changes: LoanChange[] | undefined): Map<number, LoanChange[]> {
+  const byMonth = new Map<number, LoanChange[]>()
+  for (const change of changes ?? []) {
+    const at = monthIndex(change.year, change.month)
+    byMonth.set(at, [...(byMonth.get(at) ?? []), change])
+  }
+  return byMonth
 }
 
 /**
@@ -551,8 +572,9 @@ function simulateLiability(
   toAt: number,
 ): LiabilitySchedule {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
-  const installmentPeriodInterestRate = installmentPeriodRate(liability)
-  const installmentAmount = new Decimal(liability.installment_amount)
+  let installmentPeriodInterestRate = installmentPeriodRate(liability)
+  let installmentAmount = new Decimal(liability.installment_amount)
+  const changes = changesByMonth(liability.changes)
 
   let balance = new Decimal(liability.outstanding_balance)
   let periodsRemaining = remainingTermPeriods(
@@ -569,6 +591,29 @@ function simulateLiability(
     const live = at >= firstAt && (settleAt === undefined || at <= settleAt)
     let paid = DECIMAL_0
     if (live) {
+      // Dated changes apply at the start of their month, before its
+      // installments. The end month is the contract's: a new rate and an
+      // extra repayment recalculate the installment over the periods left,
+      // and a new installment is kept as typed.
+      for (const change of changes.get(at) ?? []) {
+        if (change.kind === 'installment') {
+          installmentAmount = new Decimal(change.installment_amount)
+          continue
+        }
+        if (change.kind === 'rate') {
+          installmentPeriodInterestRate = installmentPeriodRate({
+            ...liability,
+            annual_rate: change.annual_rate,
+          })
+        } else {
+          const extra = Decimal.min(new Decimal(change.amount), balance)
+          balance = balance.minus(extra)
+          paid = paid.plus(extra)
+        }
+        installmentAmount =
+          annuity(balance, installmentPeriodInterestRate, new Decimal(periodsRemaining)) ??
+          installmentAmount
+      }
       // Installments fall on their cadence from the month the loan runs from:
       // monthly every month, weekly 52 a year spread over the months, yearly
       // in every twelfth month (December for a loan running from January).
@@ -632,6 +677,7 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
     remaining_term_unit: asset.remaining_term_unit,
     interest_type: asset.interest_type,
     compounding_frequency: asset.compounding_frequency,
+    changes: asset.changes,
   }
 }
 

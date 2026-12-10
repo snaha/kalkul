@@ -167,6 +167,30 @@ describe('createKalkulMcpServer', () => {
     expect(appStore.portfolios[0]?.transfers).toEqual([transfer])
   })
 
+  it('upsert_plan_item keeps dated changes on a plan loan, and update_profile refuses them', async () => {
+    const loan = {
+      id: 'l1',
+      name: 'Mortgage',
+      outstanding_balance: 24000,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 1000,
+      remaining_term: 24,
+      remaining_term_unit: 'months',
+      changes: [{ kind: 'extra_repayment', year: 2027, month: 7, amount: 6000 }],
+    }
+    const result = await call('upsert_plan_item', {
+      portfolio_id: 'p1',
+      list: 'liabilities',
+      item: loan,
+    })
+    expect(result.isError).toBeUndefined()
+    expect(appStore.portfolios[0]?.liabilities).toEqual([loan])
+
+    expect((await call('update_profile', { liabilities: [loan] })).isError).toBe(true)
+    expect(appStore.profile.liabilities ?? []).toEqual([])
+  })
+
   it('upsert_plan_item validates the item against the list it is for', async () => {
     const result = await call('upsert_plan_item', {
       portfolio_id: 'p1',
