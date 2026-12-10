@@ -60,12 +60,15 @@ as they are revised.
   every edit until the switch is turned off or the user types into it or
   clears it. Switched on with both sides empty, the first one typed fills the
   other, as on a new loan.
+- Switching it off puts back the figure the calculated side had when it was
+  switched on, unless that side was empty or the user typed into it since. A
+  figure calculated into an empty side stays.
 - While the switch is off, its label says which side switching on calculates.
 - A side cannot be calculated while the other does not describe a loan: a
   term from an installment that does not cover the interest. It then keeps the
   figure it had.
 - The switch's state is not stored. A loan that is opened again keeps its
-  figures as stored.
+  figures as stored, so a figure is put back only while the form is open.
 
 ### The form says where typed figures lead
 
@@ -99,7 +102,8 @@ somewhere the user may not expect, and a line under the two fields says where:
 3. **Recalculating on request.** With the rate at 5%, the user types the
    installment again and switches ⇄ on: the term becomes 400.81 months and the
    line goes. Had nothing been typed since the form opened, the switch would
-   keep the term and set the installment to 2,130.15. Had the installment been
+   keep the term and set the installment to 2,130.15, and switching it off
+   would put back 2,013.45. Had the installment been
    cleared, the switch would fill it with the same 2,130.15. With the term
    calculated, a rate of 8% leaves it at 400.81 months, since 2,013.45 no
    longer covers the interest, and the line reads "These installments leave

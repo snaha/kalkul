@@ -184,17 +184,24 @@ describe('a loan being recorded', () => {
     // Nothing typed yet: the term is kept and the installment recalculated.
     state = toggleLoanPair(l, state)
     expect(l.installment_amount).toBe(2012.91)
-    expect(state).toEqual({ mode: 'recorded', linked: true, kept: 'term' })
+    expect(state).toEqual({
+      mode: 'recorded',
+      linked: true,
+      kept: 'term',
+      replaced: { side: 'amount', value: 2013.45 },
+    })
 
-    // It follows from then on, until it is switched off again.
+    // It follows from then on, until it is switched off, which puts the
+    // statement's figure back.
     l.annual_rate = 5
     state = editLoanPair(l, state)
     expect(l.installment_amount).toBe(2130.15)
     state = toggleLoanPair(l, state)
     expect(state.linked).toBe(false)
+    expect(l.installment_amount).toBe(2013.45)
     l.annual_rate = 4.5
     state = editLoanPair(l, state)
-    expect(l.installment_amount).toBe(2130.15)
+    expect(l.installment_amount).toBe(2013.45)
 
     // After the installment is typed, a request recalculates the term.
     l.installment_amount = 2013.45
@@ -234,6 +241,8 @@ describe('a loan being recorded', () => {
     state = toggleLoanPair(cleared, state)
     expect(cleared.installment_amount).toBe(2012.91)
     expect(state).toEqual({ mode: 'recorded', linked: true, kept: 'term' })
+    toggleLoanPair(cleared, state)
+    expect(cleared.installment_amount).toBe(2012.91)
 
     const noTerm: LoanPairFields = { ...mortgage, remaining_term: undefined }
     state = openLoanPair(noTerm, 'recorded')
@@ -298,6 +307,67 @@ describe('a loan being recorded', () => {
     l.installment_amount = 2013.45
     editLoanPair(l, state, 'amount')
     expect(l.remaining_term).toBe(349.81)
+  })
+})
+
+describe('switching the pair off', () => {
+  // 3,200 at 8.9% a month with 160 a month and 2 years left, from a statement.
+  const consumerLoan = (): LoanPairFields => ({
+    outstanding_balance: 3_200,
+    installment_frequency: 'monthly',
+    annual_rate: 8.9,
+    installment_amount: 160,
+    remaining_term: 2,
+    remaining_term_unit: 'years',
+  })
+
+  it('puts back the figure the calculated side had', () => {
+    const l = consumerLoan()
+    let state = toggleLoanPair(l, openLoanPair(l, 'recorded'))
+    expect(l.installment_amount).toBe(146.04)
+    state = toggleLoanPair(l, state)
+    expect(l.installment_amount).toBe(160)
+    expect(l.remaining_term).toBe(2)
+    expect(state.linked).toBe(false)
+  })
+
+  it('puts it back after the kept side was edited', () => {
+    const l = consumerLoan()
+    let state = toggleLoanPair(l, openLoanPair(l, 'recorded'))
+    l.remaining_term = 3
+    state = editLoanPair(l, state, 'term')
+    expect(l.installment_amount).toBe(101.61)
+    toggleLoanPair(l, state)
+    expect(l.installment_amount).toBe(160)
+    expect(l.remaining_term).toBe(3)
+  })
+
+  it('keeps a figure typed over the calculated side', () => {
+    const l = consumerLoan()
+    let state = toggleLoanPair(l, openLoanPair(l, 'recorded'))
+    l.installment_amount = 150
+    state = editLoanPair(l, state, 'amount')
+    expect(state.linked).toBe(false)
+    state = toggleLoanPair(l, state)
+    expect(l.remaining_term).toBe(1.94)
+    toggleLoanPair(l, state)
+    expect(l.installment_amount).toBe(150)
+    expect(l.remaining_term).toBe(2)
+  })
+
+  it('leaves the other side filled on a loan that started blank', () => {
+    const l: LoanPairFields = {
+      ...consumerLoan(),
+      installment_amount: undefined,
+      remaining_term: undefined,
+    }
+    let state = openLoanPair(l, 'recorded')
+    state = toggleLoanPair(l, toggleLoanPair(l, state))
+    l.installment_amount = 160
+    state = editLoanPair(l, state, 'amount')
+    const term = l.remaining_term
+    toggleLoanPair(l, state)
+    expect(l.remaining_term).toBe(term)
   })
 })
 
