@@ -43,7 +43,9 @@
         "installment_frequency": "monthly",
         "annual_rate": 2.1,
         "installment_amount": 1350,
-        "remaining_term": 17
+        "remaining_term": 17,
+        "value_over_time": "appreciate",
+        "value_rate": 3.5
       },
       {
         "id": "ta-2",
@@ -54,7 +56,9 @@
         "installment_frequency": "monthly",
         "annual_rate": 2.8,
         "installment_amount": 780,
-        "remaining_term": 12
+        "remaining_term": 12,
+        "value_over_time": "appreciate",
+        "value_rate": 3.5
       },
       {
         "id": "ta-3",
@@ -226,7 +230,9 @@
           "installment_frequency": "monthly",
           "annual_rate": 2.1,
           "installment_amount": 1350,
-          "remaining_term": 17
+          "remaining_term": 17,
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
         },
         {
           "id": "ta-2",
@@ -237,7 +243,9 @@
           "installment_frequency": "monthly",
           "annual_rate": 2.8,
           "installment_amount": 780,
-          "remaining_term": 12
+          "remaining_term": 12,
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
         },
         {
           "id": "ta-3",
@@ -506,7 +514,9 @@
             "installment_frequency": "monthly",
             "annual_rate": 2.1,
             "installment_amount": 1350,
-            "remaining_term": 17
+            "remaining_term": 17,
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
           },
           {
             "id": "ta-2",
@@ -517,7 +527,9 @@
             "installment_frequency": "monthly",
             "annual_rate": 2.8,
             "installment_amount": 780,
-            "remaining_term": 12
+            "remaining_term": 12,
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
           },
           {
             "id": "ta-3",
@@ -688,7 +700,9 @@
           "installment_frequency": "monthly",
           "annual_rate": 2.1,
           "installment_amount": 1350,
-          "remaining_term": 17
+          "remaining_term": 17,
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
         },
         {
           "id": "ta-2",
@@ -699,7 +713,9 @@
           "installment_frequency": "monthly",
           "annual_rate": 2.8,
           "installment_amount": 780,
-          "remaining_term": 12
+          "remaining_term": 12,
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
         },
         {
           "id": "ta-3",
@@ -1072,7 +1088,9 @@
             "installment_frequency": "monthly",
             "annual_rate": 2.1,
             "installment_amount": 1350,
-            "remaining_term": 17
+            "remaining_term": 17,
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
           },
           {
             "id": "ta-2",
@@ -1083,7 +1101,9 @@
             "installment_frequency": "monthly",
             "annual_rate": 2.8,
             "installment_amount": 780,
-            "remaining_term": 12
+            "remaining_term": 12,
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
           },
           {
             "id": "ta-3",
