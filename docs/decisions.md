@@ -10,6 +10,57 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-10 "Now" in a plan is the month it was saved in
+
+**Context.** A plan item starting "Now" started in the current month whenever
+the projection ran, so a plan changed by itself as months passed. A plan from
+January 2027 taking on 1,200 at 0% at 100 a month from "Now" owed 100 at the
+end of 2027 when opened in February, 500 when opened in June, and showed no
+loan in 2027 at all when opened in March 2028.
+
+**Decision.** A start of "Now" on any plan item, and a purchase of "Now" on an
+asset, is stored as the month the item is saved in, through the dialogs and
+the MCP tools alike. A reopened item shows that month as its date.
+
+**Why.** A plan describes decisions made on a day; reopening it must not move
+them. Keeping "Now" as a moving date was weighed, and so was defaulting a new
+loan to the current month as a date, which departs from the Figma default of
+"Now".
+
+**Not decided.** Items copied from financial data when a plan is created keep
+a stored "now" as it is.
+
+## 2026-12-10 A term ends in the month it runs out
+
+**Context.** A term that was not a whole number of periods ended with a last
+payment at the end of the period it ran into, with that whole period's
+interest, while a pay-off within that period was charged interest only to the
+end of the term. 1,000 at 12% simple, 120 a year, 18 months from January 2025:
+a pay-off in June, August or November 2026 paid 1,060, one in December or none
+at all 1,120.
+
+**Decision.** A loan ends in the month its term runs out, which settles what
+is left with the interest of the part period, as a pay-off does. In that
+example it pays 1,060 in June 2026 whatever the pay-off.
+
+**Why.** It follows the term the user typed. Running the loan to the end of
+the period, with interest by the months passed, was weighed.
+
+## 2026-12-10 Interest options not set are simple interest
+
+**Context.** A loan stored without an interest type compounds at its
+installment frequency, which for whole periods is the same as simple
+interest, so the dialog shows it as Simple and writes `simple` on save. The
+interest of a part period differs: 1,000 at 12%, 120 a year, paid off in June
+2025, paid 1,058.30 as stored and 1,060 once the dialog had been opened and
+saved with nothing changed.
+
+**Decision.** A loan without an interest type is simple interest in every
+respect, part periods included.
+
+**Why.** One rule, and re-saving changes nothing. Keeping the type unset in
+the dialog was weighed.
+
 ## 2026-12-09 A loan follows its start and pay-off month
 
 **Context.** The projection has run month by month since 2026-11-25, and a
@@ -26,7 +77,9 @@ pay-off settles in its pay-off month, after that month's installment. A
 pay-off between two installments pays the interest of the part of the period
 that has run, a share of it on simple interest and compounded otherwise.
 Existing debt with a pay-off dated before the plan's first month is settled
-in the first month, and the dialog no longer accepts such a date.
+in the first month, and the dialog no longer accepts such a date. Nor does it
+accept a pay-off before a loan's own start month, which would mean the loan
+is never taken out.
 
 **Why.** The dialog asks for a month, so the projection uses it, as it does
 for every other dated item. With pay-offs in December only, a pay-off always
