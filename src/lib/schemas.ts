@@ -612,6 +612,29 @@ export const compoundingFrequencySchema = z.enum(['daily', 'monthly', 'yearly'])
 // term; 'at_specific_date' pays whatever is left in that year.
 export const liabilityPayOffSchema = z.enum(['at_term', 'at_specific_date'])
 
+// A dated change to a loan, applied from its month on (docs/product/
+// projections.md, "Dated changes to a loan"). Planned, so it lives only on a
+// projection's copy of the loan: `profileSchema` rejects it in financial data.
+const loanChangeMonth = { year: z.number().int(), month: z.number().int().min(1).max(12) }
+export const loanChangeSchema = z.discriminatedUnion('kind', [
+  // A new annual rate. The installment is recalculated over the periods left.
+  z.object({ kind: z.literal('rate'), ...loanChangeMonth, annual_rate: z.number().min(0) }),
+  // Paid from cash on top of the installment. The installment is recalculated
+  // over the periods left.
+  z.object({
+    kind: z.literal('extra_repayment'),
+    ...loanChangeMonth,
+    amount: z.number().positive(),
+  }),
+  // A new installment, kept as typed. The end month stays.
+  z.object({
+    kind: z.literal('installment'),
+    ...loanChangeMonth,
+    installment_amount: z.number().positive(),
+  }),
+])
+export type LoanChange = z.infer<typeof loanChangeSchema>
+
 export const profileTangibleAssetSchema = z
   .object({
     id: z.string(),
@@ -633,6 +656,8 @@ export const profileTangibleAssetSchema = z
     // compound interest at the installment frequency.
     interest_type: interestTypeSchema.optional(),
     compounding_frequency: compoundingFrequencySchema.optional(),
+    // Dated changes to the financing, only on a projection's copy.
+    changes: z.array(loanChangeSchema).optional(),
     // Planned timing. An absent purchase means the asset is already owned from
     // the plan's first year; an absent sale means it is kept for the whole
     // plan. A future purchase is paid out of cash (the down payment only when
@@ -723,6 +748,8 @@ export const profileLiabilitySchema = z
     // compound interest at the installment frequency.
     interest_type: interestTypeSchema.optional(),
     compounding_frequency: compoundingFrequencySchema.optional(),
+    // Dated changes to the loan, only on a projection's copy.
+    changes: z.array(loanChangeSchema).optional(),
   })
   .superRefine((obj, ctx) => {
     refineTimingEdge(
@@ -1071,6 +1098,7 @@ function plannedTimingField(
     for (const suffix of DATED_SUFFIXES) if (item[edge + suffix] !== undefined) return edge + suffix
   for (const field of ['transaction_year', 'transaction_month'])
     if (item[field] !== undefined) return field
+  if (Array.isArray(item.changes) && item.changes.length > 0) return 'changes'
   return undefined
 }
 

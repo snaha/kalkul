@@ -8,6 +8,7 @@ import {
   ageRangeEmpty,
   expenseSchema,
   incomeSchema,
+  loanChangeSchema,
   profileInvestmentSchema,
   profileLiabilitySchema,
   profileSchema,
@@ -1177,6 +1178,26 @@ describe('profileSchema FI withdrawal rate', () => {
   })
 })
 
+describe('loanChangeSchema', () => {
+  it.each([
+    { kind: 'rate', year: 2030, month: 1, annual_rate: 5.5 },
+    { kind: 'extra_repayment', year: 2030, month: 12, amount: 100000 },
+    { kind: 'installment', year: 2030, month: 6, installment_amount: 2500 },
+  ])('accepts a $kind change', (change) => {
+    expect(loanChangeSchema.safeParse(change).success).toBe(true)
+  })
+
+  it.each([
+    [{ kind: 'rate', year: 2030, month: 13, annual_rate: 5 }, 'month'],
+    [{ kind: 'rate', year: 2030, month: 1, annual_rate: -1 }, 'annual_rate'],
+    [{ kind: 'extra_repayment', year: 2030, month: 1, amount: 0 }, 'amount'],
+    [{ kind: 'installment', year: 2030, month: 1, installment_amount: -5 }, 'installment_amount'],
+  ])('rejects %o', (change, field) => {
+    const result = loanChangeSchema.safeParse(change)
+    expect(result.error?.issues.map((i) => i.path)).toEqual([[field]])
+  })
+})
+
 describe('profileSchema: financial data has no planned timing', () => {
   const base = { name: 'Test', email: '' }
 
@@ -1247,10 +1268,49 @@ describe('profileSchema: financial data has no planned timing', () => {
       },
       'pay_off',
     ],
+    [
+      'liabilities',
+      {
+        id: 'l',
+        name: 'Loan',
+        outstanding_balance: 1,
+        installment_frequency: 'monthly',
+        annual_rate: 1,
+        installment_amount: 1,
+        remaining_term: 1,
+        changes: [{ kind: 'extra_repayment', year: 2030, month: 1, amount: 1 }],
+      },
+      'changes',
+    ],
+    [
+      'tangible_assets',
+      {
+        id: 't',
+        name: 'Flat',
+        value: 1,
+        status: 'fully_owned',
+        changes: [{ kind: 'rate', year: 2030, month: 1, annual_rate: 5 }],
+      },
+      'changes',
+    ],
   ])('rejects planned timing on %s', (list, item, field) => {
     const result = profileSchema.safeParse({ ...base, [list]: [item] })
     expect(result.success).toBe(false)
     expect(result.error?.issues.map((i) => i.path)).toEqual([[list, 0, field]])
+  })
+
+  it('accepts a loan with an empty list of changes', () => {
+    const loan = {
+      id: 'l',
+      name: 'Loan',
+      outstanding_balance: 1,
+      installment_frequency: 'monthly',
+      annual_rate: 1,
+      installment_amount: 1,
+      remaining_term: 1,
+      changes: [],
+    }
+    expect(profileSchema.safeParse({ ...base, liabilities: [loan] }).success).toBe(true)
   })
 
   it('rejects a dated field even when the mode says already running', () => {
