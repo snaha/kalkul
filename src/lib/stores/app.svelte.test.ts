@@ -3,6 +3,7 @@ import { init } from 'svelte-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { track } from '$lib/analytics'
+import { getCurrentProfile } from '$lib/current-values'
 import { createPlan } from '$lib/plan-defaults'
 import type { Profile, StoredData } from '$lib/schemas'
 import { buildSnapshotSections, seedSnapshotOn, snapshotFromFields } from '$lib/snapshot-form'
@@ -291,8 +292,9 @@ describe('appStore.confirmBalances', () => {
 
 describe('appStore.updateProfile on a stale profile', () => {
   // Balances confirmed on 2026-01-01 and untouched since, read on 2026-06-15:
-  // 165 elapsed days for cash to accrue, the ETF to compound and five monthly
-  // installments to come off the loan.
+  // 165 elapsed days for cash to accrue and the ETF to compound, and five
+  // monthly installments, due on the 1st of February to June, to come off the
+  // loan.
   const STALE_PROFILE: Profile = {
     name: 'Alice',
     email: 'a@example.com',
@@ -929,7 +931,7 @@ describe('appStore saving a snapshot the History dialog produced', () => {
 describe('appStore re-baselining a loan', () => {
   // 12 monthly installments of 1,000 against 12,000 at 0%: the balance and the
   // term come off together, one for one. Recorded on 2026-01-15 and read on
-  // 2026-06-15 — 151 days, four whole installments.
+  // 2026-06-15: five installments due, on the 1st of February to June.
   const LOAN_PROFILE: Profile = {
     name: 'Alice',
     email: 'a@example.com',
@@ -977,21 +979,21 @@ describe('appStore re-baselining a loan', () => {
 
   it('shortens the term with the balance when Quick update confirms today', () => {
     appStore.confirmBalances({ cash_amount: 5_000 })
-    expect(loan()?.outstanding_balance).toBe(8_000)
-    expect(loan()?.remaining_term).toBe(8)
+    expect(loan()?.outstanding_balance).toBe(7_000)
+    expect(loan()?.remaining_term).toBe(7)
   })
 
   it('shortens it the same way when the History page saves a snapshot for today', () => {
     // 'manage' mode bypasses the carry-forward, so the term has to travel in
-    // the snapshot itself. Leaving it at 12 against a balance of 8,000 would
+    // the snapshot itself. Leaving it at 12 against a balance of 7,000 would
     // restart the loan's clock on every snapshot the user records.
     const stored = appStore.profile.toJSON()
     const seed = seedSnapshotOn(stored, TODAY)
     appStore.saveSnapshot(
       snapshotFromFields(seed, buildSnapshotSections(stored, seed, TODAY), {}, TODAY),
     )
-    expect(loan()?.outstanding_balance).toBe(8_000)
-    expect(loan()?.remaining_term).toBe(8)
+    expect(loan()?.outstanding_balance).toBe(7_000)
+    expect(loan()?.remaining_term).toBe(7)
   })
 
   it('puts the term back with the balance when the newest snapshot is deleted', () => {
@@ -1002,6 +1004,78 @@ describe('appStore re-baselining a loan', () => {
     appStore.deleteSnapshot(TODAY)
     expect(loan()?.outstanding_balance).toBe(12_000)
     expect(loan()?.remaining_term).toBe(12)
+  })
+})
+
+describe('appStore confirming Quick update every month', () => {
+  // Cash 100,000 and a loan of 120,000 at 0% paid 1,000 a month over 120
+  // months, recorded on 1 January 2026.
+  const LOAN_PROFILE: Profile = {
+    name: 'Alice',
+    email: 'a@example.com',
+    cash_amount: 100_000,
+    liabilities: [
+      {
+        id: 'l1',
+        name: 'Loan',
+        outstanding_balance: 120_000,
+        installment_frequency: 'monthly',
+        annual_rate: 0,
+        installment_amount: 1_000,
+        remaining_term: 120,
+        remaining_term_unit: 'months',
+      },
+    ],
+    snapshots: [
+      {
+        date: '2026-01-01',
+        cash_amount: 100_000,
+        investments: [],
+        tangible_assets: [],
+        liabilities: [{ id: 'l1', outstanding_balance: 120_000, remaining_term: 120 }],
+        incomes: [],
+        expenses: [],
+      },
+    ],
+  }
+
+  /** Confirms the cash Quick update suggests on each date in turn. */
+  function confirmSuggestedOn(dates: Date[]): void {
+    for (const date of dates) {
+      vi.setSystemTime(date)
+      const suggested = getCurrentProfile(appStore.profile.toJSON(), date)
+      appStore.confirmBalances({ cash_amount: suggested.cash_amount })
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 0, 1, 12))
+    stubLocalStorage()
+    appStore.clear()
+    appStore.updateProfile(LOAN_PROFILE)
+  })
+
+  afterEach(() => {
+    appStore.clear()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  it('pays twelve installments confirmed on the 1st of every month for a year', () => {
+    confirmSuggestedOn(Array.from({ length: 12 }, (_, i) => new Date(2026, i + 1, 1, 12)))
+    expect(appStore.profile.cash_amount).toBe(88_000)
+    expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(108_000)
+    expect(appStore.profile.liabilities?.[0].remaining_term).toBe(108)
+  })
+
+  it('pays twelve installments confirmed every 29 days for a year', () => {
+    // The thirteenth confirmation is on 13 January 2027.
+    confirmSuggestedOn(
+      Array.from({ length: 13 }, (_, i) => new Date(2026, 0, 1 + 29 * (i + 1), 12)),
+    )
+    expect(appStore.profile.cash_amount).toBe(88_000)
+    expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(108_000)
   })
 })
 
