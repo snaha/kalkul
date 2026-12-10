@@ -6,6 +6,7 @@
   import ChangeOverTimeSelector from '$lib/components/change-over-time-selector.svelte'
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
   import InflationAdjustToggle from '$lib/components/inflation-adjust-toggle.svelte'
+  import RepeatEverySelector from '$lib/components/repeat-every-selector.svelte'
   import SelectField, { type SelectFieldItem } from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
@@ -18,7 +19,7 @@
   import { dateWithinPlan, planRangeOf, planYearOptions } from '$lib/plan-range'
   import { ageRangeEmpty, sameYearMonthsInverted, timingComplete } from '$lib/schemas'
   import type { Transfer, TransferSchedule } from '$lib/schemas'
-  import { getFrequencyItems, getFrequencyShortLabel } from '$lib/select-options'
+  import { getFrequencyShortLabel } from '$lib/select-options'
   import { appStore } from '$lib/stores/app.svelte'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
   import {
@@ -119,7 +120,6 @@
     { value: 'one_time', label: $_('page.plan.scheduleOneTime') },
     { value: 'recurring', label: $_('page.plan.scheduleRecurring') },
   ])
-  let frequencyItems = $derived(getFrequencyItems($_))
   let yearItems = $derived(yearItemsIncluding(planYearOptions(range), form.transaction_year))
 
   function close() {
@@ -200,7 +200,7 @@
   // A recurring amount is a rate ("EUR/m"), a one-time one the bare currency.
   let amountUnit = $derived(
     form.schedule === 'recurring'
-      ? `${currencyLabel}/${getFrequencyShortLabel($_, form.frequency ?? 'monthly')}`
+      ? `${currencyLabel}/${getFrequencyShortLabel($_, form.frequency ?? 'monthly', form.repeat_every)}`
       : currencyLabel,
   )
 </script>
@@ -484,17 +484,18 @@
         {/if}
       </div>
     {:else}
-      <div class="flex flex-1 flex-col gap-2">
-        <Label for="{uid}-transferFrequencyLabel">{$_('page.plan.transferFrequencyLabel')}</Label>
-        <SelectField
-          id="{uid}-transferFrequencyLabel"
-          value={form.frequency}
-          items={frequencyItems}
-          onValueChange={(v) => {
-            if (v) form.frequency = v
-          }}
-        />
-      </div>
+      <RepeatEverySelector
+        id="{uid}-repeatEvery"
+        every={form.repeat_every}
+        frequency={form.frequency}
+        formatNumber={appStore.formatNumber}
+        onEveryChange={(v) => {
+          form.repeat_every = v
+        }}
+        onFrequencyChange={(v) => {
+          form.frequency = v
+        }}
+      />
     {/if}
   </div>
 

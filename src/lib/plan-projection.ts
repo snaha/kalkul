@@ -192,12 +192,13 @@ function liabilityPayOffYear(liability: ProfileLiability): number | undefined {
 }
 
 /**
- * A per-period amount as a yearly one. Exported so the dashboard totals in
+ * A per-period amount as a yearly one. A flow that repeats every `every`
+ * periods ("every 3 months") is paid that many times less often. Exported so the dashboard totals in
  * `financial-totals.ts` annualize exactly like the projection does instead of
  * keeping their own copy of the periods-per-year table.
  */
-export function annualizedAmount(amount: Decimal, frequency: Frequency): Decimal {
-  return amount.mul(FLOW_PERIODS_PER_YEAR[frequency])
+export function annualizedAmount(amount: Decimal, frequency: Frequency, every = 1): Decimal {
+  return amount.mul(FLOW_PERIODS_PER_YEAR[frequency]).div(every)
 }
 
 function activeMonthFraction(
@@ -867,6 +868,7 @@ type ScheduledCashFlow = {
   transaction_month?: number
   // recurring fields
   frequency?: Frequency
+  repeat_every?: number
   start?: CashFlowStart
   start_year?: number
   start_month?: number
@@ -991,7 +993,7 @@ function transferSpan(
   if (transfer.schedule === 'one_time') return oneTimeSpan(transfer, amount, year, planStart)
   return recurringSpan(
     transferToTemporal(transfer),
-    annualizedAmount(amount, transfer.frequency ?? 'monthly'),
+    annualizedAmount(amount, transfer.frequency ?? 'monthly', transfer.repeat_every),
     year,
     planStartYear,
     birth,
@@ -1010,7 +1012,7 @@ function cashFlowSpan(
   if (flow.schedule === 'one_time') return oneTimeSpan(flow, amount, year, planStart)
   return recurringSpan(
     cashFlowToTemporal(flow),
-    annualizedAmount(amount, flow.frequency ?? 'monthly'),
+    annualizedAmount(amount, flow.frequency ?? 'monthly', flow.repeat_every),
     year,
     planStartYear,
     birth,
@@ -1157,13 +1159,15 @@ export function summarizeCashFlow(
   const startYear = yearOf(plan.start_date)
   const endYear = yearOf(plan.end_date)
   const planStart = planStartOf(plan)
-  let occurrences = 0
+  // Payments are counted unrounded across the years and rounded once: a flow
+  // every 3 years is a third of a payment a year, which no year rounds to 1.
+  let occurrences = DECIMAL_0
   let nominalTotal = DECIMAL_0
   let realTotal = DECIMAL_0
   for (let year = startYear; year <= endYear; year++) {
     if (flow.schedule === 'one_time') {
       if (!firesOneTime(flow, year, planStart)) continue
-      occurrences += 1
+      occurrences = occurrences.plus(1)
     } else {
       const temporal = cashFlowToTemporal(flow)
       const itemStart = resolveStartYear(temporal, startYear, birth)
@@ -1171,8 +1175,10 @@ export function summarizeCashFlow(
       if (year < itemStart || year > itemEnd) continue
       const fraction = activeMonthFraction(temporal, year, itemStart, itemEnd, birth, planStart)
       if (fraction.isZero()) continue
-      occurrences += Math.round(
-        FLOW_PERIODS_PER_YEAR[flow.frequency ?? 'monthly'] * fraction.toNumber(),
+      occurrences = occurrences.plus(
+        fraction
+          .mul(FLOW_PERIODS_PER_YEAR[flow.frequency ?? 'monthly'])
+          .div(flow.repeat_every ?? 1),
       )
     }
     const { nominal, real } = cashFlowAmountForYear(
@@ -1186,7 +1192,12 @@ export function summarizeCashFlow(
     nominalTotal = nominalTotal.plus(nominal)
     realTotal = realTotal.plus(real)
   }
-  return { occurrences, nominalTotal: nominalTotal.toNumber(), realTotal: realTotal.toNumber() }
+  return {
+    // At least one for a flow that pays anything (every 5 years in a 2-year plan).
+    occurrences: occurrences.isZero() ? 0 : Math.max(1, Math.round(occurrences.toNumber())),
+    nominalTotal: nominalTotal.toNumber(),
+    realTotal: realTotal.toNumber(),
+  }
 }
 
 /**
@@ -1770,7 +1781,9 @@ function runPlanProjection(
           const occurrences =
             transfer.schedule === 'one_time' || transfer.transfer_all
               ? DECIMAL_1
-              : new Decimal(FLOW_PERIODS_PER_YEAR[transfer.frequency ?? 'monthly']).div(12)
+              : new Decimal(FLOW_PERIODS_PER_YEAR[transfer.frequency ?? 'monthly'])
+                  .div(12)
+                  .div(transfer.repeat_every ?? 1)
           const so = transferTotals.get(transfer.id)
           transferTotals.set(transfer.id, {
             occurrences: occurrences.plus(so?.occurrences ?? 0),
