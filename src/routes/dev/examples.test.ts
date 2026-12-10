@@ -78,16 +78,28 @@ describe.each(Object.entries(SAMPLES))('example profile: %s', (name, json) => {
   })
 })
 
-// Claire's plans keep their money invested: cash is what the month needs, not
-// where the savings pile up.
-test('the plans of the landing sample hold little cash', () => {
-  const { profile, portfolios } = parse(claire)
-  expect(portfolios.map((plan) => plan.name)).toEqual([
+// The plans keep their money invested: cash is what the months ahead need, not
+// where the savings pile up. A ceiling per sample, in its own currency.
+const MOST_CASH: Record<string, number> = {
+  tereza: 1_000_000,
+  bence: 12_000_000,
+  peter: 30_000,
+  claire: 60_000,
+  jan: 1_000_000,
+}
+
+test.each(Object.entries(SAMPLES))('the plans of %s hold little cash', (name, json) => {
+  const { profile, portfolios } = parse(json)
+  expect(portfolios.length).toBeGreaterThan(0)
+  for (const plan of portfolios) {
+    const cash = projectPlan(plan, profile).years.map((year) => Math.round(year.cash))
+    expect(Math.max(...cash)).toBeLessThan(MOST_CASH[name])
+  }
+})
+
+test("the landing sample's plans", () => {
+  expect(parse(claire).portfolios.map((plan) => plan.name)).toEqual([
     'Buy a holiday home in 2030',
     'Retire at 50',
   ])
-  for (const plan of portfolios) {
-    const cash = projectPlan(plan, profile).years.map((year) => Math.round(year.cash))
-    expect(Math.max(...cash)).toBeLessThan(60_000)
-  }
 })
