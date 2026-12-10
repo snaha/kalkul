@@ -45,12 +45,14 @@ export interface LoanPairState {
    * that side is cleared.
    */
   kept: LoanPairSide | undefined
+  /** The figure the calculated side had when the pair was linked on request, if any. */
+  replaced?: { side: LoanPairSide; value: number | undefined }
 }
 
 type LoanPairFigures = { installment_amount?: number; remaining_term?: number }
 
 function filled(loan: LoanPairFigures, side: LoanPairSide): boolean {
-  return ((side === 'amount' ? loan.installment_amount : loan.remaining_term) ?? 0) > 0
+  return (figure(loan, side) ?? 0) > 0
 }
 
 /**
@@ -71,6 +73,15 @@ function round2(value: number): number {
 
 function other(side: LoanPairSide): LoanPairSide {
   return side === 'amount' ? 'term' : 'amount'
+}
+
+function figure(loan: LoanPairFigures, side: LoanPairSide): number | undefined {
+  return side === 'amount' ? loan.installment_amount : loan.remaining_term
+}
+
+function setFigure(loan: LoanPairFigures, side: LoanPairSide, value: number | undefined): void {
+  if (side === 'amount') loan.installment_amount = value
+  else loan.remaining_term = value
 }
 
 /**
@@ -136,6 +147,7 @@ export function editLoanPair(
       ...state,
       kept: cleared ? keptAfterClearing : edited,
       linked: state.linked && !typedOverCalculated,
+      replaced: typedOverCalculated ? undefined : state.replaced,
     }
   }
   if (next.linked && next.kept !== undefined) rederiveLoanPair(loan, next.kept)
@@ -146,11 +158,22 @@ export function editLoanPair(
  * Links or unlinks a recorded loan's pair on request. Linking calculates the
  * side that is empty, or the one that was not typed last when both are filled
  * (the installment when neither was typed), and it follows from then on. With
- * neither filled, the first one typed fills the other.
+ * neither filled, the first one typed fills the other. Unlinking puts back the
+ * figure the calculated side had when it was linked, unless it was empty or
+ * typed over since.
  */
 export function toggleLoanPair(loan: LoanPairFields, state: LoanPairState): LoanPairState {
-  if (state.linked) return { ...state, linked: false }
-  return editLoanPair(loan, { ...state, linked: true, kept: keptOnRequest(loan, state) })
+  if (state.linked) {
+    if (state.replaced) setFigure(loan, state.replaced.side, state.replaced.value)
+    return { ...state, linked: false, replaced: undefined }
+  }
+  const kept = keptOnRequest(loan, state)
+  const calculated = kept === undefined ? undefined : other(kept)
+  const replaced =
+    calculated !== undefined && filled(loan, calculated)
+      ? { side: calculated, value: figure(loan, calculated) }
+      : undefined
+  return editLoanPair(loan, { ...state, linked: true, kept, replaced })
 }
 
 /** The side a request to link the pair would calculate. */
