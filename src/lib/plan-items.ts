@@ -27,12 +27,39 @@ export function isImportedPlanItem(
   return plan.base[key].some((it) => it.id === id)
 }
 
-/** Save an item edited or created inside a plan: replaced in place by id, else appended. */
+/** Per list, the field that says when an item starts. */
+const START_FIELD = {
+  investments: 'start',
+  tangible_assets: 'purchase',
+  liabilities: 'start',
+  incomes: 'start',
+  expenses: 'start',
+  transfers: 'start',
+} as const satisfies Record<PlanListKey, string>
+
+/** `item` with a start of 'now' stated as the month it is saved in. */
+function withNowAsMonth<T extends object>(key: PlanListKey, item: T, today: Date): T {
+  const field = START_FIELD[key]
+  if ((item as Record<string, unknown>)[field] !== 'now') return item
+  return {
+    ...item,
+    [field]: 'at_specific_date',
+    [`${field}_year`]: today.getFullYear(),
+    [`${field}_month`]: today.getMonth() + 1,
+    [`${field}_age`]: undefined,
+  }
+}
+
+/**
+ * Save an item edited or created inside a plan: replaced in place by id, else
+ * appended. A start of 'now' is stored as the month it is saved in.
+ */
 export function upsertPlanItem<K extends PlanListKey>(
   key: K,
-  item: PlanListItem<K>,
+  saved: PlanListItem<K>,
   plan: PortfolioStore,
 ): void {
+  const item = withNowAsMonth(key, saved, new Date())
   const own = list(plan, key)
   const idx = own.findIndex((it) => it.id === item.id)
   const next = idx === -1 ? [...own, item] : own.map((it, i) => (i === idx ? item : it))
