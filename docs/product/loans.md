@@ -362,7 +362,7 @@ lands:
 - **Existing debt given a later start** is listed at 0 until that start and
   never pays its balance into cash (#458). #525 makes existing debt run from
   the projection's start whatever start it stores, and holds an imported
-  asset as owned from the start whatever purchase it stores.
+  asset or investment from the start whatever purchase or start it stores.
 - **A loan with a term of 0 is never repaid in a projection.** Its
   installment is never taken and its balance stays for good. Carried forward
   to today its balance stays too, while cash is charged its installments; the
@@ -374,7 +374,21 @@ lands:
   period's larger payment, and **counts days, not months**. Example 18: from
   1 December to 1 June is five installments, not six. #468 charges cash what
   the loans paid, and has installments fall on fixed dates: the 1st of each
-  month, 1 January, or each Monday.
+  month, 1 January, or each Monday. #532 keeps the rest: when cash cannot
+  cover them it stops at 0 and nothing unpaid is carried.
+- **A yearly installment falls in every twelfth month** from the month the
+  loan runs from, while carrying forward (#468) pays it on 1 January. #532
+  moves it to 1 January in projections too, and an engine PR implements it:
+  example 17's installments then fall in January.
+- **A loan has one rate.** A mortgage whose rate is fixed for some years and
+  then changes cannot be entered. #532 stores the month a fixation ends on
+  the loan in financial data and the rate after it in a projection, with
+  extra repayments and a new installment as dated changes in a projection.
+  They are the first block of #526's Part 2.
+- **Kalkul stores a remaining term, which ages.** #532 makes the month a loan
+  ends a contract date stored in financial data; storing it in place of the
+  remaining term is the last step of #526's Part 1. What the form then shows,
+  and whether to store the amount first borrowed, is not decided.
 
 Behaviour no decision backs yet:
 
@@ -395,11 +409,6 @@ Behaviour no decision backs yet:
   A financed asset cannot.
 - **Simple interest and compound at the installment cadence are the same.**
   The option changes a figure only for a cadence other than the installments'.
-- **A loan has one rate.** A mortgage whose rate is fixed for some years and
-  then changes cannot be entered.
-- **Kalkul stores a remaining term, which ages.** Whether a loan stores the
-  month it ends instead, and what the form then shows, is not decided. Nor is
-  whether to store the amount first borrowed.
 
 ## Where this lives in the code
 
