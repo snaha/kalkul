@@ -339,6 +339,7 @@ describe('a projection stops at a loan it cannot pay', () => {
       item: { id: 'loan', name: 'Loan' },
     })
     expect(run.years.map((y) => y.year)).toEqual([2025])
+    expect(run.years[0].cash).toBe(5000)
     expect(run.years[0].liabilities).toBe(10_000)
     expect(run.years[0].netWorth).toBe(-5000)
   })
@@ -372,6 +373,29 @@ describe('a projection stops at a loan it cannot pay', () => {
     expect(run.years[1].cash).toBe(50_000)
     expect(run.years[1].liabilities).toBe(0)
     expect(run.years[1].tangibleAssets).toBe(0)
+  })
+
+  it('stops at a sale whose proceeds do not cover the loan it settles', () => {
+    // The sale brings in 30,000 against the 50,000 still owed, with no cash.
+    const underwater = { ...house, value: 30_000, installment_amount: 0, remaining_term: 120 }
+    const run = stopping(
+      makePlan({
+        tangible_assets: [
+          { ...underwater, sale: 'at_specific_date', sale_year: 2026, sale_month: 6 },
+        ],
+      }),
+      makeProfile({ tangible_assets: [underwater] }),
+    )
+    expect(run.error).toEqual({
+      year: 2026,
+      month: 6,
+      sourceId: 'cash',
+      item: { id: 'tangible-asset-financing-house', name: 'House', assetId: 'house' },
+    })
+    expect(run.years.map((y) => y.year)).toEqual([2025])
+    expect(run.years[0].cash).toBe(0)
+    expect(run.years[0].liabilities).toBe(50_000)
+    expect(run.years[0].tangibleAssets).toBe(30_000)
   })
 })
 
