@@ -869,8 +869,8 @@ export const transferSchema = z
     // sweeps the source either way.
     amount_basis: z.enum(['withdraw', 'deposit']).optional(),
     // Pay an estimated tax when the transfer leaves an investment: `tax_rate`
-    // % of the gain share of what leaves, estimated from the investment's APY
-    // and the years it has been held in the plan (`estimatedGainShare`).
+    // % of the gain share of what leaves: what the investment holds beyond
+    // its cost basis, what was paid in and is still in it (`gainShareOf`).
     deduct_tax: z.boolean().optional(),
     tax_rate: z.number().min(0).max(100).optional(),
     // Independent toggle: grows the nominal amount with the plan's inflation

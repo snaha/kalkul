@@ -3137,8 +3137,12 @@ describe('transferBreakdown', () => {
     entry_fee_type: 'upfront',
   }
   const switchFunds: Transfer = { ...oneTime, from_asset_id: 'fund', to_asset_id: 'other' }
-  // Doubles every year: a year in, half of what is sold is gain.
+  // Doubles every year. The 1,000 it opens with is its cost basis, so in
+  // January 2026, thirteen months in, the rest of it is gain.
   const doubling: ProfileInvestment = { id: 'fund', name: 'Fund', balance: 1000, apy: 100 }
+  const gainShare = 1 - 2 ** (-13 / 12)
+  // What is left of a withdrawal after 30 % tax on its gain.
+  const kept = 1 - 0.3 * gainShare
   const taxedSale: Transfer = {
     ...oneTime,
     from_asset_id: 'fund',
@@ -3199,11 +3203,14 @@ describe('transferBreakdown', () => {
 
   it('takes the estimated tax off an amount to withdraw', () => {
     const result = breakdown(taxedSale, makeProfile({ investments: [doubling] }))
-    // Held a year at 100 %: half of the 1,000 is gain, taxed at 30 %.
     expect(result.withdrawn).toBe(1000)
-    expect(result.gain).toBeCloseTo(500, 9)
-    expect(result.tax).toBeCloseTo(150, 9)
-    expect(result.deposited).toBeCloseTo(850, 9)
+    expect(result.gain).toBeCloseTo(1000 * gainShare, 9)
+    expect(result.tax).toBeCloseTo(1000 * gainShare * 0.3, 9)
+    expect(result.deposited).toBeCloseTo(1000 * kept, 9)
+    // The gain is reported whatever the rate.
+    expect(
+      breakdown({ ...taxedSale, tax_rate: 0 }, makeProfile({ investments: [doubling] })),
+    ).toMatchObject({ gain: result.gain, tax: 0, deposited: 1000 })
   })
 
   it('adds the estimated tax on top of an amount to deposit', () => {
@@ -3211,9 +3218,9 @@ describe('transferBreakdown', () => {
       { ...taxedSale, amount_basis: 'deposit' },
       makeProfile({ investments: [doubling] }),
     )
-    expect(result.withdrawn).toBeCloseTo(1000 / 0.85, 9)
-    expect(result.gain).toBeCloseTo((1000 / 0.85) * 0.5, 9)
-    expect(result.tax).toBeCloseTo((1000 / 0.85) * 0.15, 9)
+    expect(result.withdrawn).toBeCloseTo(1000 / kept, 9)
+    expect(result.gain).toBeCloseTo((1000 / kept) * gainShare, 9)
+    expect(result.tax).toBeCloseTo((1000 / kept) * gainShare * 0.3, 9)
     expect(result.deposited).toBeCloseTo(1000, 9)
     // Out of cash there is no gain to estimate.
     expect(
@@ -3229,19 +3236,19 @@ describe('transferBreakdown', () => {
       { ...taxedSale, to_asset_id: 'other', amount_basis: 'deposit' },
       makeProfile({ investments: [{ ...doubling, exit_fee: 2 }, other] }),
     )
-    // The tax is 15 % of what leaves, the exit fee 2 % of it, and 1 % of the
-    // rest is the entry fee: 1000 / 0.99 / (1 − 0.02 − 0.15) leaves the fund.
-    const gross = 1000 / 0.99 / 0.83
+    // The tax is 30 % of the gain in what leaves, the exit fee 2 % of what
+    // leaves, and 1 % of the rest is the entry fee.
+    const gross = 1000 / 0.99 / (kept - 0.02)
     expect(result.withdrawn).toBeCloseTo(gross, 9)
     expect(result.exitFee).toBeCloseTo(gross * 0.02, 9)
-    expect(result.tax).toBeCloseTo(gross * 0.15, 9)
+    expect(result.tax).toBeCloseTo(gross * gainShare * 0.3, 9)
     expect(result.entryFee).toBeCloseTo(1000 / 0.99 - 1000, 9)
     expect(result.deposited).toBeCloseTo(1000, 9)
   })
 
   it('moves nothing when the source cannot cover an amount to deposit and its costs', () => {
     // In January 2026 the fund holds 1000 × 2^(13/12) ≈ 2119: the 2,100 to
-    // deposit, but not the 2100 / 0.85 that has to leave for it.
+    // deposit, but not the 2100 / (1 − 0.3 × gain share) that has to leave for it.
     const sale: Transfer = { ...taxedSale, amount: 2100, amount_basis: 'deposit' }
     const profile = makeProfile({ investments: [doubling], transfers: [sale] })
     expect(breakdown(sale, profile)).toMatchObject({ occurrences: 0, withdrawn: 0, deposited: 0 })
@@ -3250,7 +3257,7 @@ describe('transferBreakdown', () => {
     expect(years[1].cash).toBe(0)
     // As an amount to withdraw the same 2,100 leaves and lands less the tax.
     expect(breakdown({ ...sale, amount_basis: 'withdraw' }, profile).deposited).toBeCloseTo(
-      2100 * 0.85,
+      2100 * kept,
       9,
     )
   })
@@ -3316,9 +3323,10 @@ describe('transferBreakdown', () => {
       transfers: [sale],
     })
     const balances = project(makePlan(), profile)[1].investmentsByItem
-    // 1000 / 0.99 / 0.83 leaves the fund in January 2026, 13 months in, and
-    // what stays doubles over the 11 months left of the year.
-    const gross = 1000 / 0.99 / 0.83
+    // The 1,000 with its entry fee, exit fee and tax on top leaves the fund in
+    // January 2026, 13 months in, and what stays doubles over the 11 months
+    // left of the year.
+    const gross = 1000 / 0.99 / (kept - 0.02)
     expect(balances.find((item) => item.id === 'other')?.value).toBeCloseTo(1000, 6)
     expect(balances.find((item) => item.id === 'fund')?.value).toBeCloseTo(
       (1000 * 2 ** (13 / 12) - gross) * 2 ** (11 / 12),
@@ -3465,7 +3473,7 @@ describe('transferBreakdown', () => {
     ).toBeUndefined()
   })
 
-  it('counts the holding years by age, and never before the plan', () => {
+  it('counts the gain from a purchase by age, and from the plan start for one before it', () => {
     const sale: Transfer = {
       ...taxedSale,
       transaction_year: 2029,
@@ -3481,7 +3489,8 @@ describe('transferBreakdown', () => {
           birth_date: '1980-01-01',
         }),
       ).withdrawn
-    // Bought at 47 (2027), held two years at 7 %: 1 − 1.07^−2 of the gross is gain.
+    // Bought at 47 (January 2027) at its balance, grown 24 months at 7 % by
+    // the sale: 1 − 1.07^−2 of the gross is gain.
     expect(
       grossOf({
         id: 'fund',
@@ -3492,7 +3501,8 @@ describe('transferBreakdown', () => {
         start_age: 47,
       }),
     ).toBeCloseTo(1000 / (1 - (1 - 1.07 ** -2) * 0.25), 6)
-    // Bought before the plan: held since the plan start, four years.
+    // Bought before the plan: its balance at the plan start is the cost
+    // basis, grown 49 months by January 2029.
     expect(
       grossOf({
         id: 'fund',
@@ -3502,7 +3512,7 @@ describe('transferBreakdown', () => {
         start: 'at_specific_date',
         start_year: 2020,
       }),
-    ).toBeCloseTo(1000 / (1 - (1 - 1.07 ** -4) * 0.25), 6)
+    ).toBeCloseTo(1000 / (1 - (1 - 1.07 ** -(49 / 12)) * 0.25), 6)
   })
 })
 
@@ -3710,8 +3720,11 @@ describe('one-time cash flows in the projection', () => {
 })
 
 describe('estimated tax on a transfer out of an investment', () => {
-  // Investment doubles in year 2 (apy 100 %), so half of any withdrawal is gain.
+  // Doubles every year. The 1,000 it opens with is its cost basis, so in
+  // January 2026, thirteen months in, the rest of it is gain.
   const doubling: ProfileInvestment[] = [{ id: 'i1', name: 'Fund', balance: 1000, apy: 100 }]
+  // What is left of a withdrawal after 30 % tax on its gain.
+  const kept = 1 - 0.3 * (1 - 2 ** (-13 / 12))
   function sell(year: number, deduct = true): Transfer {
     return {
       id: 't1',
@@ -3737,23 +3750,21 @@ describe('estimated tax on a transfer out of an investment', () => {
         transfers: [{ ...sell(2026), amount_basis: 'withdraw' }],
       }),
     )
-    // Held a year: 1 − 2^−1 = 50 % gain, taxed at 30 %. The fund loses the
-    // 1000 as entered and cash gets it less the 150 of tax.
-    expect(result[1].cash).toBeCloseTo(850, 6)
+    // The fund loses the 1000 as entered and cash gets it less the tax.
+    expect(result[1].cash).toBeCloseTo(1000 * kept, 6)
     expect(result[1].investments).toBeCloseTo((2000 * grown(100, 1) - 1000) * grown(100, 11), 6)
   })
 
-  it('withdraws an amount to deposit plus the tax on the gain share estimated by the APY', () => {
+  it('withdraws an amount to deposit plus the tax on the gain share above the cost basis', () => {
     const result = project(
       makePlan(),
       makeProfile({ cash_amount: 0, investments: doubling, transfers: [sell(2026)] }),
     )
-    // Held a year: 1 − 2^−1 = 50 % gain, taxed at 30 %. Cash gets the 1000 as
-    // entered; the fund loses 1000 / (1 − 0.5 × 0.3) in January, after its
-    // January growth, so the tax is covered.
+    // Cash gets the 1000 as entered; the fund loses 1000 / (1 − 0.3 × gain
+    // share) in January, after its January growth, so the tax is covered.
     expect(result[1].cash).toBeCloseTo(1000, 6)
     expect(result[1].investments).toBeCloseTo(
-      (2000 * grown(100, 1) - 1000 / 0.85) * grown(100, 11),
+      (2000 * grown(100, 1) - 1000 / kept) * grown(100, 11),
       6,
     )
   })
@@ -3780,8 +3791,8 @@ describe('estimated tax on a transfer out of an investment', () => {
         transfers: [{ ...sell(2026), amount: 0, transfer_all: true }],
       }),
     )
-    // All of it swept in January 2026, half of it gain, taxed at 30 %.
-    expect(result[1].cash).toBeCloseTo(2000 * grown(100, 1) * 0.85, 6)
+    // All of it swept in January 2026, its gain taxed at 30 %.
+    expect(result[1].cash).toBeCloseTo(2000 * grown(100, 1) * kept, 6)
   })
 })
 
@@ -4345,17 +4356,26 @@ describe('per-item cash flows and portfolio value of a year', () => {
       makeProfile({
         investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
         transfers: [
-          yearly('sell', 'inv1', 'cash', 1000, {
+          {
+            id: 'sell',
+            name: 'sell',
+            from_asset_id: 'inv1',
+            to_asset_id: 'cash',
+            amount: 1000,
+            amount_basis: 'deposit',
+            schedule: 'one_time',
+            transaction_year: 2027,
+            transaction_month: 1,
             deduct_tax: true,
             tax_rate: 15,
-            amount_basis: 'deposit',
-          }),
+          },
         ],
       }),
     )
-    // Held two years at 10%, the gain is 1 − 1.1⁻² of the value and is taxed at
-    // 15%, so 1,000 to deposit takes 1,000 / (1 − 0.15 × 0.21 / 1.21) out of the ETF.
-    const tax = 26.728892660161
+    // The 100,000 it opens with is its cost basis. Grown 25 months at 10% by
+    // January 2027, 1 − 1.1^(−25/12) ≈ 18.0% of it is gain, taxed at 15%, so
+    // 1,000 to deposit takes 1,000 / (1 − 0.15 × 0.180) out of the ETF.
+    const tax = 27.763771402465
     expect(result[2].transfersByItem[0].value).toBeCloseTo(1000 + tax, 6)
     expect(result[2].transferTaxByItem).toHaveLength(1)
     expect(result[2].transferTaxByItem[0].id).toBe('sell')
@@ -4912,5 +4932,187 @@ describe('a purchase or sale timed by an age', () => {
     )
     // Bought in March 2025, it earns from April: nine months.
     expect(result[0].investments).toBeCloseTo(10_000 * 1.12 ** (9 / 12), 6)
+  })
+})
+
+describe('the cost basis of an investment (average cost, #495)', () => {
+  const once = (
+    id: string,
+    from: string,
+    to: string,
+    amount: number,
+    year: number,
+    month: number,
+    extra: Partial<Transfer> = {},
+  ): Transfer => ({
+    id,
+    name: id,
+    from_asset_id: from,
+    to_asset_id: to,
+    amount,
+    schedule: 'one_time',
+    transaction_year: year,
+    transaction_month: month,
+    ...extra,
+  })
+  // An amount to deposit: what arrives is the amount, the tax goes on top.
+  const taxed = { deduct_tax: true, tax_rate: 30, amount_basis: 'deposit' as const }
+  /** The tax on a sale that delivers `net`, with `gainShare` of what leaves taxed at 30%. */
+  const taxOn = (net: number, gainShare: number) => {
+    const gross = net / (1 - 0.3 * gainShare)
+    return { gross, tax: gross * gainShare * 0.3 }
+  }
+  const taxOf = (year: { transferTaxByItem: { id: string; value: number }[] }, id: string) =>
+    year.transferTaxByItem.find((item) => item.id === id)?.value ?? 0
+
+  it('takes the opening balance as paid in: only the growth since is gain', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [{ id: 'inv1', name: 'Fund', balance: 1000, apy: 100 }],
+        transfers: [once('sell', 'inv1', 'cash', 100, 2026, 1, taxed)],
+      }),
+    )
+    // January 2025 to January 2026 is thirteen months of growth.
+    const balance = 1000 * grown(100, 13)
+    const { gross, tax } = taxOn(100, 1 - 1000 / balance)
+    expect(taxOf(result[1], 'sell')).toBeCloseTo(tax, 6)
+    expect(result[1].transfersByItem[0].value).toBeCloseTo(gross, 6)
+  })
+
+  it('adds what is paid in to the cost basis, so it is not taxed as gain', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 10_000,
+        investments: [{ id: 'inv1', name: 'Fund', balance: 1000, apy: 100 }],
+        transfers: [
+          once('buy', 'cash', 'inv1', 1000, 2025, 12),
+          once('sell', 'inv1', 'cash', 100, 2026, 1, taxed),
+        ],
+      }),
+    )
+    const balance = 1000 * grown(100, 13) + 1000 * grown(100, 1)
+    expect(taxOf(result[1], 'sell')).toBeCloseTo(taxOn(100, 1 - 2000 / balance).tax, 6)
+  })
+
+  it('takes a withdrawal out of the cost basis in proportion to the balance', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [{ id: 'inv1', name: 'Fund', balance: 1000, apy: 100 }],
+        transfers: [
+          once('untaxed', 'inv1', 'cash', 1000, 2026, 1),
+          once('sell', 'inv1', 'cash', 100, 2026, 2, taxed),
+        ],
+      }),
+    )
+    const before = 1000 * grown(100, 13)
+    const basis = 1000 * (1 - 1000 / before)
+    const balance = (before - 1000) * grown(100, 1)
+    expect(taxOf(result[1], 'sell')).toBeCloseTo(taxOn(100, 1 - basis / balance).tax, 6)
+  })
+
+  it('gives what arrives from another investment as the destination cost basis', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [
+          { id: 'inv1', name: 'Fund', balance: 1000, apy: 100 },
+          { id: 'inv2', name: 'Other', balance: 0, apy: 100 },
+        ],
+        transfers: [
+          once('move', 'inv1', 'inv2', 500, 2026, 1, taxed),
+          once('sell', 'inv2', 'cash', 100, 2027, 1, taxed),
+        ],
+      }),
+    )
+    // 500 arrives in January 2026 and doubles by January 2027: half is gain.
+    expect(taxOf(result[2], 'sell')).toBeCloseTo(taxOn(100, 0.5).tax, 6)
+  })
+
+  it('takes a later purchase at its balance as paid in', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 10_000,
+        investments: [
+          {
+            id: 'inv1',
+            name: 'Fund',
+            balance: 1000,
+            apy: 100,
+            start: 'at_specific_date',
+            start_year: 2026,
+            start_month: 1,
+          },
+        ],
+        transfers: [once('sell', 'inv1', 'cash', 100, 2027, 7, taxed)],
+      }),
+    )
+    // Bought in January 2026, eighteen months of growth by July 2027.
+    expect(taxOf(result[2], 'sell')).toBeCloseTo(taxOn(100, 1 - 1 / grown(100, 18)).tax, 6)
+  })
+
+  it('worked example 24: what was paid in is not taxed', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 20_000,
+        investments: [{ id: 'inv1', name: 'ETF', balance: 10_000, apy: 7 }],
+        transfers: [
+          {
+            id: 'save',
+            name: 'save',
+            from_asset_id: 'cash',
+            to_asset_id: 'inv1',
+            amount: 500,
+            schedule: 'recurring',
+            frequency: 'monthly',
+            start: 'immediately',
+            end: 'at_specific_date',
+            end_year: 2026,
+            end_month: 12,
+          },
+          once('sell', 'inv1', 'cash', 1000, 2027, 1, taxed),
+        ],
+      }),
+    )
+    expect(taxOf(result[2], 'sell')).toBeCloseTo(30.4, 2)
+    expect(result[2].transfersByItem.find((t) => t.id === 'sell')?.value).toBeCloseTo(1030.4, 2)
+    // The cost basis falls by the same share as the balance, which grows on
+    // for the eleven months left of 2027.
+    expect(result[2].costBasisByItem[0].value).toBeCloseTo(21_070.94, 2)
+    expect(result[2].investmentsByItem[0].value).toBeCloseTo((24_399.79 - 1030.4) * grown(7, 11), 1)
+  })
+
+  it('reports what is left of each cost basis at the end of the year', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 10_000,
+        investments: [{ id: 'inv1', name: 'Fund', balance: 1000, apy: 100 }],
+        transfers: [
+          once('buy', 'cash', 'inv1', 1000, 2025, 12),
+          once('untaxed', 'inv1', 'cash', 1000, 2026, 1),
+        ],
+      }),
+    )
+    expect(result[0].costBasisByItem).toEqual([{ id: 'inv1', name: 'Fund', value: 2000 }])
+    // January 2026 takes 1,000 out of a balance of 1000 × 2^(13/12) + 1000 × 2^(1/12).
+    const balance = 1000 * grown(100, 13) + 1000 * grown(100, 1)
+    expect(result[1].costBasisByItem[0].value).toBeCloseTo(2000 * (1 - 1000 / balance), 6)
+  })
+
+  it('taxes nothing on a loss', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        investments: [{ id: 'inv1', name: 'Fund', balance: 1000, apy: -10 }],
+        transfers: [once('sell', 'inv1', 'cash', 100, 2026, 1, taxed)],
+      }),
+    )
+    expect(result[1].transferTaxByItem).toEqual([])
+    expect(result[1].transfersByItem[0].value).toBeCloseTo(100, 9)
   })
 })
