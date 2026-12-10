@@ -15,7 +15,9 @@
 
   import { CATEGORY_COLORS } from '$lib/chart-colors'
   import AddProjectionDialog from '$lib/components/add-projection-dialog.svelte'
-  import ChartTooltipContent from '$lib/components/chart-tooltip-content.svelte'
+  import ChartTooltipContent, {
+    type RecordedComparison,
+  } from '$lib/components/chart-tooltip-content.svelte'
   import DemoPersonaDialog from '$lib/components/demo-persona-dialog.svelte'
   import Loader from '$lib/components/loader.svelte'
   import StackedBarChart, {
@@ -29,6 +31,13 @@
   import { DEMO_PLAN_ID } from '$lib/demo'
   import { isPlanOutdated, snapshotFinancialData } from '$lib/plan-base'
   import { followsInflation, getYearlyPlanProjection, yearOf } from '$lib/plan-projection'
+  import {
+    differenceFromPlan,
+    differencesFromPlan,
+    getRecordedPlanSamples,
+    getRecordedSamples,
+    latestOfEachYear,
+  } from '$lib/recorded-years'
   import routes from '$lib/routes'
   import type {
     Expense,
@@ -230,6 +239,9 @@
   $effect(() => {
     if (selectedYear < startYear) selectedYear = startYear
     if (selectedYear > endYear) selectedYear = endYear
+    if (selectedSample !== undefined && selectedSample >= historySamples.length) {
+      selectedSample = undefined
+    }
   })
 
   // The plan's own items, the same the engine sees. Nothing until the plan
@@ -239,6 +251,91 @@
   }
   // Yearly projection (real / inflation-adjusted values)
   const projection = $derived(plan ? getYearlyPlanProjection(plan, profile) : [])
+  // The Current projection is preceded by everything the user recorded, drawn
+  // as lines through each snapshot, so it reads as a continuation of their
+  // history. A saved plan is a scenario starting on its own date; there the
+  // recordings since it started are held against it instead.
+  const historySamples = $derived(
+    readOnly && plan ? getRecordedSamples(appStore.profile.toJSON(), plan) : [],
+  )
+  // A recording picked in the history, by index into `historySamples`. While
+  // set, it takes the selected year's place.
+  let selectedSample = $state<number | undefined>(undefined)
+  let hoveredSample = $state<number | undefined>(undefined)
+  const selectedSampleData = $derived(
+    selectedSample === undefined ? undefined : historySamples[selectedSample],
+  )
+  const hoveredSampleData = $derived(
+    hoveredSample === undefined ? undefined : historySamples[hoveredSample],
+  )
+  const recordedOnLabel = (date: string) =>
+    $_('page.plan.recordedOn', { values: { date: appStore.formatDateOnly(date) } })
+
+  // A saved plan is held against what the user has recorded since it started,
+  // so they can see how far off it they are.
+  const recordedPlanSamples = $derived(
+    !readOnly && plan ? getRecordedPlanSamples(appStore.profile.toJSON(), plan) : [],
+  )
+  const recordedPlanYears = $derived(latestOfEachYear(recordedPlanSamples))
+  const chartSamples = $derived(readOnly ? historySamples : recordedPlanSamples)
+
+  function signed(value: number, formatted: string): string {
+    if (value > 0) return `+${formatted}`
+    if (value < 0) return formatted.startsWith('-') ? formatted : `-${formatted}`
+    return formatted
+  }
+  // A difference as a signed amount, with its percentage when there is one.
+  function changeLabel(delta: number, percent: number | undefined): string {
+    const amount = signed(delta, appStore.formatCurrencyCode(Math.abs(delta)))
+    if (percent === undefined) return amount
+    const pctSign = percent > 0 ? '+' : ''
+    return `${amount} (${pctSign}${appStore.formatPercent(percent, 1)})`
+  }
+  function changeClass(delta: number): string | undefined {
+    if (delta === 0) return undefined
+    return delta > 0 ? 'text-success' : 'text-destructive'
+  }
+
+  function recordedComparison(
+    year: number,
+    planned: Pick<BarData, 'cash' | 'investments' | 'tangibleAssets' | 'liabilities'> & {
+      netWorth: number
+    },
+  ): RecordedComparison | undefined {
+    const recorded = recordedPlanYears.find((y) => y.year === year)
+    if (!recorded) return undefined
+    const categories = differencesFromPlan(recorded, planned)
+    // A category nothing was planned or recorded for has nothing to compare.
+    const category = (key: keyof typeof categories, value: string) =>
+      recorded[key] === 0 && planned[key] === 0
+        ? undefined
+        : {
+            value,
+            difference: changeLabel(categories[key].amount, categories[key].percent),
+            differenceClass: changeClass(categories[key].amount),
+          }
+    const format = appStore.formatCurrencyCode
+    const net = differenceFromPlan(recorded.netWorth, planned.netWorth)
+    return {
+      label: recordedOnLabel(recorded.recordedOn),
+      netWorth: recorded.netWorth,
+      difference: changeLabel(net.amount, net.percent),
+      differenceClass: changeClass(net.amount),
+      categories: {
+        cash: category('cash', format(recorded.cash)),
+        investments: category('investments', format(recorded.investments)),
+        tangibleAssets: category('tangibleAssets', format(recorded.tangibleAssets)),
+        liabilities: category(
+          'liabilities',
+          recorded.liabilities > 0 ? `-${format(recorded.liabilities)}` : format(0),
+        ),
+      },
+    }
+  }
+  const selectedRecorded = $derived.by(() => {
+    const planned = projection.find((p) => p.year === selectedYear)
+    return planned && recordedComparison(selectedYear, planned)
+  })
 
   // Union of per-year warning IDs — a transfer or expense that fails in any
   // year of the plan is surfaced in the sidebar with a destructive badge.
@@ -420,14 +517,16 @@
   const currentAge = $derived.by(() => {
     const birthDate = appStore.profile.birthDate
     if (!birthDate) return undefined
-    return selectedYear - birthDate.getFullYear()
+    const year = selectedSampleData ? yearOf(selectedSampleData.recordedOn) : selectedYear
+    return year - birthDate.getFullYear()
   })
 
   // Calculate age for hovered year
   const hoveredAge = $derived.by(() => {
     const birthDate = appStore.profile.birthDate
-    if (!birthDate || hoveredYear === undefined) return undefined
-    return hoveredYear - birthDate.getFullYear()
+    const year = hoveredSampleData ? yearOf(hoveredSampleData.recordedOn) : hoveredYear
+    if (!birthDate || year === undefined) return undefined
+    return year - birthDate.getFullYear()
   })
 
   // Get data for hovered year
@@ -435,6 +534,14 @@
     if (hoveredYear === undefined) return undefined
     return chartData.find((d) => d.year === hoveredYear)
   })
+  const hoveredNetWorth = $derived(
+    hoveredData
+      ? hoveredData.cash +
+          hoveredData.investments +
+          hoveredData.tangibleAssets -
+          hoveredData.liabilities
+      : 0,
+  )
 
   // Calculate tooltip position relative to the page container (allows tooltip to overlay sidebars)
   const tooltipPosition = $derived.by(() => {
@@ -458,8 +565,19 @@
   )
 
   function handleYearClick(year: number) {
+    selectedSample = undefined
     selectedYear = year
     isPanelOpen = true
+  }
+
+  function handleSampleClick(index: number) {
+    selectedSample = index
+    isPanelOpen = true
+  }
+
+  function handleSampleHover(index: number | undefined, position?: HoverPosition) {
+    hoveredSample = index
+    hoverPosition = position
   }
 
   function handleYearHover(year: number | undefined, position?: HoverPosition) {
@@ -563,7 +681,7 @@
         {#if chartData.length > 0 && chartContainerHeight > 0 && chartContainerWidth > 0}
           <StackedBarChart
             data={chartData}
-            {selectedYear}
+            selectedYear={selectedSample === undefined ? selectedYear : undefined}
             {hoveredYear}
             height={chartContainerHeight}
             width={chartContainerWidth}
@@ -572,8 +690,14 @@
             firstErrorTooltip={firstErrorYear !== undefined
               ? $_('page.plan.firstErrorTooltip', { values: { year: firstErrorYear } })
               : undefined}
+            recordedSamples={chartSamples}
+            {selectedSample}
+            {hoveredSample}
+            sampleAriaLabel={(index) => recordedOnLabel(historySamples[index].recordedOn)}
             onYearClick={handleYearClick}
             onYearHover={handleYearHover}
+            onSampleClick={readOnly ? handleSampleClick : undefined}
+            onSampleHover={readOnly ? handleSampleHover : undefined}
             showSelectedIndicator={isPanelOpen}
           />
         {:else}
@@ -589,6 +713,15 @@
             <span class="text-xs">{item.label}</span>
           </div>
         {/each}
+        {#if chartSamples.length > 0}
+          <div class="flex items-center gap-1.5">
+            <svg class="h-2.5 w-4 text-foreground" viewBox="0 0 16 10" aria-hidden="true">
+              <line x1="0" y1="5" x2="16" y2="5" stroke="currentColor" stroke-width="2" />
+              <circle cx="8" cy="5" r="3" fill="currentColor" />
+            </svg>
+            <span class="text-xs">{$_('page.plan.recorded')}</span>
+          </div>
+        {/if}
       </div>
 
       <!-- Compare button -->
@@ -609,6 +742,9 @@
         {endYear}
         age={currentAge}
         opener={(id) => itemOpeners.get(id)}
+        samples={historySamples}
+        bind:selectedSample
+        recorded={selectedRecorded}
       />
     </div>
 
@@ -669,26 +805,41 @@
     {/if}
 
     <!-- Hover tooltip - at page level to allow overlaying sidebars -->
-    {#if hoveredData && tooltipPosition}
+    {#if (hoveredSampleData || hoveredData) && tooltipPosition}
       <div
         class="pointer-events-none absolute z-50 w-[320px] rounded-lg border bg-popover p-2.5 text-popover-foreground shadow-md"
         style="left: {tooltipPosition.left}px; top: {tooltipPosition.top}px; transform: {tooltipPosition.isRightSide
           ? 'translate(-100%, 0) translateY(8px)'
           : 'translateY(8px)'};"
       >
-        <ChartTooltipContent
-          year={hoveredData.year}
-          age={hoveredAge}
-          netWorth={hoveredData.cash +
-            hoveredData.investments +
-            hoveredData.tangibleAssets -
-            hoveredData.liabilities}
-          cash={hoveredData.cash}
-          investments={hoveredData.investments}
-          tangibleAssets={hoveredData.tangibleAssets}
-          liabilities={hoveredData.liabilities}
-          formatCurrency={appStore.formatCurrencyCode}
-        />
+        {#if hoveredSampleData}
+          <ChartTooltipContent
+            year={appStore.formatDateOnly(hoveredSampleData.recordedOn)}
+            age={hoveredAge}
+            netWorth={hoveredSampleData.netWorth}
+            cash={hoveredSampleData.cash}
+            investments={hoveredSampleData.investments}
+            tangibleAssets={hoveredSampleData.tangibleAssets}
+            liabilities={hoveredSampleData.liabilities}
+            formatCurrency={appStore.formatCurrencyCode}
+            note={$_('page.plan.recorded')}
+          />
+        {:else if hoveredData}
+          <ChartTooltipContent
+            year={hoveredData.year}
+            age={hoveredAge}
+            netWorth={hoveredNetWorth}
+            cash={hoveredData.cash}
+            investments={hoveredData.investments}
+            tangibleAssets={hoveredData.tangibleAssets}
+            liabilities={hoveredData.liabilities}
+            formatCurrency={appStore.formatCurrencyCode}
+            recorded={recordedComparison(hoveredData.year, {
+              ...hoveredData,
+              netWorth: hoveredNetWorth,
+            })}
+          />
+        {/if}
       </div>
     {/if}
   </div>
