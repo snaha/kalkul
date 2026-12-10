@@ -45,6 +45,8 @@
   )
   const formatMonth = (at: PlanMonth) => monthYear.format(new Date(at.year, at.month - 1))
   const underOne = $derived(`<${formatCurrency(1)}`)
+  // A cost that rounds to nothing is not listed: it would read "-0".
+  const shown = (cost: number) => Math.round(cost) > 0
 </script>
 
 {#snippet figure(value: number, trending: boolean)}
@@ -78,7 +80,7 @@
   </CollapsibleTrigger>
   {#if breakdown}
     <CollapsibleContent class="flex flex-col gap-1 pt-2 pb-1">
-      {#if breakdown.occurrences === 0 || !breakdown.first || !breakdown.last}
+      {#if !breakdown.first || !breakdown.last}
         <span class="text-muted-foreground">{$_('page.plan.transferBreakdown.none')}</span>
       {:else}
         {#if recurring}
@@ -107,8 +109,10 @@
           )}
           {@render row(
             $_('page.plan.transferBreakdown.inflationAdjustment'),
-            adjustment < 1 ? underOne : `+${formatCurrency(adjustment)}`,
-            adjustment < 1,
+            Math.abs(adjustment) < 1
+              ? underOne
+              : `${adjustment > 0 ? '+' : ''}${formatCurrency(adjustment)}`,
+            Math.abs(adjustment) < 1,
           )}
           <Separator />
         {/if}
@@ -131,21 +135,21 @@
           )}
         {/if}
 
-        {#if breakdown.exitFee <= 0 && breakdown.tax <= 0 && breakdown.entryFee <= 0}
+        {#if !shown(breakdown.exitFee) && !shown(breakdown.tax) && !shown(breakdown.entryFee)}
           {@render row(
             $_('page.plan.transferBreakdown.fees', { values: { total } }),
             $_('page.plan.transferBreakdown.feesNone'),
             true,
           )}
         {:else}
-          {#if breakdown.exitFee > 0}
+          {#if shown(breakdown.exitFee)}
             {@render row(
               $_('page.plan.transferBreakdown.exitFee', { values: { total, name: sourceName } }),
               formatCurrency(-breakdown.exitFee),
               false,
             )}
           {/if}
-          {#if breakdown.tax > 0}
+          {#if shown(breakdown.tax)}
             {@render row(
               recurring
                 ? $_('page.plan.transferBreakdown.taxTotal')
@@ -156,7 +160,7 @@
               false,
             )}
           {/if}
-          {#if breakdown.entryFee > 0}
+          {#if shown(breakdown.entryFee)}
             {@render row(
               $_('page.plan.transferBreakdown.entryFee', {
                 values: { total, name: destinationName },
@@ -181,7 +185,7 @@
           {@render figure(breakdown.deposited, inflated)}
         </div>
         {#if inflated && (recurring || byDeposit)}
-          {#if !recurring && breakdown.deposited - breakdown.depositedReal < 1}
+          {#if !recurring && Math.abs(breakdown.deposited - breakdown.depositedReal) < 1}
             {@render note(`${$_('page.plan.transferBreakdown.inflationAdjustment')} ${underOne}`)}
           {:else}
             {@render note(

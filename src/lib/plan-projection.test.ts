@@ -3090,7 +3090,7 @@ describe('transferBreakdown', () => {
   })
 
   it('moves nothing when the source cannot cover an amount to deposit and its costs', () => {
-    // In January 2026 the fund holds 2000 × 2^(1/12) ≈ 2119: the 2,100 to
+    // In January 2026 the fund holds 1000 × 2^(13/12) ≈ 2119: the 2,100 to
     // deposit, but not the 2100 / 0.85 that has to leave for it.
     const sale: Transfer = { ...taxedSale, amount: 2100, amount_basis: 'deposit' }
     const profile = makeProfile({ investments: [doubling], transfers: [sale] })
@@ -3119,6 +3119,39 @@ describe('transferBreakdown', () => {
     const profile = makeProfile({ cash_amount: 1500, investments: [etf], transfers: [oneTime] })
     // Both would not fit in 1,500: the stored one is replaced, not run twice.
     expect(breakdown({ ...oneTime, amount: 1200 }, profile).withdrawn).toBe(1200)
+  })
+
+  it('runs the draft where the stored transfer stands in the list', () => {
+    // 1,000 of cash covers the first 800 and not the second.
+    const first: Transfer = { ...oneTime, id: 'a', amount: 800 }
+    const second: Transfer = { ...oneTime, id: 'b', amount: 800 }
+    const profile = makeProfile({
+      cash_amount: 1000,
+      investments: [etf],
+      transfers: [first, second],
+    })
+    expect(breakdown(first, profile)).toMatchObject({ occurrences: 1, withdrawn: 800 })
+    expect(breakdown(second, profile)).toMatchObject({ occurrences: 0, withdrawn: 0 })
+    // A new transfer runs after the stored ones.
+    expect(breakdown({ ...oneTime, id: 'c', amount: 200 }, profile).withdrawn).toBe(200)
+    expect(breakdown({ ...oneTime, id: 'c', amount: 300 }, profile).withdrawn).toBe(0)
+  })
+
+  it('moves an amount to deposit between two investments, costs on top', () => {
+    const sale: Transfer = { ...taxedSale, to_asset_id: 'other', amount_basis: 'deposit' }
+    const profile = makeProfile({
+      investments: [{ ...doubling, exit_fee: 2 }, other],
+      transfers: [sale],
+    })
+    const balances = project(makePlan(), profile)[1].investmentsByItem
+    // 1000 / 0.99 / 0.83 leaves the fund in January 2026, 13 months in, and
+    // what stays doubles over the 11 months left of the year.
+    const gross = 1000 / 0.99 / 0.83
+    expect(balances.find((item) => item.id === 'other')?.value).toBeCloseTo(1000, 6)
+    expect(balances.find((item) => item.id === 'fund')?.value).toBeCloseTo(
+      (1000 * 2 ** (13 / 12) - gross) * 2 ** (11 / 12),
+      6,
+    )
   })
 
   it('scales a one-time inflation-adjusted amount forward to its month', () => {
@@ -3182,6 +3215,55 @@ describe('transferBreakdown', () => {
     expect(breakdown({ ...recurring, frequency: 'yearly' }, funded)).toMatchObject({
       occurrences: 6,
       withdrawn: 6000,
+    })
+  })
+
+  it('counts a yearly transfer that runs for part of a year as one', () => {
+    // September to December 2027 pays four twelfths of the yearly 1,200.
+    expect(
+      breakdown(
+        {
+          ...recurring,
+          amount: 1200,
+          frequency: 'yearly',
+          start: 'at_specific_date',
+          start_year: 2027,
+          start_month: 9,
+          end: 'at_specific_date',
+          end_year: 2027,
+          end_month: 12,
+        },
+        funded,
+      ),
+    ).toMatchObject({
+      occurrences: 1,
+      first: { year: 2027, month: 9 },
+      last: { year: 2027, month: 12 },
+      withdrawn: 400,
+    })
+  })
+
+  it('counts weekly transfers by the weeks in the plan', () => {
+    // Six years of 365.25 / 7 weeks each.
+    const result = breakdown({ ...recurring, amount: 100, frequency: 'weekly' }, funded)
+    expect(result.occurrences).toBe(313)
+    expect(result.withdrawn).toBeCloseTo(((100 * 365.25) / 7) * 6, 6)
+  })
+
+  it('counts a recurring Max once for each month it had something to sweep', () => {
+    // The first month empties the fund, which does not grow back.
+    expect(
+      breakdown(
+        { ...recurring, from_asset_id: 'fund', to_asset_id: 'cash', amount: 0, transfer_all: true },
+        makeProfile({ investments: [fund] }),
+      ),
+    ).toMatchObject({
+      occurrences: 1,
+      first: { year: 2025, month: 1 },
+      last: { year: 2025, month: 1 },
+      withdrawn: 10_000,
+      exitFee: 200,
+      deposited: 9800,
     })
   })
 

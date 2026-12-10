@@ -344,12 +344,16 @@ of its months.
   is flagged, for either kind of amount. To empty a source, use Max or enter
   its balance as an amount to withdraw.
 - The breakdown is read off the projection run with the dialog's values in
-  place of the stored transfer, so it shows what the plan will show: a month
+  place of the stored transfer, at its place among the plan's transfers (a
+  new one runs after the others), so it shows what the plan will show: a month
   the source could not cover is not counted, and Max shows the balance it
   would sweep on its date. It lists what is withdrawn, each cost that is not
   zero ("Fees: None" when there is none) and what is deposited. A recurring
   transfer shows totals over the projection, with the number of transfers
-  and the first and last month they ran in.
+  and the first and last month they ran in. The number is approximate for a
+  weekly or yearly transfer, whose amount is spread over the months it runs
+  in: it is rounded, and at least one. "Nothing is transferred in this
+  projection." shows only when the transfer never runs.
 - With "Adjust for inflation" on, a one-time amount to withdraw is shown in
   today's money with its inflation adjustment above what is withdrawn; an
   amount to deposit shows what is deposited in today's money below it. A
@@ -492,8 +496,8 @@ rather than papering over it.
     inflation. A one-time transfer of 100 that adjusts for inflation costs 100
     in November 2026, 100.17 in December 2026, 100.33 in January 2027 and
     102.17 in December 2027; the breakdown reads "Amount (in today's money)
-    100 EUR" each time, with "Inflation adjustment <1 EUR" for the first
-    three and "+2 EUR" for the last. A salary of 1,000
+    EUR 100" each time, with "Inflation adjustment <EUR 1" for the first
+    three and "+EUR 2" for the last. A salary of 1,000
     a month that adjusts for inflation pays 1,001.65 in December 2026 and
     1,003.31 in January 2027, and the right sidebar shows 12,000 of income in 2027.
 
@@ -547,8 +551,8 @@ rather than papering over it.
     With a fixed exit fee of 5 and cash as the destination, 1,005 leaves.
 19. **Tax on either amount.** A fund of 1,000 doubles every year and is sold
     into cash a year in, in January, with tax at 30%: half of what leaves is
-    gain. As 1,000 to withdraw the breakdown reads "Tax (on 500 EUR estimated
-    gain) −150 EUR" and 850 is deposited. As 1,000 to deposit, 1,176.47 is
+    gain. As 1,000 to withdraw the breakdown reads "Tax (on EUR 500 estimated
+    gain) -EUR 150" and 850 is deposited. As 1,000 to deposit, 1,176.47 is
     withdrawn, the tax is 176.47 on a gain of 588.24, and 1,000 is deposited.
     The fund holds about 2,119 that month: 2,100 to deposit would need
     2,470.59, so that transfer is skipped and flagged, while 2,100 to
@@ -556,6 +560,12 @@ rather than papering over it.
 20. **A recurring transfer the source runs out for.** 1,000 a month out of
     2,500 of cash with no income runs twice. The breakdown reads "2 transfers
     from Jan 2025 to Feb 2025", 2,000 withdrawn and 2,000 deposited.
+21. **The breakdown of one of two transfers.** With 1,000 of cash, two
+    one-time transfers of 800 out of cash stand in the plan for June 2027, A
+    before B. The projection runs A and flags B. A's dialog reads 800
+    withdrawn; B's reads "Nothing is transferred in this projection." A
+    yearly transfer of 1,200 that runs from September to December 2027 only
+    reads "1 transfer from Sep 2027 to Dec 2027" and 400 withdrawn.
 
 ## Open questions
 
@@ -576,6 +586,13 @@ rather than papering over it.
 - A recurring "Max" transfer sweeps on its frequency: a monthly or weekly
   one every month it runs, a yearly one once a year, in its first month that
   year. Which month a yearly payment falls in is part of #490.
+- A fixed exit fee is charged in every month a recurring transfer runs,
+  whatever its frequency, because the engine spreads a weekly or yearly amount
+  over the months. A yearly 1,200 out of a fund with a fixed exit fee of 50
+  reads "1 transfer" with 600 of exit fees over a year, while the
+  carry-forward (`current-values.ts`) charges the fee once a year. Whether a
+  fixed fee is per payment or per month is the same question as the fixed
+  entry fee (#509).
 - The Figma frames for both sidebars show a "Missing funds" message once the
   projection has stopped at its first error: a panel that replaces the
   sections on the right, a summary above the sections on the left. The engine

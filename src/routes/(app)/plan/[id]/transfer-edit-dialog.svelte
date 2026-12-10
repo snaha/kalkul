@@ -10,6 +10,7 @@
   import InflationAdjustToggle from '$lib/components/inflation-adjust-toggle.svelte'
   import SelectField, { type SelectFieldItem } from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
+  import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { Separator } from '$lib/components/ui/separator'
@@ -321,16 +322,16 @@
       </Label>
       {#if !form.transfer_all}
         <span class="text-muted-foreground">—</span>
-        <button
-          type="button"
-          class="text-muted-foreground underline hover:text-foreground"
+        <Button
+          variant="link"
+          class="h-auto p-0 font-normal text-muted-foreground underline hover:text-foreground"
           onclick={() =>
             (form.amount_basis = form.amount_basis === 'deposit' ? 'withdraw' : 'deposit')}
         >
           {form.amount_basis === 'deposit'
             ? $_('page.plan.transferSetWithdrawInstead')
             : $_('page.plan.transferSetDepositInstead')}
-        </button>
+        </Button>
       {/if}
     </div>
     <div class="flex items-center gap-2">

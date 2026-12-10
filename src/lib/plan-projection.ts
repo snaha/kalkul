@@ -1109,7 +1109,10 @@ export interface PlanMonth {
  * legs of `transferLegs` as paid, and both ends in today's money.
  */
 export interface TransferBreakdown {
-  /** How many times it ran; a time the source could not cover is not counted. */
+  /**
+   * How many times it ran, 0 only when it never did; a time the source could
+   * not cover is not counted. Approximate for a weekly or yearly transfer.
+   */
   occurrences: number
   /** The first and last month it ran in. */
   first: PlanMonth | undefined
@@ -1285,21 +1288,26 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
 
 /**
  * What `transfer` moves over the plan, for the transfer dialog: the plan is
- * projected with it in place of the stored transfer with its id, or added
- * when there is none, so the figures are the ones the projection will show.
+ * projected with it where the stored transfer with its id stands in the list,
+ * or after the others when there is none, as saving it would leave them, so
+ * the figures are the ones the projection will show.
  */
 export function transferBreakdown(
   transfer: Transfer,
   plan: Portfolio,
   profile: Profile,
 ): TransferBreakdown {
-  const transfers = [...plan.transfers.filter((t) => t.id !== transfer.id), transfer]
+  const stored = plan.transfers.some((t) => t.id === transfer.id)
+  const transfers = stored
+    ? plan.transfers.map((t) => (t.id === transfer.id ? transfer : t))
+    : [...plan.transfers, transfer]
   const moved = runPlanProjection({ ...plan, transfers }, profile).transfers.get(transfer.id)
   const total = (pick: (legs: TransferTotals) => Decimal) => (moved ? pick(moved).toNumber() : 0)
   return {
     // A weekly or yearly amount is spread over the months it runs in, so the
-    // months add up to a count of payments that is whole but for rounding.
-    occurrences: Math.round(total((m) => m.occurrences)),
+    // months add up to a count of payments that is approximate: rounded, and
+    // at least one for a transfer that ran (a yearly one over a few months).
+    occurrences: moved ? Math.max(1, Math.round(moved.occurrences.toNumber())) : 0,
     first: moved && monthOf(moved.firstAt),
     last: moved && monthOf(moved.lastAt),
     withdrawn: total((m) => m.withdrawn),
