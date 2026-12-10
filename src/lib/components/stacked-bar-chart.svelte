@@ -10,6 +10,8 @@
   export type HoverPosition = {
     x: number
     y: number
+    /** Page y of the middle of the chart's height. */
+    chartMiddleY: number
     barCenterX: number
   }
 
@@ -282,6 +284,7 @@
     onYearHover(bar.year, {
       x: pageX,
       y: pageY,
+      chartMiddleY: svgRect.top + svgRect.height / 2,
       barCenterX: barCenterX,
     })
   }
