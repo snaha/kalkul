@@ -88,6 +88,12 @@ pay-off at term, no exit or sale date, and never one-time. `profileSchema`
 rejects anything else, so a new projection always starts every financial-data
 item at the plan's start with no end.
 
+A date the contract fixes is not planned timing. The month a loan ends and
+the month its interest rate fixation ends are on the statement, like the
+balance, so they belong on the financial data loan once those fields exist.
+What the user expects or plans for such a date lives on the projection's copy:
+the rate after a fixation, an extra repayment, a new installment.
+
 Stored data from before this rule is repaired on load: every plan first takes
 its copy of the items it included, timing intact, and only then is the profile
 stripped. An item that is running on the repair date is set to running; one
