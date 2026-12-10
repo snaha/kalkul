@@ -35,6 +35,13 @@ the last period. The form now says so instead of changing a figure. The Figma
 frames draw the ⇄ as a sign on every loan form; the switch and the line are
 not drawn yet.
 
+Switching ⇄ off puts back the figure it replaced. The financial data cards save
+every edit and have no Cancel, so a click to see what the switch does would
+otherwise cost a figure copied from a statement: 160 a month on a consumer
+loan of 3,200 at 8.9% became 146.04 for good. A calculated figure offered as a
+suggestion to accept was weighed and needs a design; leaving the switch off
+the cards was weighed too.
+
 ## 2026-12-04 A number field takes a sum
 
 **Context.** A number field took one number. Cash held in several places had
