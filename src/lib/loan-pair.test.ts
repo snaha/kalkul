@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { type LoanPairFields, rederiveLoanPair } from '$lib/loan-pair'
+import { type LoanPairFields, enteredTerm, rederiveLoanPair } from '$lib/loan-pair'
 
 // A financed remainder: 345 000 bought with 70 000 down, at 4.5 % over 20
 // years of monthly installments.
@@ -12,6 +12,19 @@ const loan: LoanPairFields = {
   remaining_term: 20,
   remaining_term_unit: 'years',
 }
+
+describe('enteredTerm', () => {
+  it('keeps a positive term, whole or not', () => {
+    expect(enteredTerm(20)).toBe(20)
+    expect(enteredTerm(0.5)).toBe(0.5)
+  })
+
+  it('stores no term for an empty, zero or negative field', () => {
+    expect(enteredTerm(undefined)).toBe(undefined)
+    expect(enteredTerm(0)).toBe(undefined)
+    expect(enteredTerm(-3)).toBe(undefined)
+  })
+})
 
 describe('rederiveLoanPair', () => {
   it('derives the installment from the term', () => {

@@ -320,6 +320,29 @@ below the interest, and it is listed in `projections.md` as an open question.
 **Supersedes.** Nothing written; the engine's unstated reading of a term of 0
 as a finished loan.
 
+## 2026-11-19 "No term" is an absent term, never 0
+
+**Context.** A loan without a term was stored as `remaining_term: 0`, and six
+forms converted an empty field to 0 and back. The same 0 also meant "this
+loan has run out its term" in the figures carried forward to today, and a
+financed asset was required to have a term at all.
+
+**Decision.** A stored term is positive or absent, on liabilities, financed
+assets and snapshot entries; absent means the loan has no scheduled end. A
+financed asset no longer needs a term. A loan that has run out its term is
+carried forward with no term and nothing owed. Stored data holding a term of
+0 is repaired on load by dropping it.
+
+In a snapshot entry an absent term means the same: the loan had no term on
+that date. Rewinding to the snapshot restores the loan without a term, also
+when it has been given one since. Reading an absent term as "not recorded,
+the loan's own term stands" was rejected: a term added later would be spread
+over the older, larger balance, and the loan would show as paid off on a
+balloon it never paid. Every writer of a snapshot records the term beside the
+balance, so no entry needs the other reading.
+
+**Supersedes.** The 0 in the entry above; the rule there is unchanged.
+
 ## 2026-11-16 An investment has no Exit field
 
 **Context.** The plan dialog let an investment be given an exit date, which

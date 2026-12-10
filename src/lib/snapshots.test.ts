@@ -2,6 +2,7 @@ import { init } from 'svelte-i18n'
 
 import { describe, expect, test } from 'vitest'
 
+import { getCurrentProfile } from './current-values'
 import { getNetWorth } from './financial-totals'
 import { type Profile, type Snapshot, profileSchema } from './schemas'
 import {
@@ -489,6 +490,21 @@ describe('profileAtSnapshot', () => {
     expect(at.liabilities?.[0]).toMatchObject({ outstanding_balance: 6_000, remaining_term: 12 })
   })
 
+  test('restores a loan recorded without a term as one without a term', () => {
+    const at = profileAtSnapshot(PROFILE, {
+      ...snapshot,
+      tangible_assets: [
+        { id: 't1', value: 20_000 },
+        { id: 't2', value: 170_000, outstanding_balance: 90_000 },
+      ],
+      liabilities: [{ id: 'l1', outstanding_balance: 7_000 }],
+    })
+    expect(at.liabilities?.[0].outstanding_balance).toBe(7_000)
+    expect(at.liabilities?.[0].remaining_term).toBeUndefined()
+    expect(at.tangible_assets?.[1].outstanding_balance).toBe(90_000)
+    expect(at.tangible_assets?.[1].remaining_term).toBeUndefined()
+  })
+
   test('still reads a missing balance list as nothing owned', () => {
     // Balances get no such fallback: `snapshotNetWorth` counts a missing list
     // as zero, and the two have to agree.
@@ -637,6 +653,44 @@ describe('withDeletedSnapshot', () => {
       remaining_term: 3,
       remaining_term_unit: 'years',
     })
+  })
+
+  test('rewinds a loan onto a snapshot from before it had a term', () => {
+    // 5,000 at 50 a month with no term on 2023-01-01; a three-year term was
+    // added by 2026-06-01, 41 installments on.
+    const loan = {
+      id: 'l1',
+      name: 'Loan',
+      outstanding_balance: 2_950,
+      installment_frequency: 'monthly' as const,
+      annual_rate: 0,
+      installment_amount: 50,
+      remaining_term: 3,
+    }
+    const profile: Profile = {
+      name: 'T',
+      email: 't@example.com',
+      cash_amount: 0,
+      liabilities: [loan],
+      snapshots: [
+        {
+          date: '2023-01-01',
+          cash_amount: 0,
+          liabilities: [{ id: 'l1', outstanding_balance: 5_000 }],
+        },
+        {
+          date: '2026-06-01',
+          cash_amount: 0,
+          liabilities: [{ id: 'l1', outstanding_balance: 2_950, remaining_term: 3 }],
+        },
+      ],
+    }
+    const rewound = withDeletedSnapshot(profile, '2026-06-01')
+    expect(rewound.liabilities?.[0].outstanding_balance).toBe(5_000)
+    expect(rewound.liabilities?.[0].remaining_term).toBeUndefined()
+    // 47 installments fell due between 2023-01-01 and 2026-12-09.
+    const today = getCurrentProfile(rewound, new Date(2026, 11, 9))
+    expect(today.liabilities?.[0].outstanding_balance).toBe(2_650)
   })
 
   test('leaves the profile alone when the last snapshot goes', () => {
