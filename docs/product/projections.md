@@ -328,25 +328,31 @@ count those days twice.
 
 The Current projection opens with the balances carried forward to its start,
 the same carrying the dashboard does up to today (`getCurrentProfile`): cash
-with the income and expenses of the days in between and the whole loan
+with the income and expenses of the days in between and the loan
 installments that fell due in them, investments with their growth and
 transfers, loans paid down by those installments. No day is counted twice,
 and no day of income, expenses, growth or transfers falls between its
-balances and the first month it pays. A loan installment is the exception: an
-installment period that has only partly passed at the start is paid in
-neither the opening balances nor the projection. Financial data recorded on
-1 November and opened on 26 November, with a loan paid 1,000 a month: the
-projection starts on 1 December, and November's installment is paid nowhere.
+balances and the first month it pays. The installment due on the start
+itself is the first month's, not the opening balances'. Financial data
+recorded on 20 October and opened on 26 November, with a loan paid 1,000 a
+month: the projection starts on 1 December, the opening balances pay the
+installment due on 1 November and December pays the one due on 1 December.
 
-Carrying forward pays each loan out of cash. A loan follows its schedule over
-the days carried: every installment that fell due is paid, and the last
-scheduled one settles whatever is left, the final balloon. Cash is charged
-exactly what the schedules paid, for standalone loans and the loans behind
-financed assets alike, so a payment that takes a debt down takes the same
-amount out of cash and net worth changes only by the interest. A loan costs
-cash in whole installments: a period that has only partly passed costs
-nothing, and a loan paid off inside the days carried costs nothing after its
-last payment. Income and expenses are carried as a daily rate.
+Carrying forward pays each loan out of cash. Installments fall on fixed
+dates: a monthly loan on the 1st of each month, a yearly loan on 1 January,
+a weekly loan on every Monday. Carrying forward pays one installment for each
+due date after the date the balances were recorded and on or before today:
+the record's own date is excluded, today is included. The installments follow
+the loan's schedule, interest per period, and the last scheduled one settles
+whatever is left, the final balloon; nothing is paid past the end of the
+term. Cash is charged exactly what the schedules paid, for standalone loans
+and the loans behind financed assets alike, so a payment that takes a debt
+down takes the same amount out of cash and net worth changes only by the
+interest. A loan paid off inside the days carried costs nothing after its
+last payment. Recording the balances again never loses an installment: the
+next carry starts from the new record's date, and every due date after it is
+still counted. Income and expenses, growth and transfers are carried by the
+day.
 
 - A recurring income, expense or transfer runs from the start month, even
   when it starts "immediately" or on an earlier date that year.
@@ -512,6 +518,18 @@ rather than papering over it.
     net worth is the 4,000,000 it was in January. The same holds when the
     1,000,000 is the financing of a flat.
 
+19. **Installments on fixed dates.** Financial data recorded on 1 January
+    2026 holds 100,000 of cash and a loan of 120,000 at 0% paid 1,000 a
+    month over 120 months. Opened on 15 June, the dashboard pays the five
+    installments due on the 1st of February to June: cash 95,000, the debt
+    115,000, 115 months left. Confirmed in Quick update on the 1st of every
+    month, each time accepting the suggested figures, it reads cash 88,000
+    and the debt 108,000 on 1 January 2027: twelve installments, one for each
+    1st. Confirmed every 29 days instead, it reads the same on 13 January
+    2027 as well. Recorded on 1 December and opened on 1 June, six
+    installments are paid; opened on 15 June, still six. Recorded on 2 March
+    and opened on 31 March, none.
+
 ## Open questions
 
 - Carrying balances forward never lets cash go below 0: when cash cannot cover
@@ -519,19 +537,16 @@ rather than papering over it.
   down in full, so net worth rises by what cash could not pay, and the
   shortfall is forgotten. A projection in the same position flags the month's
   expenses and carries the shortfall, repaying it from the next inflows. What
-  the dashboard shows instead is not decided (second half of #374). Two more
-  things the carrying does are undecided with it:
-  - When cash is short, loan payments are taken before transfers out of cash,
-    the reverse of a projection's month (transfers, then installments). Cash
-    of 10,000, a balloon of 10,000 due in three months and 1,000 a month into
-    an empty ETF at 0%, 182 days on: cash 0, the ETF 0, the debt 0.
-  - Each time financial data is recorded, the count of whole installment
-    periods starts again, so a period that had only partly passed is dropped
-    from cash as it is from the debt. Cash of 100,000 and a loan of 120,000
-    at 0% paid 1,000 a month, recorded on 1 January and confirmed again on
-    the 1st of each month for a year: seven installments are paid, leaving
-    cash at 93,000 and the debt at 113,000, where twelve were due (88,000 and
-    108,000). The day count is tracked in #529.
+  the dashboard shows instead is not decided (second half of #374). One more
+  thing the carrying does is undecided with it: when cash is short, loan
+  payments are taken before transfers out of cash, the reverse of a
+  projection's month (transfers, then installments). Cash of 10,000, a
+  balloon of 10,000 due in three months and 1,000 a month into an empty ETF
+  at 0%, 182 days on: cash 0, the ETF 0, the debt 0.
+- Carrying forward pays a yearly loan on 1 January, while a projection pays
+  it in every twelfth month from the month the loan runs from, so the two can
+  place the same installment in different months. A due day stored on each
+  loan would settle both.
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
@@ -558,7 +573,8 @@ rather than papering over it.
 
 - `getCurrentProfile` and `amortizeLoan` in `src/lib/current-values.ts` carry
   balances forward; `amortizeLoan` returns what a loan's schedule paid, which
-  is what cash is charged.
+  is what cash is charged. `dueDatesBetween` in
+  `src/lib/@snaha/kalkul-maths/date.ts` counts the fixed due dates.
 - `createPlan` (`src/lib/plan-defaults.ts`) and `buildCurrentProjectionPlan`
   (`src/lib/current-projection.ts`) take the copy with `snapshotFinancialData`
   (`src/lib/plan-base.ts`), which also holds `isPlanOutdated`.
