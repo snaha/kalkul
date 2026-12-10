@@ -29,6 +29,37 @@ sums to hardware keyboards for now. The rule is in
 app gets it from one small change, and four operators cover what the issue
 asks for.
 
+## 2026-12-04 A transfer's amount is either what leaves or what arrives
+
+**Context.** Since 2026-11-06 a transfer's amount was what arrived after the
+tax but before the fees: with a 2 % exit fee and a 1 % entry fee, 1,000
+entered landed about 967, and nothing in the dialog said so (#413). The
+redesigned transfer dialog (Figma 1696:70173) lets the user say which end the
+amount is entered at and breaks the transfer down leg by leg.
+
+**Decision.** A transfer's amount is an amount to withdraw or an amount to
+deposit, the user's choice per transfer, an amount to withdraw by default. An
+amount to withdraw leaves the source and the exit fee, the estimated tax and
+the entry fee come off it. An amount to deposit arrives in full and the source
+gives up all three on top. A source that cannot cover what has to leave it
+skips the transfer and is flagged, in both cases; the rule that swept a
+source holding the amount but not the tax is gone. The dialog's breakdown is
+read off a projection run with the dialog's values, so it shows what the plan
+will show, skipped months and "Max" sweeps included. This supersedes
+"2026-11-06 A transfer's amount is what arrives after the tax". A stored
+transfer that deducts tax becomes an amount to withdraw and lands less than it
+did.
+
+**Why.** Both questions are real: "I need 3,000 a month to live on" is an
+amount to deposit, "sell 10,000 of this fund" an amount to withdraw, and one
+fixed meaning served only one of them and left the fees out of both. Grossing
+up for the fees as well as the tax is what the 2026-11-06 entry left open.
+The sweep existed so that entering exactly the balance emptied the source;
+an amount to withdraw now does that, and a transfer that silently deposits
+less than asked is what #413 was raised about. Reading the breakdown off the
+projection keeps one calculation instead of a preview that has to agree with
+it.
+
 ## 2026-12-03 A month cash cannot cover carries its shortfall
 
 **Context.** With the cash check monthly, a month cash could not cover had

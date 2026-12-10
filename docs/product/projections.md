@@ -181,8 +181,9 @@ chart's terms: real, deflated to the plan's first year.
   where nothing can be edited, the rows open nothing.
 - Only what is active in the year is listed among the cash flows: an income or
   expense outside its dates, a paid-off loan and a sold asset have no row.
-- Transfers shows what left each source, before fees and tax. A transfer
-  skipped for lack of funds shows 0. The planned buy and sell of an asset are
+- Transfers shows what left each source: the amount to withdraw, or the
+  amount to deposit with its fees and tax on top. A transfer skipped for lack
+  of funds shows 0. The planned buy and sell of an asset are
   not transfers the user entered and are not listed.
 - FIRE portfolio is the portfolio value, the figure the dashboard's financial
   independence is measured on, with the year's FI % and runway under it. The
@@ -208,13 +209,13 @@ value rate or property tax, a planned sale, a pay-off date or compound interest,
 change over time) or an empty one that keeps the dialog from being saved (a financed asset with
 neither a term nor an installment). For an imported item:
 
-| Item           | Always shown                                                        | Section                                            | Not shown              |
-| -------------- | ------------------------------------------------------------------- | -------------------------------------------------- | ---------------------- |
-| Investment     | Initial balance, Annual return                                      | Fees                                               | Start                  |
-| Tangible asset | Initial value, Status, Outstanding balance when financed            | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
-| Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term  | Pay-off & interest                                 | Start, Principal       |
-| Income/expense | Schedule, Frequency, Amount, Adjust for inflation, the totals box   | Timeline (Start, End, Change over time), recurring |                        |
-| Transfer       | From, To, Type, Frequency, Amount, Adjust for inflation, totals box | Timeline (Start, End, Change over time), recurring |                        |
+| Item           | Always shown                                                       | Section                                            | Not shown              |
+| -------------- | ------------------------------------------------------------------ | -------------------------------------------------- | ---------------------- |
+| Investment     | Initial balance, Annual return                                     | Fees                                               | Start                  |
+| Tangible asset | Initial value, Status, Outstanding balance when financed           | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
+| Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term | Pay-off & interest                                 | Start, Principal       |
+| Income/expense | Schedule, Frequency, Amount, Adjust for inflation, the totals box  | Timeline (Start, End, Change over time), recurring |                        |
+| Transfer       | From, To, Type, Frequency, Amount, Adjust for inflation, breakdown | Timeline (Start, End, Change over time), recurring |                        |
 
 A dialog cannot be saved while a value it needs is missing: an amount for an income, expense or
 transfer, a value for a tangible asset, and a balance owed for a liability or a financed asset. A
@@ -296,7 +297,9 @@ Each month, in this order:
 2. Income is paid into cash, and so is the principal of a loan the plan takes
    on that month.
 3. Transfers run, the planned buy of an asset first and its planned sale last.
-   A transfer the source cannot cover that month is skipped.
+   A transfer the source cannot cover that month is skipped: nothing moves,
+   not a part of it. What the source has to cover is what leaves it (see "A
+   transfer's amount is what leaves or what arrives").
 4. Expenses, loan installments and a twelfth of each year's property tax are
    paid from cash. If cash cannot cover them, the expenses of that month are
    flagged, even when the year as a whole adds up, and the shortfall is
@@ -312,6 +315,55 @@ the month it runs from: monthly every month, yearly in every twelfth month.
 
 A year's balances are those at the end of its December; its flows are the sum
 of its months.
+
+### A transfer's amount is what leaves or what arrives
+
+| UI label             | Field                    | Meaning                                                                    |
+| -------------------- | ------------------------ | -------------------------------------------------------------------------- |
+| Amount to withdraw   | `amount_basis: withdraw` | The amount leaves the source; fees and tax come off it on the way          |
+| Amount to deposit    | `amount_basis: deposit`  | The amount reaches the destination; the source gives up fees and tax too   |
+| Max                  | `transfer_all`           | Whatever the source holds when the transfer runs; fees and tax come off it |
+| Deduct estimated tax | `deduct_tax`, `tax_rate` | Tax at that rate on the estimated gain in what leaves an investment        |
+| Transfer breakdown   | `transferBreakdown`      | What the transfer moves over the projection, leg by leg                    |
+
+- A transfer has three costs. The source's exit fee and the estimated tax
+  come off what leaves the source; the destination's upfront entry fee comes
+  off what is paid in. The tax is the rate times the gain share of what
+  leaves, before the exit fee (#483). Cash has no fees and no gain.
+- A new transfer is an amount to withdraw, and so is one that stores no
+  `amount_basis`. The link beside the label switches between the two and
+  keeps the number. Max has no amount, so it has no link.
+- An amount to withdraw is what leaves the source. The destination receives
+  it less the three costs.
+- An amount to deposit is what the destination receives. The source gives up
+  the amount with the three costs on top: for an entry fee _n_, a percentage
+  exit fee _x_ and a tax of _t_ of what leaves, amount / (1 − _n_) /
+  (1 − _x_ − _t_); a fixed exit fee _F_ makes it (amount / (1 − _n_) + _F_) /
+  (1 − _t_).
+- A source that holds less than what has to leave it skips the transfer and
+  is flagged, for either kind of amount. To empty a source, use Max or enter
+  its balance as an amount to withdraw.
+- The breakdown is read off the projection run with the dialog's values in
+  place of the stored transfer, at its place among the plan's transfers (a
+  new one runs after the others), so it shows what the plan will show: a month
+  the source could not cover is not counted, and Max shows the balance it
+  would sweep on its date. It lists what is withdrawn, each cost that is not
+  zero ("Fees: None" when there is none) and what is deposited. A recurring
+  transfer shows totals over the projection, with the number of transfers
+  and the first and last month they ran in. The number is approximate for a
+  weekly or yearly transfer, whose amount is spread over the months it runs
+  in: it is rounded, and at least one. "Nothing is transferred in this
+  projection." shows only when the transfer never runs.
+- With "Adjust for inflation" on, a one-time amount to withdraw is shown in
+  today's money with its inflation adjustment above what is withdrawn; an
+  amount to deposit shows what is deposited in today's money below it. A
+  recurring one shows today's money under the totals: both for an amount to
+  withdraw, the deposited one for an amount to deposit. An adjustment under
+  one unit of currency reads "<1".
+- The breakdown starts collapsed each time the dialog opens, and cannot be
+  opened until the dialog can be saved.
+- The carry-forward of balances to today (`current-values.ts`) moves a
+  recurring transfer the same way, without the tax.
 
 ### A projection starts in its start month
 
@@ -434,17 +486,18 @@ rather than papering over it.
     97.79 in a first year from January and 101.71 in the second, and the cash
     flow is that much lower.
     Paying 1,000 into an ETF with a 2% upfront entry fee lists "ETF fees" at
-    20 in that year. A transfer named "Sell" that takes 1,000 out of an
-    investment and deducts tax takes the tax on top of the 1,000 from the
-    investment; that tax is listed as "Sell tax" and comes off the cash flow.
-    With the ETF at 10% and a 15% tax rate, two years in the gain is
-    1 − 1.1⁻² ≈ 17.4% of what is sold, so 1,026.73 leaves the ETF and
-    "Sell tax" reads 26.73.
+    20 in that year. A transfer named "Sell" that deducts tax on what it takes
+    out of an investment lists that tax as "Sell tax", and it comes off the
+    cash flow. With the ETF at 10% and a 15% tax rate, two years in the gain
+    is 1 − 1.1⁻² ≈ 17.4% of what is sold. As 1,000 to withdraw, "Sell tax"
+    reads 26.03 and 973.97 arrives; as 1,000 to deposit, 1,026.73 leaves the
+    ETF and "Sell tax" reads 26.73.
 11. **Inflation by the month.** A projection starts in November 2026 with 2%
     inflation. A one-time transfer of 100 that adjusts for inflation costs 100
     in November 2026, 100.17 in December 2026, 100.33 in January 2027 and
-    102.17 in December 2027; the dialog reads "Nominal value: 100 EUR", "100",
-    "100" and "102 EUR", each "(100 EUR in today's money)". A salary of 1,000
+    102.17 in December 2027; the breakdown reads "Amount (in today's money)
+    EUR 100" each time, with "Inflation adjustment <EUR 1" for the first
+    three and "+EUR 2" for the last. A salary of 1,000
     a month that adjusts for inflation pays 1,001.65 in December 2026 and
     1,003.31 in January 2027, and the right sidebar shows 12,000 of income in 2027.
 
@@ -489,6 +542,31 @@ rather than papering over it.
     no cash. The ETF is sold in March 2025, the month the rent starts: nothing
     is flagged and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
 
+18. **An amount to withdraw and an amount to deposit.** Fund has a 2% exit
+    fee and Other a 1% upfront entry fee, and neither grows. A one-time
+    transfer of 1,000 from Fund to Other as an amount to withdraw takes 1,000
+    out of Fund, loses 20 to the exit fee and 9.80 to the entry fee, and pays
+    970.20 into Other. As an amount to deposit it pays 1,000 into Other:
+    1,030.72 leaves Fund, 20.61 of it the exit fee and 10.10 the entry fee.
+    With a fixed exit fee of 5 and cash as the destination, 1,005 leaves.
+19. **Tax on either amount.** A fund of 1,000 doubles every year and is sold
+    into cash a year in, in January, with tax at 30%: half of what leaves is
+    gain. As 1,000 to withdraw the breakdown reads "Tax (on EUR 500 estimated
+    gain) -EUR 150" and 850 is deposited. As 1,000 to deposit, 1,176.47 is
+    withdrawn, the tax is 176.47 on a gain of 588.24, and 1,000 is deposited.
+    The fund holds about 2,119 that month: 2,100 to deposit would need
+    2,470.59, so that transfer is skipped and flagged, while 2,100 to
+    withdraw runs and deposits 1,785.
+20. **A recurring transfer the source runs out for.** 1,000 a month out of
+    2,500 of cash with no income runs twice. The breakdown reads "2 transfers
+    from Jan 2025 to Feb 2025", 2,000 withdrawn and 2,000 deposited.
+21. **The breakdown of one of two transfers.** With 1,000 of cash, two
+    one-time transfers of 800 out of cash stand in the plan for June 2027, A
+    before B. The projection runs A and flags B. A's dialog reads 800
+    withdrawn; B's reads "Nothing is transferred in this projection." A
+    yearly transfer of 1,200 that runs from September to December 2027 only
+    reads "1 transfer from Sep 2027 to Dec 2027" and 400 withdrawn.
+
 ## Open questions
 
 - The Figma frame for the right sidebar's Fees and taxes group also has an
@@ -508,6 +586,13 @@ rather than papering over it.
 - A recurring "Max" transfer sweeps on its frequency: a monthly or weekly
   one every month it runs, a yearly one once a year, in its first month that
   year. Which month a yearly payment falls in is part of #490.
+- A fixed exit fee is charged in every month a recurring transfer runs,
+  whatever its frequency, because the engine spreads a weekly or yearly amount
+  over the months. A yearly 1,200 out of a fund with a fixed exit fee of 50
+  reads "1 transfer" with 600 of exit fees over a year, while the
+  carry-forward (`current-values.ts`) charges the fee once a year. Whether a
+  fixed fee is per payment or per month is the same question as the fixed
+  entry fee (#509).
 - The Figma frames for both sidebars show a "Missing funds" message once the
   projection has stopped at its first error: a panel that replaces the
   sections on the right, a summary above the sections on the left. The engine
@@ -537,6 +622,11 @@ rather than papering over it.
   fed by `itemSections` in the page beside it.
 - The right sidebar is `src/routes/(app)/plan/[id]/plan-details-panel.svelte`;
   the badge's change is `yearChange` in `src/lib/year-change.ts`.
+- `transferLegs` in `src/lib/plan-projection.ts` works out what a transfer
+  withdraws, loses and deposits, for the projection and for
+  `src/lib/current-values.ts`; `transferBreakdown` sums it over a projection
+  run for the dialog, drawn by
+  `src/routes/(app)/plan/[id]/transfer-breakdown.svelte`.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.

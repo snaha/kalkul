@@ -839,22 +839,6 @@ function transferToTemporal(transfer: Transfer): CashFlowTemporal {
   }
 }
 
-// Whether the transfer should fire in the given year (independent of amount).
-function isTransferActiveThisYear(
-  transfer: Transfer,
-  year: number,
-  planStartYear: number,
-  birth: Birth | undefined,
-  planStart: PlanStart,
-): boolean {
-  if (transfer.schedule === 'one_time') return firesOneTime(transfer, year, planStart)
-  const temporal = transferToTemporal(transfer)
-  const tStart = resolveStartYear(temporal, planStartYear, birth)
-  const tEnd = resolveEndYear(temporal, birth)
-  if (year < tStart || year > tEnd) return false
-  return !activeMonthFraction(temporal, year, tStart, tEnd, birth, planStart).isZero()
-}
-
 /**
  * Whether a one-time item fires in `year`: its transaction year, unless its
  * month comes before the plan starts. An item without a month (only from
@@ -1033,22 +1017,6 @@ function cashFlowSpan(
   )
 }
 
-// Transfer amount over a year (for fixed-amount transfers only; a "Max"
-// transfer takes the live source balance instead).
-function transferAmountForYear(
-  transfer: Transfer,
-  year: number,
-  planStartYear: number,
-  birth: Birth | undefined,
-  planStart: PlanStart,
-): FlowAmount {
-  return spanYearAmount(
-    transferSpan(transfer, year, planStartYear, birth, planStart),
-    planStart,
-    year,
-  )
-}
-
 /**
  * The share of an investment's balance that is gain after `heldYears` at
  * `apyPercent`: a rough estimate for taxing a withdrawal, since a plan keeps
@@ -1060,127 +1028,103 @@ export function estimatedGainShare(apyPercent: number, heldYears: number): Decim
   return DECIMAL_1.minus(DECIMAL_1.plus(new Decimal(apyPercent).div(100)).pow(-heldYears))
 }
 
+/** What a transfer does to one amount on its way from source to destination. */
+export interface TransferLegs {
+  /** What leaves the source. */
+  withdrawn: Decimal
+  /** The source's exit fee, taken off what left. */
+  exitFee: Decimal
+  /** The estimated gain inside `withdrawn`, when the transfer deducts tax. */
+  gain: Decimal
+  /** The estimated tax on that gain. */
+  tax: Decimal
+  /** The destination's upfront entry fee. */
+  entryFee: Decimal
+  /** What reaches the destination. */
+  deposited: Decimal
+}
+
 /**
- * The tax a transfer deducts from `amount` on the way out of `source`, held
- * for `heldYears`: nothing unless the transfer asks for it and draws on an
- * investment, since cash has no gain.
+ * The legs of a transfer of `amount` from `source`, held for `heldYears`, to
+ * `destination` (each undefined for cash). An amount to withdraw is what
+ * leaves: the exit fee and the estimated tax come off it on the way out, the
+ * upfront entry fee on the way in. An amount to deposit is what arrives, so
+ * the same costs go on top of it; a "Max" sweep has nothing to add them to
+ * and is always an amount to withdraw. The tax is on the gross gain share,
+ * before the exit fee: a modelling choice, real brokers usually tax net
+ * proceeds (#483). Undefined when no withdrawal could deposit the amount (the
+ * costs take all of it).
+ *
+ * Exported so `current-values.ts` moves transfers the way the projection does
+ * instead of keeping its own copy of the rule.
  */
-export function estimatedTransferTax(
-  transfer: Pick<Transfer, 'deduct_tax' | 'tax_rate'>,
+export function transferLegs(
+  transfer: Pick<Transfer, 'amount_basis' | 'transfer_all' | 'deduct_tax' | 'tax_rate'>,
   amount: Decimal,
   source: ProfileInvestment | undefined,
+  destination: ProfileInvestment | undefined,
   heldYears: number,
-): Decimal {
-  if (!transfer.deduct_tax || !transfer.tax_rate || !source) return DECIMAL_0
-  return amount
-    .mul(estimatedGainShare(source.apy, heldYears))
-    .mul(new Decimal(transfer.tax_rate).div(100))
-}
-
-/**
- * What has to leave `source`, held for `heldYears`, so that `net` is left
- * after the estimated tax: the amount the user enters is what they get, the
- * tax is paid on top of it. The gain share is strictly below 1 and the rate
- * at most 100 %, so the divisor never reaches 0.
- */
-export function grossTransferAmount(
-  transfer: Pick<Transfer, 'deduct_tax' | 'tax_rate'>,
-  net: Decimal,
-  source: ProfileInvestment | undefined,
-  heldYears: number,
-): Decimal {
-  if (!transfer.deduct_tax || !transfer.tax_rate || !source) return net
-  const taxShare = estimatedGainShare(source.apy, heldYears).mul(
-    new Decimal(transfer.tax_rate).div(100),
-  )
-  return net.div(DECIMAL_1.minus(taxShare))
-}
-
-export interface TransferSummary {
-  /** How many times the transfer fires within the plan. */
-  occurrences: number
-  /** Sum of the entered amounts, after inflation and change over time: what arrives before fees. */
-  nominalTotal: number
-  /** The same sum in today's money (inflation factor stripped). */
-  realTotal: number
-  /** What leaves the source: `nominalTotal` plus the tax, when the transfer deducts one. */
-  grossTotal: number
-  /** The estimated gain inside `grossTotal` when the transfer deducts tax. */
-  gainTotal: number
-  /** The tax deducted from `grossTotal` on that gain. */
-  taxTotal: number
-}
-
-/**
- * Preview totals for the transfer dialogs: how often a transfer fires within
- * the plan and how much it moves in nominal and in today's money. Reuses the
- * per-year amount the projection itself applies, so the preview and the chart
- * cannot disagree.
- */
-export function summarizeTransfer(
-  transfer: Transfer,
-  plan: Pick<Portfolio, 'start_date' | 'end_date' | 'inflation_rate' | 'investments'>,
-  birthDate: string | undefined,
-): TransferSummary {
-  const birth = birthOf(birthDate)
-  const startYear = yearOf(plan.start_date)
-  const endYear = yearOf(plan.end_date)
-  const planStart = planStartOf(plan)
-  const source = plan.investments.find((i) => i.id === transfer.from_asset_id)
-  // Held since the same year the engine counts from: the plan start, or a
-  // later planned purchase (`assetWindows` in `getYearlyPlanProjection`).
-  const boughtYear = source
-    ? Math.max(resolveStartYear(investmentToTemporal(source), startYear, birth), startYear)
-    : startYear
-  let occurrences = 0
-  let nominalTotal = DECIMAL_0
-  let realTotal = DECIMAL_0
-  let grossTotal = DECIMAL_0
-  let gainTotal = DECIMAL_0
-  let taxTotal = DECIMAL_0
-  for (let year = startYear; year <= endYear; year++) {
-    if (!isTransferActiveThisYear(transfer, year, startYear, birth, planStart)) continue
-    if (transfer.schedule === 'one_time') {
-      occurrences += 1
+): TransferLegs | undefined {
+  const gainShare =
+    transfer.deduct_tax && transfer.tax_rate && source
+      ? estimatedGainShare(source.apy, heldYears)
+      : DECIMAL_0
+  const taxShare = gainShare.mul(new Decimal(transfer.tax_rate ?? 0).div(100))
+  let withdrawn = amount
+  if (transfer.amount_basis === 'deposit' && !transfer.transfer_all) {
+    const entryShare = upfrontEntryFeeShare(destination)
+    if (entryShare.greaterThanOrEqualTo(1)) return undefined
+    const afterTax = amount.div(DECIMAL_1.minus(entryShare))
+    const exitFee = new Decimal(source?.exit_fee ?? 0)
+    if (source?.exit_fee_type === 'fixed') {
+      // The gain share is strictly below 1, so this divisor never reaches 0.
+      withdrawn = afterTax.plus(exitFee).div(DECIMAL_1.minus(taxShare))
     } else {
-      const temporal = transferToTemporal(transfer)
-      const fraction = activeMonthFraction(
-        temporal,
-        year,
-        resolveStartYear(temporal, startYear, birth),
-        resolveEndYear(temporal, birth),
-        birth,
-        planStart,
-      )
-      occurrences += Math.round(
-        FLOW_PERIODS_PER_YEAR[transfer.frequency ?? 'monthly'] * fraction.toNumber(),
-      )
-    }
-    const { nominal: amount, real } = transferAmountForYear(
-      transfer,
-      year,
-      startYear,
-      birth,
-      planStart,
-    )
-    nominalTotal = nominalTotal.plus(amount)
-    realTotal = realTotal.plus(real)
-    const heldYears = year - boughtYear
-    const gross = grossTransferAmount(transfer, amount, source, heldYears)
-    grossTotal = grossTotal.plus(gross)
-    if (transfer.deduct_tax && source) {
-      gainTotal = gainTotal.plus(gross.mul(estimatedGainShare(source.apy, heldYears)))
-      taxTotal = taxTotal.plus(estimatedTransferTax(transfer, gross, source, heldYears))
+      const kept = DECIMAL_1.minus(exitFee.div(100)).minus(taxShare)
+      if (kept.lessThanOrEqualTo(0)) return undefined
+      withdrawn = afterTax.div(kept)
     }
   }
+  const afterExitFee = applyExitFee(source, withdrawn)
+  const afterTax = Decimal.max(afterExitFee.minus(withdrawn.mul(taxShare)), DECIMAL_0)
+  const deposited = applyEntryFee(destination, afterTax)
   return {
-    occurrences,
-    nominalTotal: nominalTotal.toNumber(),
-    realTotal: realTotal.toNumber(),
-    grossTotal: grossTotal.toNumber(),
-    gainTotal: gainTotal.toNumber(),
-    taxTotal: taxTotal.toNumber(),
+    withdrawn,
+    exitFee: withdrawn.minus(afterExitFee),
+    gain: withdrawn.mul(gainShare),
+    tax: afterExitFee.minus(afterTax),
+    entryFee: afterTax.minus(deposited),
+    deposited,
   }
+}
+
+/** A month of the plan. */
+export interface PlanMonth {
+  year: number
+  month: number
+}
+
+/**
+ * What a transfer moved over the plan, summed over the times it ran: the
+ * legs of `transferLegs` as paid, and both ends in today's money.
+ */
+export interface TransferBreakdown {
+  /**
+   * How many times it ran, 0 only when it never did; a time the source could
+   * not cover is not counted. Approximate for a weekly or yearly transfer.
+   */
+  occurrences: number
+  /** The first and last month it ran in. */
+  first: PlanMonth | undefined
+  last: PlanMonth | undefined
+  withdrawn: number
+  withdrawnReal: number
+  exitFee: number
+  gain: number
+  tax: number
+  entryFee: number
+  deposited: number
+  depositedReal: number
 }
 
 export interface CashFlowSummary {
@@ -1305,10 +1249,9 @@ export function effectiveInvestmentApy(investment: ProfileInvestment): Decimal {
  * `amount` but the destination receives less. `undefined` (cash, or an id that
  * is not an investment) is free to withdraw from.
  *
- * Exported so `current-values.ts` charges transfers the same fees the
- * projection does instead of keeping its own copy of the rule.
+ * `transferLegs` applies it, for the projection and for `current-values.ts`.
  */
-export function applyExitFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
+function applyExitFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
   if (!investment || !investment.exit_fee) return amount
   const exitFee = new Decimal(investment.exit_fee)
   if (investment.exit_fee_type === 'fixed') {
@@ -1324,22 +1267,81 @@ export function applyExitFee(investment: ProfileInvestment | undefined, amount: 
  * APY drag in `effectiveInvestmentApy`; 'ongoing' takes none here (all drag).
  * `undefined` (cash, or an id that is not an investment) is free to pay into.
  */
-export function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
-  if (!investment || !investment.entry_fee) return amount
+function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
+  const share = upfrontEntryFeeShare(investment)
+  if (share.isZero()) return amount
+  return Decimal.max(amount.mul(DECIMAL_1.minus(share)), DECIMAL_0)
+}
+
+/** The share of a deposit the entry fee takes upfront (see `applyEntryFee`). */
+function upfrontEntryFeeShare(investment: ProfileInvestment | undefined): Decimal {
+  if (!investment || !investment.entry_fee) return DECIMAL_0
   const entryFee = new Decimal(investment.entry_fee)
-  let upfrontPct = DECIMAL_0
-  if (investment.entry_fee_type === 'upfront') upfrontPct = entryFee
-  else if (investment.entry_fee_type === 'forty-sixty') upfrontPct = entryFee.mul(0.4)
-  if (upfrontPct.isZero()) return amount
-  return Decimal.max(amount.mul(DECIMAL_1.minus(upfrontPct.div(100))), DECIMAL_0)
+  if (investment.entry_fee_type === 'upfront') return entryFee.div(100)
+  if (investment.entry_fee_type === 'forty-sixty') return entryFee.mul(0.4).div(100)
+  return DECIMAL_0
 }
 
 export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): YearlyProjection[] {
+  return runPlanProjection(plan, profile).years
+}
+
+/**
+ * What `transfer` moves over the plan, for the transfer dialog: the plan is
+ * projected with it where the stored transfer with its id stands in the list,
+ * or after the others when there is none, as saving it would leave them, so
+ * the figures are the ones the projection will show.
+ */
+export function transferBreakdown(
+  transfer: Transfer,
+  plan: Portfolio,
+  profile: Profile,
+): TransferBreakdown {
+  const stored = plan.transfers.some((t) => t.id === transfer.id)
+  const transfers = stored
+    ? plan.transfers.map((t) => (t.id === transfer.id ? transfer : t))
+    : [...plan.transfers, transfer]
+  const moved = runPlanProjection({ ...plan, transfers }, profile).transfers.get(transfer.id)
+  const total = (pick: (legs: TransferTotals) => Decimal) => (moved ? pick(moved).toNumber() : 0)
+  return {
+    // A weekly or yearly amount is spread over the months it runs in, so the
+    // months add up to a count of payments that is approximate: rounded, and
+    // at least one for a transfer that ran (a yearly one over a few months).
+    occurrences: moved ? Math.max(1, Math.round(moved.occurrences.toNumber())) : 0,
+    first: moved && monthOf(moved.firstAt),
+    last: moved && monthOf(moved.lastAt),
+    withdrawn: total((m) => m.withdrawn),
+    withdrawnReal: total((m) => m.withdrawnReal),
+    exitFee: total((m) => m.exitFee),
+    gain: total((m) => m.gain),
+    tax: total((m) => m.tax),
+    entryFee: total((m) => m.entryFee),
+    deposited: total((m) => m.deposited),
+    depositedReal: total((m) => m.depositedReal),
+  }
+}
+
+/** `TransferBreakdown` while the projection runs. */
+interface TransferTotals extends TransferLegs {
+  occurrences: Decimal
+  firstAt: number
+  lastAt: number
+  withdrawnReal: Decimal
+  depositedReal: Decimal
+}
+
+function runPlanProjection(
+  plan: Portfolio,
+  profile: Profile,
+): { years: YearlyProjection[]; transfers: Map<string, TransferTotals> } {
   const startYear = yearOf(plan.start_date)
   const planStart = planStartOf(plan)
   const endYear = yearOf(plan.end_date)
 
-  if (endYear < startYear) return []
+  // What each of the plan's own transfers moved, over the whole plan.
+  const transferTotals = new Map<string, TransferTotals>()
+
+  if (endYear < startYear) return { years: [], transfers: transferTotals }
 
   const birth = birthOf(profile.birth_date)
 
@@ -1654,57 +1656,66 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
         if (ownTransfer && !transferMovedReal.has(transfer.id)) {
           transferMovedReal.set(transfer.id, DECIMAL_0)
         }
-        let amount: Decimal
+        const destination = investmentsById.get(transfer.to_asset_id)
+        const balance = getBalance(transfer.from_asset_id)
+        let legs: TransferLegs | undefined
         if (transfer.transfer_all) {
           // "Max" mode: take whatever the source has when the transfer fires.
           // If the source is empty we flag it — the user intended a sweep that
           // produced nothing. A planned exit of an empty investment is not a
           // plan failure, so it stays silent.
-          amount = getBalance(transfer.from_asset_id)
-          if (amount.lessThanOrEqualTo(0)) {
+          if (balance.lessThanOrEqualTo(0)) {
             if (!isPlannedSell(transfer)) insufficientTransferIds.add(transfer.id)
             continue
           }
+          legs = transferLegs(transfer, balance, source, destination, heldYears)
         } else {
-          // The entered amount is what arrives after the tax, so the source
-          // gives up that plus the tax (`grossTransferAmount`).
           const entered = spanMonthAmount(span, planStart, year, month)
-          amount = grossTransferAmount(transfer, entered, source, heldYears)
-          if (amount.isZero()) continue
-          const balance = getBalance(transfer.from_asset_id)
-          // The source holds the amount but not the tax on top: sweep it the
-          // way Max would (it lands less the tax) rather than skip the transfer.
-          if (balance.lessThan(amount) && balance.greaterThanOrEqualTo(entered)) amount = balance
-          if (balance.lessThan(amount)) {
-            if (plannedStartFor !== undefined) {
-              insufficientAssetIds.add(plannedStartFor)
-              abandonedAssetIds.add(plannedStartFor)
-            } else {
-              insufficientTransferIds.add(transfer.id)
-            }
-            continue
-          }
+          if (entered.isZero()) continue
+          legs = transferLegs(transfer, entered, source, destination, heldYears)
         }
-        // Source loses the full `amount`; the destination receives what is left
-        // after the fees and the estimated tax, each booked to what it is lost
-        // to: the exit fee and the estimated tax come off on the way out, the
-        // upfront entry fee on the way in. The tax is on the gross gain share,
-        // before the exit fee: a modelling choice, real brokers usually tax net
-        // proceeds.
-        withdraw(transfer.from_asset_id, amount)
-        if (ownTransfer) addTo(transferMovedReal, transfer.id, amount.div(priceLevel))
-        const afterExitFee = applyExitFee(source, amount)
-        const tax = estimatedTransferTax(transfer, amount, source, heldYears)
-        const afterTax = Decimal.max(afterExitFee.minus(tax), DECIMAL_0)
-        const net = applyEntryFee(investmentsById.get(transfer.to_asset_id), afterTax)
-        addPositive(
-          investmentFeesReal,
-          transfer.from_asset_id,
-          amount.minus(afterExitFee).div(priceLevel),
-        )
-        addPositive(transferTaxReal, transfer.id, afterExitFee.minus(afterTax).div(priceLevel))
-        addPositive(investmentFeesReal, transfer.to_asset_id, afterTax.minus(net).div(priceLevel))
-        deposit(transfer.to_asset_id, net)
+        // A source short of what has to leave it skips the transfer: for an
+        // amount to deposit that is the amount with its fees and tax on top.
+        if (legs === undefined || balance.lessThan(legs.withdrawn)) {
+          if (plannedStartFor !== undefined) {
+            insufficientAssetIds.add(plannedStartFor)
+            abandonedAssetIds.add(plannedStartFor)
+          } else {
+            insufficientTransferIds.add(transfer.id)
+          }
+          continue
+        }
+        // Source loses what is withdrawn; the destination receives what is
+        // left after the fees and the estimated tax, each booked to what it
+        // is lost to (`transferLegs`).
+        withdraw(transfer.from_asset_id, legs.withdrawn)
+        addPositive(investmentFeesReal, transfer.from_asset_id, legs.exitFee.div(priceLevel))
+        addPositive(transferTaxReal, transfer.id, legs.tax.div(priceLevel))
+        addPositive(investmentFeesReal, transfer.to_asset_id, legs.entryFee.div(priceLevel))
+        deposit(transfer.to_asset_id, legs.deposited)
+        if (ownTransfer) {
+          addTo(transferMovedReal, transfer.id, legs.withdrawn.div(priceLevel))
+          // A recurring amount is spread over the months it runs in, so a
+          // month is a twelfth of a year's payments; a sweep runs when it runs.
+          const occurrences =
+            transfer.schedule === 'one_time' || transfer.transfer_all
+              ? DECIMAL_1
+              : new Decimal(FLOW_PERIODS_PER_YEAR[transfer.frequency ?? 'monthly']).div(12)
+          const so = transferTotals.get(transfer.id)
+          transferTotals.set(transfer.id, {
+            occurrences: occurrences.plus(so?.occurrences ?? 0),
+            firstAt: so?.firstAt ?? at,
+            lastAt: at,
+            withdrawn: legs.withdrawn.plus(so?.withdrawn ?? 0),
+            withdrawnReal: legs.withdrawn.div(priceLevel).plus(so?.withdrawnReal ?? 0),
+            exitFee: legs.exitFee.plus(so?.exitFee ?? 0),
+            gain: legs.gain.plus(so?.gain ?? 0),
+            tax: legs.tax.plus(so?.tax ?? 0),
+            entryFee: legs.entryFee.plus(so?.entryFee ?? 0),
+            deposited: legs.deposited.plus(so?.deposited ?? 0),
+            depositedReal: legs.deposited.div(priceLevel).plus(so?.depositedReal ?? 0),
+          })
+        }
       }
 
       // 4. The lender funds the rest of a financed purchase, so the asset is
@@ -1939,5 +1950,5 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
     })
   }
 
-  return projection
+  return { years: projection, transfers: transferTotals }
 }
