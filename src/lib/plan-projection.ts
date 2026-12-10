@@ -537,6 +537,24 @@ export function remainingInstallmentPeriods(liability: ProfileLiability): number
   )
 }
 
+/** How many Januaries fall in the months from `fromAt` to `toAt`, both included. */
+function januariesFrom(fromAt: number, toAt: number): number {
+  if (toAt < fromAt) return 0
+  return monthOf(toAt).year - monthOf(fromAt).year + (monthOf(fromAt).month === 1 ? 1 : 0)
+}
+
+/**
+ * The interest rate for a part of one installment period: compounded on a
+ * compound loan, a share of the period rate on any other (a loan stored
+ * without an interest type counts as simple).
+ */
+function partPeriodRate(liability: ProfileLiability, periodRate: Decimal, part: number): Decimal {
+  if (liability.interest_type === 'compound') {
+    return DECIMAL_1.plus(periodRate).pow(part).minus(DECIMAL_1)
+  }
+  return periodRate.mul(part)
+}
+
 function simulateLiability(
   liability: ProfileLiability,
   /** The month the loan is taken out, or the plan's start for debt already owed. */
@@ -549,6 +567,12 @@ function simulateLiability(
   /** The plan's first and last month. */
   fromAt: number,
   toAt: number,
+  /**
+   * Whether the projection takes the loan on in `firstAt`, rather than it
+   * being debt already owed. A yearly loan taken on pays its first installment
+   * the next 1 January, with interest for the part year it has run.
+   */
+  takenOn: boolean,
 ): LiabilitySchedule {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const installmentPeriodInterestRate = installmentPeriodRate(liability)
@@ -569,13 +593,25 @@ function simulateLiability(
     const live = at >= firstAt && (settleAt === undefined || at <= settleAt)
     let paid = DECIMAL_0
     if (live) {
-      // Installments fall on their cadence from the month the loan runs from:
-      // monthly every month, weekly 52 a year spread over the months, yearly
-      // in every twelfth month (December for a loan running from January).
-      const due = Math.floor(((at - firstAt + 1) * periodsPerYear) / 12)
+      // Monthly installments fall every month from the month the loan runs
+      // from, weekly ones 52 a year spread over the months. A yearly one falls
+      // on 1 January: existing debt from the projection's first month on, a
+      // loan the projection takes on from the January after it does.
+      const due =
+        liability.installment_frequency === 'yearly'
+          ? januariesFrom(takenOn ? firstAt + 1 : firstAt, at)
+          : Math.floor(((at - firstAt + 1) * periodsPerYear) / 12)
       for (; periodsPaid < due; periodsPaid++) {
         if (periodsRemaining <= 0 || balance.lessThanOrEqualTo(0)) continue
-        const interest = balance.mul(installmentPeriodInterestRate)
+        // The first yearly installment of a loan taken on after January is
+        // charged interest for the months it has run, the start month
+        // included: May to December is 8/12 of a year.
+        const partYear = takenOn && periodsPaid === 0 ? (13 - monthOf(firstAt).month) / 12 : 1
+        const interest = balance.mul(
+          partYear === 1
+            ? installmentPeriodInterestRate
+            : partPeriodRate(liability, installmentPeriodInterestRate, partYear),
+        )
         const grossDue = balance.plus(interest)
         // Final scheduled installment: pay whatever is owed so the loan reaches
         // zero at the end of `remaining_term`. Without this balloon, slightly
@@ -1432,6 +1468,7 @@ function runPlanProjection(
   // pay-off settles in December.
   const loanStartsAt = (year: number | undefined) =>
     year === undefined || year <= startYear ? planStartsAt : monthIndex(year, 1)
+  const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
     const firstAt = loanStartsAt(liabilityStartYear(liability, birth))
     const payOffYear = liabilityPayOffYear(liability)
@@ -1440,7 +1477,14 @@ function runPlanProjection(
       liability,
       firstAt,
       settleAt,
-      schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
+      schedule: simulateLiability(
+        liability,
+        firstAt,
+        settleAt,
+        planStartsAt,
+        planEndsAt,
+        !currentDebtIds.has(liability.id),
+      ),
     }
   })
   // The month each loan the plan takes on pays its principal into cash (#322):
@@ -1450,7 +1494,6 @@ function runPlanProjection(
   // plan start. A planned pay-off before that start means the schedule above
   // never goes live, so nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
-  const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const borrowedByMonth = new Map<number, Decimal>()
   for (const { liability, firstAt, settleAt } of standaloneLoans) {
     if (currentDebtIds.has(liability.id)) continue
@@ -1467,7 +1510,14 @@ function runPlanProjection(
     return {
       assetId: asset.id,
       liability,
-      schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
+      schedule: simulateLiability(
+        liability,
+        firstAt,
+        settleAt,
+        planStartsAt,
+        planEndsAt,
+        window.fundsFromCash,
+      ),
     }
   })
 
