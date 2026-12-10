@@ -1,6 +1,9 @@
 import Decimal from 'decimal.js'
 
 import { DECIMAL_0, DECIMAL_1 } from '$lib/@snaha/kalkul-maths'
+// `runway.ts` imports this module's loan helpers in turn; both sides only call
+// each other inside functions, so the cycle is safe.
+import { type RunwayInputs, runwaySettingsOf, runwayYearsOf } from '$lib/runway'
 import { DEFAULT_FI_WITHDRAWAL_RATE } from '$lib/schemas'
 import type {
   CashFlowEnd,
@@ -102,20 +105,22 @@ export interface YearlyProjection {
   // planned buy and sell of an asset are not transfers the user entered and
   // stay out.
   transfersByItem: YearlyProjectionItem[]
-  // Portfolio value, also called investable net worth: cash plus investments
-  // minus the loans not secured by an asset (docs/product/net-worth.md). It is
-  // what `fiPercent` and `runwayYears` are measured on.
-  portfolioValue: number
-  // Progress toward financial independence in this year: investable wealth
-  // (cash + investments − standalone liabilities outstanding) as a percent of
-  // the FI number: this year's outflows (living expenses + loan installments)
-  // × 100 / the profile's withdrawal rate, 25× at the default 4%. The plan's
-  // first year counts its months' outflows scaled to twelve months.
-  // Undefined in years with zero outflows, where the ratio is meaningless.
+  // Investable net worth: cash plus investments minus the loans not secured
+  // by an asset (docs/product/net-worth.md). It is what `fiPercent` is
+  // measured on.
+  investableNetWorth: number
+  // Progress toward financial independence as the year closes: investable net
+  // worth as a percent of the FI number, the yearly outflow level × 100 / the
+  // profile's withdrawal rate, 25× at the default 4%. The outflow level is the
+  // recurring expenses running when the year closes, property tax and the
+  // installments of loans secured by an asset, as on the dashboard
+  // (docs/product/financial-independence.md). Undefined without outflows.
   fiPercent?: number
-  // Years this year's investable wealth could cover this year's outflow
-  // level. Undefined in years with zero outflows.
-  runwayYears?: number
+  // How long the year's closing balances last: the dashboard's drawdown
+  // (docs/product/runway.md) on the profile's runway settings. `Infinity` when
+  // the money never runs out, undefined when there is nothing to pay.
+  // Computed when first read.
+  readonly runwayYears?: number
   // IDs of transfers that were skipped this year because the source did not
   // hold enough balance to cover the move. Used by the sidebar to surface
   // unmet cash flows. Empty in healthy years.
@@ -368,6 +373,8 @@ interface LiabilitySchedule {
   outstandingByYear: Map<number, Decimal>
   /** What is paid in each month, by `monthIndex`; absent when nothing. */
   paidByMonth: Map<number, Decimal>
+  /** Scheduled installments left as each year closes. */
+  periodsLeftByYear: Map<number, number>
 }
 
 // Number of times per year interest is added to the balance when the user
@@ -564,6 +571,7 @@ function simulateLiability(
 
   const outstandingByYear = new Map<number, Decimal>()
   const paidByMonth = new Map<number, Decimal>()
+  const periodsLeftByYear = new Map<number, number>()
 
   for (let at = fromAt; at <= toAt; at++) {
     const live = at >= firstAt && (settleAt === undefined || at <= settleAt)
@@ -600,10 +608,13 @@ function simulateLiability(
     }
     if (paid.greaterThan(0)) paidByMonth.set(at, paid)
     const { year, month } = monthOf(at)
-    if (month === 12) outstandingByYear.set(year, live ? balance : DECIMAL_0)
+    if (month === 12) {
+      outstandingByYear.set(year, live ? balance : DECIMAL_0)
+      periodsLeftByYear.set(year, live ? Math.max(periodsRemaining, 0) : 0)
+    }
   }
 
-  return { outstandingByYear, paidByMonth }
+  return { outstandingByYear, paidByMonth, periodsLeftByYear }
 }
 
 /**
@@ -1274,6 +1285,21 @@ function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decima
   return Decimal.max(amount.mul(DECIMAL_1.minus(share)), DECIMAL_0)
 }
 
+/**
+ * Investable net worth as a percent of the FI number, the yearly outflows ×
+ * 100 / the withdrawal rate; never below 0. Undefined without outflows or a
+ * usable rate. One formula for the dashboard, History and every projection
+ * year (docs/product/financial-independence.md).
+ */
+export function fiPercentOf(
+  investable: Decimal,
+  annualOutflows: Decimal,
+  withdrawalRate: number,
+): number | undefined {
+  if (annualOutflows.lessThanOrEqualTo(0) || withdrawalRate <= 0) return undefined
+  return Decimal.max(0, investable.mul(withdrawalRate).div(annualOutflows)).toNumber()
+}
+
 /** The share of a deposit the entry fee takes upfront (see `applyEntryFee`). */
 function upfrontEntryFeeShare(investment: ProfileInvestment | undefined): Decimal {
   if (!investment || !investment.entry_fee) return DECIMAL_0
@@ -1450,6 +1476,7 @@ function runPlanProjection(
   // plan start. A planned pay-off before that start means the schedule above
   // never goes live, so nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
+  const runwaySettings = runwaySettingsOf(profile)
   const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const borrowedByMonth = new Map<number, Decimal>()
   for (const { liability, firstAt, settleAt } of standaloneLoans) {
@@ -1941,31 +1968,88 @@ function runPlanProjection(
       })),
     ]
 
-    // 7. Per-year FI % and runway. FI mirrors the dashboard's getFiPercent in
-    //    financial-totals.ts; the runway stays the ratio of investable wealth
-    //    to outflows, while the dashboard's Runway card runs the drawdown in
-    //    runway.ts (docs/product/runway.md). Investable wealth excludes
-    //    tangibles and subtracts only standalone liabilities (a mortgage is
-    //    secured by its asset); outflows include every installment actually
-    //    paid this year, scaled to twelve months in the plan's first year,
-    //    which has only the months from its start. Numerator and denominator
-    //    are both nominal, so the ratio is basis-independent.
-    const outflowsNominal = sumOf(expenseNominal)
-      .plus(sumOf(propertyTaxNominal))
-      .plus(sumOf(installmentNominal))
-      .mul(year === startYear ? new Decimal(12).div(13 - planStart.month) : DECIMAL_1)
+    // 7. Per-year FI % and runway: what the dashboard would read on the
+    //    year's closing balances and the recurring flows running as it closes
+    //    (docs/product/financial-independence.md, docs/product/runway.md).
+    //    Everything here is nominal, so the deflator cancels out of both.
+    // The yearly rate of the recurring flows still running in December: what
+    // each paid over its months this year, scaled to twelve. A flow that
+    // starts mid-year counts in full; one that ended, or happens once, does
+    // not count.
+    const levelOf = (
+      spans: { item: ScheduledCashFlow & { id: string }; span: MonthSpan }[],
+      paid: Map<string, Decimal>,
+    ): Decimal =>
+      spans.reduce<Decimal>(
+        (sum, { item, span }) =>
+          item.schedule === 'one_time' || span.to !== 12
+            ? sum
+            : sum.plus((paid.get(item.id) ?? DECIMAL_0).mul(12).div(span.to - span.from + 1)),
+        DECIMAL_0,
+      )
+    const expenseLevelNominal = levelOf(expenseSpans, expenseNominal)
+    const incomeLevelNominal = levelOf(incomeSpans, incomeNominal)
+    // Each loan as it stands when the year closes: what it still owes and the
+    // term it has left.
+    const closingLoan = (liability: ProfileLiability, schedule: LiabilitySchedule) => ({
+      outstanding_balance: outstandingAt(schedule).toNumber(),
+      remaining_term:
+        (schedule.periodsLeftByYear.get(year) ?? 0) /
+        INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency],
+      remaining_term_unit: 'years' as const,
+    })
+    const closingLiabilities = standaloneLoans
+      .map(({ liability, schedule }) => ({ ...liability, ...closingLoan(liability, schedule) }))
+      .filter((l) => l.outstanding_balance > 0)
+    const closingAssets = tangibleAssets.flatMap((asset): ProfileTangibleAsset[] => {
+      const value = (tangValuesNominal.get(asset.id) ?? DECIMAL_0).toNumber()
+      if (!(value > 0) || abandonedAssetIds.has(asset.id)) return []
+      const financing = financedLoans.find((f) => f.assetId === asset.id)
+      const loan = financing && closingLoan(financing.liability, financing.schedule)
+      return loan && loan.outstanding_balance > 0
+        ? [{ ...asset, value, ...loan }]
+        : [{ ...asset, value, status: 'fully_owned' }]
+    })
     const investableNominal = cashHeldNominal
       .plus(investmentsNominal)
       .minus(standaloneOutstandingNominal)
-    let fiPercent: number | undefined
-    let runwayYears: number | undefined
-    if (outflowsNominal.greaterThan(0)) {
-      // Investable over the FI number (outflows × 100 / rate), as a percentage.
-      fiPercent = Math.max(
-        0,
-        investableNominal.mul(fiWithdrawalRate).div(outflowsNominal).toNumber(),
-      )
-      runwayYears = Math.max(0, investableNominal.div(outflowsNominal).toNumber())
+    // Property tax stays on the purchase price, as it is charged above.
+    const closingPropertyTax = closingAssets.map((closing) => {
+      const asset = tangibleAssets.find((a) => a.id === closing.id) ?? closing
+      return {
+        assetId: closing.id,
+        annual: new Decimal(asset.value).mul(asset.property_tax_rate ?? 0).div(100),
+      }
+    })
+    // A loan not secured by an asset is left out of the FI outflows: its
+    // balance already came off the investable net worth.
+    const fiOutflowsNominal = closingAssets.reduce<Decimal>(
+      (sum, closing) =>
+        closing.status === 'financed'
+          ? sum.plus(
+              annualizedAmount(
+                new Decimal(closing.installment_amount ?? 0),
+                closing.installment_frequency ?? 'monthly',
+              ),
+            )
+          : sum,
+      closingPropertyTax.reduce((sum, t) => sum.plus(t.annual), expenseLevelNominal),
+    )
+    const fiPercent = fiPercentOf(investableNominal, fiOutflowsNominal, fiWithdrawalRate)
+    // The drawdown walks months, so it runs only when a year's runway is
+    // read: the sidebar reads one year, the charts none.
+    let runway: { years: number | undefined } | undefined
+    const runwayInputs: RunwayInputs = {
+      cash: cashHeldNominal,
+      annualExpenses: expenseLevelNominal,
+      annualIncome: incomeLevelNominal,
+      investments: investments.map((i) => ({
+        ...i,
+        balance: (invBalancesNominal.get(i.id) ?? DECIMAL_0).toNumber(),
+      })),
+      tangibleAssets: closingAssets,
+      liabilities: closingLiabilities,
+      propertyTax: closingPropertyTax,
     }
 
     const items = (
@@ -2041,9 +2125,12 @@ function runPlanProjection(
         plan.transfers.filter((t) => transferMovedReal.has(t.id)),
         transferMovedReal,
       ),
-      portfolioValue: real(investableNominal),
+      investableNetWorth: real(investableNominal),
       fiPercent,
-      runwayYears,
+      get runwayYears() {
+        runway ??= { years: runwayYearsOf(runwayInputs, runwaySettings) }
+        return runway.years
+      },
       insufficientFundTransferIds: [...insufficientTransferIds],
       insufficientFundAssetIds: [...insufficientAssetIds],
       insufficientFundExpenseIds: [...insufficientExpenseIds],
