@@ -95,7 +95,7 @@
     {
       "id": "plan-1",
       "name": "After graduation",
-      "notes": "Café job and allowance end with the degree in 2029; the first full-time salary starts that July.",
+      "notes": "The café job and the allowance end with the degree in 2029 and the first full-time salary starts that July. Most of what is left goes into the ETF, which pays the down payment on a small flat in Brno in 2036. With the mortgage the contribution starts small and grows with the salary.",
       "start_date": "2026-09-01",
       "end_date": "2071-02-01",
       "inflation_rate": 0.02,
@@ -109,7 +109,24 @@
           "ter": 0.2
         }
       ],
-      "tangible_assets": [],
+      "tangible_assets": [
+        {
+          "id": "ta-1",
+          "name": "Own flat (Brno, 1+kk)",
+          "value": 5400000,
+          "status": "financed",
+          "outstanding_balance": 4320000,
+          "installment_frequency": "monthly",
+          "annual_rate": 4.9,
+          "installment_amount": 22927,
+          "remaining_term": 30,
+          "value_over_time": "appreciate",
+          "value_rate": 4.4,
+          "purchase": "at_specific_date",
+          "purchase_year": 2036,
+          "purchase_month": 3
+        }
+      ],
       "liabilities": [],
       "incomes": [
         {
@@ -119,9 +136,9 @@
           "frequency": "weekly",
           "start": "immediately",
           "end": "at_specific_date",
+          "change_over_time": "none",
           "end_year": 2029,
-          "end_month": 6,
-          "change_over_time": "none"
+          "end_month": 6
         },
         {
           "id": "inc-2",
@@ -130,8 +147,8 @@
           "frequency": "monthly",
           "start": "immediately",
           "end": "when_age_is",
-          "end_age": 24,
-          "change_over_time": "none"
+          "change_over_time": "none",
+          "end_age": 24
         },
         {
           "id": "inc-3",
@@ -153,9 +170,11 @@
           "amount": 8500,
           "frequency": "monthly",
           "start": "immediately",
-          "end": "never",
+          "end": "at_specific_date",
           "change_over_time": "increase_yearly",
-          "change_percentage": 5
+          "change_percentage": 5,
+          "end_year": 2036,
+          "end_month": 2
         },
         {
           "id": "exp-2",
@@ -173,8 +192,8 @@
           "frequency": "yearly",
           "start": "immediately",
           "end": "when_age_is",
-          "end_age": 26,
-          "change_over_time": "none"
+          "change_over_time": "none",
+          "end_age": 26
         },
         {
           "id": "exp-4",
@@ -183,6 +202,18 @@
           "frequency": "monthly",
           "start": "immediately",
           "end": "never",
+          "change_over_time": "none"
+        },
+        {
+          "id": "exp-5",
+          "name": "Building fees & utilities",
+          "amount": 4000,
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2036,
+          "start_month": 3,
+          "end": "never",
+          "inflation_adjusted": true,
           "change_over_time": "none"
         }
       ],
@@ -197,6 +228,104 @@
           "schedule": "recurring",
           "frequency": "monthly",
           "start": "immediately",
+          "end": "at_specific_date",
+          "change_over_time": "none",
+          "end_year": 2029,
+          "end_month": 8
+        },
+        {
+          "id": "tr-2",
+          "name": "ETF from the first salary",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 13000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2029,
+          "start_month": 9,
+          "end": "at_specific_date",
+          "end_year": 2036,
+          "end_month": 1,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-3",
+          "name": "Down payment from the ETF",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "cash",
+          "amount": 1000000,
+          "schedule": "one_time",
+          "transaction_year": 2036,
+          "transaction_month": 2
+        },
+        {
+          "id": "tr-4",
+          "name": "ETF with the mortgage",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 9000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2036,
+          "start_month": 4,
+          "end": "at_specific_date",
+          "end_year": 2045,
+          "end_month": 12,
+          "change_over_time": "increase_yearly",
+          "change_percentage": 6.0
+        },
+        {
+          "id": "tr-5",
+          "name": "ETF, mid-career",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 18000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2046,
+          "start_month": 1,
+          "end": "at_specific_date",
+          "end_year": 2055,
+          "end_month": 12,
+          "change_over_time": "increase_yearly",
+          "change_percentage": 4.0
+        },
+        {
+          "id": "tr-6",
+          "name": "ETF, late career",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 30000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2056,
+          "start_month": 1,
+          "end": "at_specific_date",
+          "end_year": 2066,
+          "end_month": 2,
+          "change_over_time": "increase_yearly",
+          "change_percentage": 3.0
+        },
+        {
+          "id": "tr-7",
+          "name": "ETF, mortgage paid off",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 52000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2066,
+          "start_month": 3,
           "end": "never",
           "change_over_time": "none"
         }
