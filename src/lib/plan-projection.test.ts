@@ -215,6 +215,190 @@ describe('a projection stops at its first error', () => {
   })
 })
 
+describe('a projection stops at a loan it cannot pay', () => {
+  // Everything a loan takes out of cash is an outflow the projection can stop
+  // at: an installment, a planned pay-off and the last scheduled payment. The
+  // year it stops in is not kept, so a debt is never reduced by money the plan
+  // did not have.
+  const loan: ProfileLiability = {
+    id: 'loan',
+    name: 'Loan',
+    outstanding_balance: 1000,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 0,
+    remaining_term: 5,
+  }
+  const house: ProfileTangibleAsset = {
+    id: 'house',
+    name: 'House',
+    value: 100_000,
+    status: 'financed',
+    outstanding_balance: 50_000,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 500,
+    remaining_term: 100,
+    remaining_term_unit: 'months',
+  }
+
+  // 1,000 at 0%, repaid at 250 a year for four years.
+  const yearlyLoan: ProfileLiability = {
+    ...loan,
+    installment_frequency: 'yearly',
+    installment_amount: 250,
+    remaining_term: 4,
+  }
+
+  it('stops at the first installment of a plan with no cash', () => {
+    const run = stopping(makePlan(), makeProfile({ liabilities: [yearlyLoan] }))
+    expect(run.error).toEqual({
+      year: 2025,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+    expect(run.years).toEqual([])
+  })
+
+  it('stops at the first installment once the loan it borrowed has bought a car', () => {
+    // The plan borrows 1,000 in January 2025 and spends it on a car in March.
+    const run = stopping(
+      makePlan({
+        liabilities: [
+          { ...yearlyLoan, start: 'at_specific_date', start_year: 2025, start_month: 1 },
+        ],
+        tangible_assets: [
+          {
+            id: 'car',
+            name: 'Car',
+            value: 1000,
+            status: 'fully_owned',
+            purchase: 'at_specific_date',
+            purchase_year: 2025,
+            purchase_month: 3,
+          },
+        ],
+      }),
+      makeProfile(),
+    )
+    expect(run.error).toEqual({
+      year: 2025,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+    expect(run.years).toEqual([])
+  })
+
+  it('stops at an installment cash cannot cover, with the debt still owed', () => {
+    // 600 pays December 2025 and 2026, and not 2027: the last year kept still
+    // owes the 500 the plan could not go on paying.
+    const run = stopping(makePlan(), makeProfile({ cash_amount: 600, liabilities: [yearlyLoan] }))
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+    expect(run.years.map((y) => y.year)).toEqual([2025, 2026])
+    expect(run.years.map((y) => y.cash)).toEqual([350, 100])
+    expect(run.years.map((y) => y.liabilities)).toEqual([750, 500])
+    expect(run.years.map((y) => y.netWorth)).toEqual([-400, -400])
+  })
+
+  it('stops at a planned pay-off cash cannot cover, with the debt still owed', () => {
+    const run = stopping(
+      makePlan({
+        liabilities: [
+          { ...loan, pay_off: 'at_specific_date', pay_off_year: 2026, pay_off_month: 12 },
+        ],
+      }),
+      makeProfile({ cash_amount: 400, liabilities: [loan] }),
+    )
+    expect(run.error).toEqual({
+      year: 2026,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+    expect(run.years.map((y) => y.year)).toEqual([2025])
+    expect(run.years[0].cash).toBe(400)
+    expect(run.years[0].liabilities).toBe(1000)
+    expect(run.years[0].netWorth).toBe(-600)
+  })
+
+  it('stops at the last scheduled payment when it is more than cash holds', () => {
+    // Nothing is paid for two years, so the whole 10,000 falls due in December 2026.
+    const bullet = { ...loan, outstanding_balance: 10_000, remaining_term: 2 }
+    const run = stopping(makePlan(), makeProfile({ cash_amount: 5000, liabilities: [bullet] }))
+    expect(run.error).toEqual({
+      year: 2026,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+    expect(run.years.map((y) => y.year)).toEqual([2025])
+    expect(run.years[0].cash).toBe(5000)
+    expect(run.years[0].liabilities).toBe(10_000)
+    expect(run.years[0].netWorth).toBe(-5000)
+  })
+
+  it('names the asset when the loan behind it cannot be paid', () => {
+    // 1,200 pays January and February at 500 a month, and not March.
+    const run = stopping(makePlan(), makeProfile({ cash_amount: 1200, tangible_assets: [house] }))
+    expect(run.error).toEqual({
+      year: 2025,
+      month: 3,
+      sourceId: 'cash',
+      item: { id: 'tangible-asset-financing-house', name: 'House', assetId: 'house' },
+    })
+    expect(run.years).toEqual([])
+  })
+
+  it('does not stop at a sale that settles the loan from its proceeds', () => {
+    // No installments and no cash: the sale brings in 100,000 the month the
+    // 50,000 still owed is settled.
+    const interestFree = { ...house, installment_amount: 0, remaining_term: 120 }
+    const run = stopping(
+      makePlan({
+        tangible_assets: [
+          { ...interestFree, sale: 'at_specific_date', sale_year: 2026, sale_month: 6 },
+        ],
+      }),
+      makeProfile({ tangible_assets: [interestFree] }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years).toHaveLength(6)
+    expect(run.years[1].cash).toBe(50_000)
+    expect(run.years[1].liabilities).toBe(0)
+    expect(run.years[1].tangibleAssets).toBe(0)
+  })
+
+  it('stops at a sale whose proceeds do not cover the loan it settles', () => {
+    // The sale brings in 30,000 against the 50,000 still owed, with no cash.
+    const underwater = { ...house, value: 30_000, installment_amount: 0, remaining_term: 120 }
+    const run = stopping(
+      makePlan({
+        tangible_assets: [
+          { ...underwater, sale: 'at_specific_date', sale_year: 2026, sale_month: 6 },
+        ],
+      }),
+      makeProfile({ tangible_assets: [underwater] }),
+    )
+    expect(run.error).toEqual({
+      year: 2026,
+      month: 6,
+      sourceId: 'cash',
+      item: { id: 'tangible-asset-financing-house', name: 'House', assetId: 'house' },
+    })
+    expect(run.years.map((y) => y.year)).toEqual([2025])
+    expect(run.years[0].cash).toBe(0)
+    expect(run.years[0].liabilities).toBe(50_000)
+    expect(run.years[0].tangibleAssets).toBe(30_000)
+  })
+})
+
 describe('projectPlan', () => {
   it('returns one entry per year from start_date.year through end_date.year inclusive', () => {
     const result = project(makePlan(), makeProfile())

@@ -418,6 +418,13 @@ source.
     taken in the order they are paid in: the source is Cash, the item the
     loan (for the loan behind a financed asset, the asset), the taxed asset
     or the expense.
+- Everything a loan takes out of cash counts as its installment here: a
+  scheduled installment, a planned pay-off, and the last scheduled payment,
+  which settles whatever is still owed. A loan is therefore never paid down
+  with money the plan did not have: in the last year shown it still owes what
+  it owed. The settlement of a loan by the sale of its asset is not an error
+  when the proceeds cover it, since they arrive in the same month before it;
+  when cash and the proceeds together fall short, it is, and names the asset.
 - The projection stops at the first error. Only that one is shown; the next
   shows once it is fixed.
 - The years before the year of the error are projected as usual. The year of
@@ -681,6 +688,18 @@ rather than papering over it.
     9.84% of it is gain. A sale of 1,000 to deposit that deducts 30% tax
     takes 1,030.40 out of it, and the tax is 30.40. The cost basis falls by
     the same share as the balance, 1,030.40 ÷ 24,399.79 of it, to 21,070.94.
+25. **A loan the plan cannot pay.** A plan from January 2025 holds 600 of
+    cash and owes 1,000 at 0%, repaid at 250 each December for four years.
+    December 2025 and 2026 are paid, leaving cash at 350 and then 100 and
+    the debt at 750 and then 500; December 2027 is not: "Cash can't cover
+    Loan in Dec 2027", and the chart ends at 2026 still owing 500. The same
+    1,000 with a planned pay-off in December 2026 and 400 of cash stops there,
+    owing 1,000 at the end of 2025. A loan of 10,000 with nothing to pay for
+    two years falls due whole in December 2026; with 5,000 of cash it stops
+    there. A house worth 100,000, financed with 50,000 still owed and sold
+    in June 2026 by a plan with no cash, settles the loan from the proceeds
+    and ends 2026 with 50,000 of cash. Worth 30,000, it stops in June 2026:
+    "Cash can't cover House in Jun 2026".
 
 ## Open questions
 
