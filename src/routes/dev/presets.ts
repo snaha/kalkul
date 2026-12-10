@@ -166,8 +166,8 @@ function impliedLiquidGrowth(profile: Profile, today: Date, fallback = 0.06): nu
     ...profile,
     snapshots: [captureSnapshot(profile, toDateOnlyString(today))],
   }
-  // A day past the anniversary, when twelve monthly installments have been paid.
-  const aYearOn = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate() + 1)
+  // A year on, when twelve monthly installments have fallen due.
+  const aYearOn = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate())
   const growth = liquidTotal(getCurrentProfile(seeded, aYearOn)) / current - 1
   // A shrinking profile is fine to draw; a factor at or below zero is not.
   return Math.max(growth, -0.5)

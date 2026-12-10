@@ -43,6 +43,33 @@ describe('buildCurrentProjectionPlan', () => {
     expect(plan.base.cash_amount).toBe(479)
   })
 
+  test('leaves the installment due on its start to the first month', () => {
+    // Recorded on 10 May, taken on 20 June, it starts on 1 July. The
+    // installment due on 1 June is in the opening balances; the one due on
+    // 1 July is the first month's.
+    const recorded: Profile = {
+      ...profile,
+      cash_amount: 5_000,
+      liabilities: [
+        {
+          id: 'l1',
+          name: 'Loan',
+          outstanding_balance: 12_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 1_000,
+          remaining_term: 12,
+          remaining_term_unit: 'months',
+        },
+      ],
+      snapshots: [{ date: '2026-05-10', cash_amount: 5_000 }],
+    }
+    const plan = buildCurrentProjectionPlan(recorded, TODAY)
+    expect(plan.cash_amount).toBe(4_000)
+    expect(plan.liabilities?.[0].outstanding_balance).toBe(11_000)
+    expect(plan.liabilities?.[0].remaining_term).toBe(11)
+  })
+
   test('runs 20 years ahead', () => {
     expect(buildCurrentProjectionPlan(profile, TODAY).end_date).toBe('2046-07-01')
   })

@@ -97,8 +97,8 @@ describe('dev presets', () => {
           (1 / years) -
         1
 
-      // A day past the anniversary, the window `impliedLiquidGrowth` measures.
-      const aYearOn = new Date(TODAY.getFullYear() + 1, TODAY.getMonth(), TODAY.getDate() + 1)
+      // A year on, the window `impliedLiquidGrowth` measures.
+      const aYearOn = new Date(TODAY.getFullYear() + 1, TODAY.getMonth(), TODAY.getDate())
       const projected =
         getNetWorth(
           getCurrentProfile(

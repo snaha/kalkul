@@ -1,6 +1,12 @@
 import Decimal from 'decimal.js'
 
-import { DECIMAL_0, DECIMAL_1, daysBetween } from '$lib/@snaha/kalkul-maths'
+import {
+  DECIMAL_0,
+  DECIMAL_1,
+  addDays,
+  daysBetween,
+  dueDatesBetween,
+} from '$lib/@snaha/kalkul-maths'
 import {
   CASH_ENDPOINT,
   INSTALLMENT_PERIODS_PER_YEAR,
@@ -235,32 +241,32 @@ interface LoanCarry {
 }
 
 /**
- * A liability after `yearFraction` of a year of payments, amortized on the same
- * terms `simulateLiability` uses in the projection: each whole installment
- * period that fits in the window adds the period's interest and takes one
- * installment off, floored at zero, with the loan's final scheduled installment
- * settling whatever is left (the same balloon the projection pays, so a loan
- * that under-amortizes on paper still ends with its term instead of carrying a
- * residual balance forever).
+ * A liability after the installments due after `from` and on or before `to`,
+ * amortized on the same terms `simulateLiability` uses in the projection: each
+ * due date adds the period's interest and takes one installment off, floored
+ * at zero, with the loan's final scheduled installment settling whatever is
+ * left (the same balloon the projection pays, so a loan that under-amortizes on
+ * paper still ends with its term instead of carrying a residual balance
+ * forever).
  *
- * The elapsed installments come off `remaining_term` as well. Carrying the
+ * Installments fall on fixed dates: a monthly loan on the 1st of each month, a
+ * yearly one on 1 January, a weekly one on each Monday.
+ *
+ * The paid installments come off `remaining_term` as well. Carrying the
  * balance forward without the term would restart the loan's clock on every
  * confirmed update and walk the payoff date into the future.
- *
- * Only whole periods count — a part-paid month leaves the balance where the
- * last installment put it.
  *
  * `paid` is the sum of those payments, the final balloon included, and is what
  * cash is charged.
  */
-function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): LoanCarry {
+function amortizeLoan(liability: ProfileLiability, from: string, to: string): LoanCarry {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const periodRate = installmentPeriodRate(liability)
   const installment = new Decimal(liability.installment_amount)
   let periodsRemaining = remainingInstallmentPeriods(liability)
   // Never pay past the end of the loan's own term.
   const periods = Math.min(
-    Math.floor(yearFraction.mul(periodsPerYear).toNumber()),
+    dueDatesBetween(from, to, liability.installment_frequency),
     periodsRemaining,
   )
 
@@ -301,8 +307,10 @@ function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): LoanC
  * grows investments at their effective APY, accrues cash at the net of income
  * and expenses over the elapsed time, moves the recurring transfers running in
  * it between cash and the investments, and pays down loan balances by the
- * installments that fell due — taking them out of cash, and off each loan's
- * remaining term as well, so its payoff date stays where it was.
+ * installments due after the snapshot date and on or before today — taking
+ * them out of cash, and off each loan's remaining term as well, so its payoff
+ * date stays where it was. `includeDueToday: false` leaves the installments
+ * due on `today` itself unpaid, for a projection whose first month pays them.
  *
  * Tangible asset *values* are returned untouched: they only change through an
  * explicit edit in financial data, and Quick update does not ask about them.
@@ -313,7 +321,11 @@ function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): LoanC
  * Returns the profile unchanged when nothing has elapsed — no snapshots yet, or
  * the latest one is dated today (or, defensively, in the future).
  */
-export function getCurrentProfile(profile: Profile, today: Date): Profile {
+export function getCurrentProfile(
+  profile: Profile,
+  today: Date,
+  { includeDueToday = true }: { includeDueToday?: boolean } = {},
+): Profile {
   const snapshot = latestSnapshot(profile.snapshots)
   if (!snapshot) return profile
 
@@ -326,9 +338,10 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
   const flows = annualFlows(profile)
 
   // Each loan after the payments that fell due, summed in `loanPayments`.
+  const lastDueDate = includeDueToday ? todayDate : addDays(todayDate, -1)
   let loanPayments = DECIMAL_0
   const carryLoan = (loan: ProfileLiability): AmortizedLoan => {
-    const carry = amortizeLoan(loan, yearFraction)
+    const carry = amortizeLoan(loan, snapshot.date, lastDueDate)
     loanPayments = loanPayments.plus(carry.paid)
     return carry.loan
   }

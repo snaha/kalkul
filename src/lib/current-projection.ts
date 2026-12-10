@@ -30,10 +30,9 @@ const CURRENT_PROJECTION_YEARS = 20
  *
  * `profile` is the stored one, with the balances as last recorded. They are
  * carried forward to the start here: income, expenses, growth and transfers
- * by the day, loans by the whole installments that fell due. An installment
- * period only partly passed at the start is paid in neither the opening
- * balances nor the projection. Passing a profile already carried to today
- * would carry it twice.
+ * by the day, loans by the installments due after the record and before the
+ * start. The installment due on the start is the first month's. Passing a
+ * profile already carried to today would carry it twice.
  */
 export function buildCurrentProjectionPlan(
   profile: Profile,
@@ -41,7 +40,7 @@ export function buildCurrentProjectionPlan(
   endDate?: string,
 ): Portfolio {
   const start = defaultPlanStart(today)
-  const atStart = getCurrentProfile(profile, start)
+  const atStart = getCurrentProfile(profile, start, { includeDueToday: false })
   const end = new Date(start.getFullYear() + CURRENT_PROJECTION_YEARS, start.getMonth(), 1)
   return {
     id: CURRENT_PROJECTION_ID,

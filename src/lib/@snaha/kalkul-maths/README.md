@@ -21,6 +21,8 @@ from the profile-based model (`profileInvestmentSchema` and friends in
 
 - `formatDate(date)` — format a `Date` as `yyyy-MM-dd` (the app's canonical
   date-only string format)
+- `dueDatesBetween(from, to, frequency)` — how many fixed due dates (the 1st of
+  each month, 1 January, each Monday) fall after `from` and on or before `to`
 
 ## Usage
 
