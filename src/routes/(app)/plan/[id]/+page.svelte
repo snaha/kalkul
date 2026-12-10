@@ -29,7 +29,7 @@
   import { DEMO_PLAN_ID } from '$lib/demo'
   import { missingFundsText } from '$lib/missing-funds'
   import { isPlanOutdated, snapshotFinancialData } from '$lib/plan-base'
-  import { activeYearsOfCashFlow } from '$lib/plan-item-years'
+  import { activeYearsOfItem } from '$lib/plan-item-years'
   import { followsInflation, projectPlan, yearOf } from '$lib/plan-projection'
   import { projectionBars } from '$lib/projection-bars'
   import routes from '$lib/routes'
@@ -290,18 +290,17 @@
     return readOnly ? () => (modelChangesOpen = true) : action
   }
 
-  // The cash flow under the pointer in the left sidebar: the chart keeps the
-  // colours of the years it is active in and desaturates the rest.
-  let hoveredCashFlowId = $state<string | undefined>(undefined)
+  // The cash flow, investment, tangible asset or loan under the pointer in the
+  // left sidebar: the chart keeps the colours of the years it is active in
+  // and desaturates the rest.
+  let hoveredItemId = $state<string | undefined>(undefined)
   const highlightedYears = $derived(
-    hoveredCashFlowId === undefined
-      ? undefined
-      : activeYearsOfCashFlow(projection, hoveredCashFlowId),
+    hoveredItemId === undefined ? undefined : activeYearsOfItem(projection, hoveredItemId),
   )
   function hovering(id: string) {
     return (isHovering: boolean) => {
-      if (isHovering) hoveredCashFlowId = id
-      else if (hoveredCashFlowId === id) hoveredCashFlowId = undefined
+      if (isHovering) hoveredItemId = id
+      else if (hoveredItemId === id) hoveredItemId = undefined
     }
   }
 
@@ -384,6 +383,7 @@
             id: inv.id,
             name: inv.name,
             hasInsufficientFunds: shortIds.has(inv.id),
+            onHover: hovering(inv.id),
             onClick: editing(() => openAssetEditDialog({ kind: 'investment', initial: inv })),
           })),
         },
@@ -396,6 +396,7 @@
             id: a.id,
             name: a.name,
             hasInsufficientFunds: shortIds.has(a.id),
+            onHover: hovering(a.id),
             onClick: editing(() => openAssetEditDialog({ kind: 'tangibleAsset', initial: a })),
           })),
         },
@@ -408,6 +409,7 @@
             id: l.id,
             name: l.name,
             hasInsufficientFunds: shortIds.has(l.id),
+            onHover: hovering(l.id),
             onClick: editing(() => openLiabilityEditDialog(l)),
           })),
         },

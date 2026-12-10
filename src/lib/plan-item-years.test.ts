@@ -1,17 +1,44 @@
 import { describe, expect, it } from 'vitest'
 
 import { snapshotFinancialData } from './plan-base'
-import { activeYearsOfCashFlow } from './plan-item-years'
+import { activeYearsOfItem } from './plan-item-years'
 import { projectPlan } from './plan-projection'
 import type { Portfolio, Profile } from './schemas'
 
 // A plan from 2025 to 2030 with a salary that ends in 2027, a one-time
-// expense in 2028 and a transfer that starts in 2029.
+// expense in 2028 and a transfer that starts in 2029, which is the first
+// money the ETF holds; a boat bought in 2026 and sold in June 2028; and a
+// loan of 2,400 paid off within 2025.
 const profile: Profile = {
   name: 'Test',
   email: 'test@example.com',
   cash_amount: 100_000,
   investments: [{ id: 'inv1', name: 'ETF', balance: 0, apy: 0 }],
+  tangible_assets: [
+    {
+      id: 'boat',
+      name: 'Boat',
+      value: 10_000,
+      status: 'fully_owned',
+      purchase: 'at_specific_date',
+      purchase_year: 2026,
+      purchase_month: 1,
+      sale: 'at_specific_date',
+      sale_year: 2028,
+      sale_month: 6,
+    },
+  ],
+  liabilities: [
+    {
+      id: 'loan',
+      name: 'Loan',
+      outstanding_balance: 2400,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 200,
+      remaining_term: 1,
+    },
+  ],
   incomes: [
     {
       id: 'salary',
@@ -65,20 +92,32 @@ const plan = {
 } as Portfolio
 const projection = projectPlan(plan, profile).years
 
-describe('activeYearsOfCashFlow', () => {
+describe('activeYearsOfItem', () => {
   it('gives the years a recurring income runs in', () => {
-    expect([...activeYearsOfCashFlow(projection, 'salary')]).toEqual([2025, 2026, 2027])
+    expect([...activeYearsOfItem(projection, 'salary')]).toEqual([2025, 2026, 2027])
   })
 
   it('gives the single year of a one-time expense', () => {
-    expect([...activeYearsOfCashFlow(projection, 'car')]).toEqual([2028])
+    expect([...activeYearsOfItem(projection, 'car')]).toEqual([2028])
   })
 
   it('gives the years a transfer runs in', () => {
-    expect([...activeYearsOfCashFlow(projection, 'invest')]).toEqual([2029, 2030])
+    expect([...activeYearsOfItem(projection, 'invest')]).toEqual([2029, 2030])
   })
 
-  it('gives no years for an id that is not a cash flow', () => {
-    expect([...activeYearsOfCashFlow(projection, 'inv1')]).toEqual([])
+  it('gives the years an investment holds money in', () => {
+    expect([...activeYearsOfItem(projection, 'inv1')]).toEqual([2029, 2030])
+  })
+
+  it('gives the years a tangible asset is owned in, the year of its sale included', () => {
+    expect([...activeYearsOfItem(projection, 'boat')]).toEqual([2026, 2027, 2028])
+  })
+
+  it('gives the years a loan is paid in', () => {
+    expect([...activeYearsOfItem(projection, 'loan')]).toEqual([2025])
+  })
+
+  it('gives no years for an id the plan does not have', () => {
+    expect([...activeYearsOfItem(projection, 'nothing')]).toEqual([])
   })
 })
