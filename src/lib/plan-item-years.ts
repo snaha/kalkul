@@ -54,35 +54,38 @@ export function activeYearsOfItem(
 
 export type HoldingCategory = 'cash' | 'investments' | 'tangibleAssets' | 'liabilities'
 
+/** Per category, the part (0 to 1) of its bar to keep coloured in each year. */
+export type HoldingShares = Partial<Record<HoldingCategory, Map<number, number>>>
+
 /**
  * What a held item (cash, an investment, a tangible asset or a loan) is of
  * its category's total at the end of each year, 0 to 1: the part of that
  * category's bar the chart keeps coloured while the item is hovered. Cash is
- * the whole of its category. Undefined for anything else (a cash flow).
+ * the whole of its category. A financed tangible asset brings the loan behind
+ * it, as its part of the liabilities. Undefined for anything else (a cash
+ * flow).
  */
 export function holdingShareOfItem(
   projection: YearlyProjection[],
   id: string,
-): { category: HoldingCategory; shareByYear: Map<number, number> } | undefined {
-  if (id === 'cash') {
-    return { category: 'cash', shareByYear: new Map(projection.map((p) => [p.year, 1])) }
-  }
+): HoldingShares | undefined {
+  if (id === 'cash') return { cash: new Map(projection.map((p) => [p.year, 1])) }
   const lists = {
     investments: 'investmentsByItem',
     tangibleAssets: 'tangibleAssetsByItem',
     liabilities: 'liabilitiesByItem',
   } as const
+  const shares: HoldingShares = {}
   for (const category of ['investments', 'tangibleAssets', 'liabilities'] as const) {
-    if (!projection.some((p) => p[lists[category]].some((item) => item.id === id))) continue
-    return {
-      category,
-      shareByYear: new Map(
-        projection.map((p) => {
-          const value = p[lists[category]].find((item) => item.id === id)?.value ?? 0
-          return [p.year, p[category] > 0 ? Math.min(1, value / p[category]) : 0]
-        }),
-      ),
-    }
+    // A loan is the hovered one, or the one behind the hovered asset.
+    const mine = (item: { id: string; assetId?: string }) => item.id === id || item.assetId === id
+    if (!projection.some((p) => p[lists[category]].some(mine))) continue
+    shares[category] = new Map(
+      projection.map((p) => {
+        const value = p[lists[category]].filter(mine).reduce((sum, item) => sum + item.value, 0)
+        return [p.year, p[category] > 0 ? Math.min(1, value / p[category]) : 0]
+      }),
+    )
   }
-  return undefined
+  return Object.keys(shares).length > 0 ? shares : undefined
 }

@@ -176,26 +176,71 @@ describe('holdingShareOfItem', () => {
 
   it('gives an investment its part of the investments of each year', () => {
     const share = holdingShareOfItem(years, 'etf')
-    expect(share?.category).toBe('investments')
-    expect(share?.shareByYear.get(2025)).toBeCloseTo(0.75, 6)
-    expect(holdingShareOfItem(years, 'bonds')?.shareByYear.get(2030)).toBeCloseTo(0.25, 6)
+    expect(Object.keys(share ?? {})).toEqual(['investments'])
+    expect(share?.investments?.get(2025)).toBeCloseTo(0.75, 6)
+    expect(holdingShareOfItem(years, 'bonds')?.investments?.get(2030)).toBeCloseTo(0.25, 6)
   })
 
   it('gives a tangible asset and a loan theirs, and none once they are gone', () => {
     const boat = holdingShareOfItem(years, 'boat')
-    expect(boat?.category).toBe('tangibleAssets')
-    expect(boat?.shareByYear.get(2025)).toBe(0)
-    expect(boat?.shareByYear.get(2026)).toBe(1)
-    expect(boat?.shareByYear.get(2028)).toBe(0)
+    expect(Object.keys(boat ?? {})).toEqual(['tangibleAssets'])
+    expect(boat?.tangibleAssets?.get(2025)).toBe(0)
+    expect(boat?.tangibleAssets?.get(2026)).toBe(1)
+    expect(boat?.tangibleAssets?.get(2028)).toBe(0)
     const loan = holdingShareOfItem(years, 'loan')
-    expect(loan?.category).toBe('liabilities')
-    expect(loan?.shareByYear.get(2025)).toBe(0)
+    expect(Object.keys(loan ?? {})).toEqual(['liabilities'])
+    expect(loan?.liabilities?.get(2025)).toBe(0)
+  })
+
+  it('gives a financed asset the loan behind it as well', () => {
+    // A house with 60,000 owed on it, interest-free at 1,000 a month, beside
+    // a 30,000 loan paid 500 a month: 48,000 of 72,000 owed after 2025.
+    const financed: Profile = {
+      ...two,
+      tangible_assets: [
+        {
+          id: 'house',
+          name: 'House',
+          value: 200_000,
+          status: 'financed',
+          outstanding_balance: 60_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 1000,
+          remaining_term: 5,
+        },
+      ],
+      liabilities: [
+        {
+          id: 'loan',
+          name: 'Loan',
+          outstanding_balance: 30_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 500,
+          remaining_term: 5,
+        },
+      ],
+    }
+    const financedBase = snapshotFinancialData(financed)
+    const financedYears = projectPlan(
+      { ...plan, ...financedBase, base: financedBase } as Portfolio,
+      financed,
+    ).years
+    const house = holdingShareOfItem(financedYears, 'house')
+    expect(Object.keys(house ?? {})).toEqual(['tangibleAssets', 'liabilities'])
+    expect(house?.tangibleAssets?.get(2025)).toBe(1)
+    expect(house?.liabilities?.get(2025)).toBeCloseTo(48 / 72, 6)
+    // The loan on its own is the rest.
+    expect(holdingShareOfItem(financedYears, 'loan')?.liabilities?.get(2025)).toBeCloseTo(
+      24 / 72,
+      6,
+    )
   })
 
   it('gives cash the whole of its category', () => {
     expect(holdingShareOfItem(years, 'cash')).toEqual({
-      category: 'cash',
-      shareByYear: new Map([2025, 2026, 2027, 2028, 2029, 2030].map((year) => [year, 1])),
+      cash: new Map([2025, 2026, 2027, 2028, 2029, 2030].map((year) => [year, 1])),
     })
   })
 

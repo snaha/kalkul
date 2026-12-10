@@ -80,10 +80,10 @@
     // When set, only these years keep their colours; every other bar is
     // desaturated. Used to show the period something is active in.
     highlightedYears?: Set<number>
-    // When set, the bars are desaturated except for this part (0 to 1) of
-    // one category's segment in each year: what one holding is of its
-    // category. The part is measured from the baseline.
-    highlightedShare?: { category: string; shareByYear: Map<number, number> }
+    // When set, the bars are desaturated except for a part (0 to 1) of the
+    // segments of the categories named, in each year: what one holding is of
+    // its category. The part is measured from the baseline.
+    highlightedShare?: Partial<Record<string, Map<number, number>>>
     // First year in the projection where the calculation surfaced an
     // insufficient-funds warning. Marked with a destructive triangle below the
     // corresponding bar so the user can spot when things start going wrong.
@@ -237,11 +237,7 @@
             // The part of the segment that keeps its colour: all of it when
             // nothing is singled out, else the hovered holding's share.
             const share =
-              highlightedShare === undefined
-                ? 1
-                : s.id === highlightedShare.category
-                  ? (highlightedShare.shareByYear.get(d.year) ?? 0)
-                  : 0
+              highlightedShare === undefined ? 1 : (highlightedShare[s.id]?.get(d.year) ?? 0)
             const kept = s.height * share
             return {
               ...s,
