@@ -60,7 +60,9 @@
         "id": "ta-3",
         "name": "Car (Peugeot 5008)",
         "value": 21000,
-        "status": "fully_owned"
+        "status": "fully_owned",
+        "value_over_time": "depreciate",
+        "value_rate": 10
       }
     ],
     "has_liabilities": true,
@@ -241,7 +243,9 @@
           "id": "ta-3",
           "name": "Car (Peugeot 5008)",
           "value": 21000,
-          "status": "fully_owned"
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10
         },
         {
           "id": "ta-4",
@@ -519,7 +523,9 @@
             "id": "ta-3",
             "name": "Car (Peugeot 5008)",
             "value": 21000,
-            "status": "fully_owned"
+            "status": "fully_owned",
+            "value_over_time": "depreciate",
+            "value_rate": 10
           }
         ],
         "liabilities": [
@@ -642,7 +648,7 @@
     {
       "id": "plan-1",
       "name": "Retire at 50",
-      "notes": "Claire stops working at 50, her partner in 2043 once the house is paid off. Until 64 the ETF and the rent from the apartment pay for living, less of it as each mortgage ends. The Livret A buys the next car. From 64 both pensions and the PER take over and the ETF is the reserve.",
+      "notes": "Claire stops working at 50, her partner in 2043 once the house is paid off. Until 64 the ETF and the rent from the apartment pay for living, less of it as each mortgage ends. The Livret A buys the next car, the ETF the one after. From 64 both pensions and the PER take over and the ETF is the reserve.",
       "start_date": "2026-07-01",
       "end_date": "2070-05-01",
       "inflation_rate": 0.02,
@@ -699,7 +705,37 @@
           "id": "ta-3",
           "name": "Car (Peugeot 5008)",
           "value": 21000,
-          "status": "fully_owned"
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10,
+          "sale": "at_specific_date",
+          "sale_year": 2033,
+          "sale_month": 9
+        },
+        {
+          "id": "ta-4",
+          "name": "Next car",
+          "value": 23000,
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10,
+          "purchase": "at_specific_date",
+          "purchase_year": 2033,
+          "purchase_month": 9,
+          "sale": "at_specific_date",
+          "sale_year": 2045,
+          "sale_month": 9
+        },
+        {
+          "id": "ta-5",
+          "name": "Car after that",
+          "value": 29000,
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10,
+          "purchase": "at_specific_date",
+          "purchase_year": 2045,
+          "purchase_month": 9
         }
       ],
       "liabilities": [
@@ -853,24 +889,6 @@
           "end": "never",
           "inflation_adjusted": true,
           "change_over_time": "none"
-        },
-        {
-          "id": "exp-9",
-          "name": "Replace the car",
-          "amount": 20000,
-          "schedule": "one_time",
-          "transaction_year": 2033,
-          "transaction_month": 9,
-          "inflation_adjusted": true
-        },
-        {
-          "id": "exp-10",
-          "name": "Replace the car again",
-          "amount": 20000,
-          "schedule": "one_time",
-          "transaction_year": 2045,
-          "transaction_month": 9,
-          "inflation_adjusted": true
         }
       ],
       "transfers": [
@@ -922,7 +940,7 @@
           "name": "Livret A pays for the car",
           "from_asset_id": "inv-3",
           "to_asset_id": "cash",
-          "amount": 20000,
+          "amount": 14000,
           "schedule": "one_time",
           "transaction_year": 2033,
           "transaction_month": 8
@@ -990,7 +1008,7 @@
           "name": "ETF pays for the car",
           "from_asset_id": "inv-1",
           "to_asset_id": "cash",
-          "amount": 29000,
+          "amount": 23000,
           "amount_basis": "deposit",
           "deduct_tax": true,
           "tax_rate": 17.2,
@@ -1071,7 +1089,9 @@
             "id": "ta-3",
             "name": "Car (Peugeot 5008)",
             "value": 21000,
-            "status": "fully_owned"
+            "status": "fully_owned",
+            "value_over_time": "depreciate",
+            "value_rate": 10
           }
         ],
         "liabilities": [
