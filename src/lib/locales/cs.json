@@ -655,6 +655,13 @@
         "remainingTerm": "Zbývající doba",
         "defaultName": "Závazek {index}"
       },
+      "loanPair": {
+        "calculateInstallment": "Vypočítat splátku z doby splácení",
+        "calculateTerm": "Vypočítat dobu splácení ze splátky",
+        "keepAsTyped": "Ponechat obojí tak, jak je zadáno",
+        "finalPayment": "Při těchto splátkách zbývá na poslední platbu {amount}.",
+        "repaidEarly": "Půjčka bude splacena {installment}. splátkou z {of}, tedy dříve, než skončí doba splácení."
+      },
       "investments": {
         "title": "Investice",
         "description": "Akcie, dluhopisy, ETF, fondy, kryptoměny a další cenné papíry.",

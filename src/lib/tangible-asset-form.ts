@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 
+import type { LoanPairState } from '$lib/loan-pair'
 import type {
   CompoundingFrequency,
   Frequency,
@@ -81,9 +82,9 @@ export interface TangibleAssetUI {
   // card menu.
   showAdvanced: boolean
   editing: boolean
-  // UI-only: which of Installment amount / Term the user last edited, so the
-  // financed amount, rate and frequency re-derive its counterpart.
-  derivedFrom: 'amount' | 'term'
+  // UI-only: whether Installment amount and Remaining term follow each
+  // other. They do not on a stored loan: its figures stay as typed.
+  pair: LoanPairState
 }
 
 // Spread the stored asset first so the plan-dialog-only fields — planned
