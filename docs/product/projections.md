@@ -229,8 +229,8 @@ investment may be saved empty, to be fed by transfers, and cash may be 0.
 
 Balances and values are as of the projection's start. A field that is not
 shown keeps whatever the item stores, except the Start of an imported
-liability and the Purchase of an imported tangible asset, which saving the
-dialog drops. An imported item is not renamed in a
+investment or liability and the Purchase of an imported tangible asset, which
+saving the dialog drops. An imported item is not renamed in a
 projection: its name is the one financial data gives it. An item added in the
 plan keeps the name and its start or purchase, with the same sections: Fees for an investment,
 Financing details (financed), Value & tax and Sale for a tangible asset, Pay-off & interest for a
@@ -268,6 +268,13 @@ stored on the plan's copy of it is not read and does not stop the dialog
 saving; saving the dialog drops it (`storedPurchase` in
 `src/lib/tangible-asset-form.ts`). A sale date is read: selling an imported
 asset is a plan edit.
+
+An imported investment is already held in the same way: it is held from the
+projection's first month and nothing leaves cash for it. A start stored on the
+plan's copy of it is not read, does not stop the dialog saving, and is dropped
+when the dialog saves (`storedInvestmentStart` in `src/lib/investment-form.ts`).
+A transfer's preview counts the years it has been held from the projection's
+start.
 
 An asset an MCP tool wrote into a plan with a balance but no down payment
 opens at the price less the balance owed. Financial data does not store a
@@ -576,6 +583,9 @@ rather than papering over it.
     in January 2027. The plan from January 2025 holds the house at 5,000 from
     its first year and owes 750, 500, 250 and then nothing; net worth is 5,000
     every year. Nothing is flagged in 2027 and no down payment leaves cash.
+    A fund of 1,000 at 0% from financial data, whose plan copy carries a start
+    in January 2027, is held at 1,000 from 2025 and cash stays at 1,000. Added
+    in the plan instead, the fund is bought in January 2027 and cash drops to 0.
 
 ## Open questions
 

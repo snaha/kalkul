@@ -5,9 +5,10 @@
   import TangibleAssetFields from '$lib/components/tangible-asset-fields.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
+  import { investmentStartValid, storedInvestmentStart } from '$lib/investment-form'
   import { rederiveLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
-  import { planRangeOf, timingWithinPlan } from '$lib/plan-range'
+  import { planRangeOf } from '$lib/plan-range'
   import type {
     CashFlowEnd,
     CashFlowStart,
@@ -22,7 +23,6 @@
     TangibleAssetStatus,
     ValueOverTime,
   } from '$lib/schemas'
-  import { timingComplete } from '$lib/schemas'
   import { appStore } from '$lib/stores/app.svelte'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
   import {
@@ -235,8 +235,7 @@
   // it could never take effect.
   const timingWithin = $derived(
     kind === 'investment'
-      ? timingComplete(form.start, form.start_year, form.start_month, form.start_age) &&
-          timingWithinPlan(range, 'start', form.start, form.start_year, form.start_age)
+      ? investmentStartValid(range, form, imported)
       : tangibleAssetTimingValid(range, form, imported),
   )
   // An investment may open empty and be fed by transfers; a tangible asset
@@ -275,11 +274,7 @@
         f.exit_fee && f.exit_fee > 0 && f.exit_fee_type !== 'percentage'
           ? f.exit_fee_type
           : undefined,
-      // Defaults collapse to undefined: no planned timing is the norm.
-      start: f.start !== 'immediately' ? f.start : undefined,
-      start_year: f.start !== 'immediately' ? f.start_year : undefined,
-      start_month: f.start !== 'immediately' ? f.start_month : undefined,
-      start_age: f.start !== 'immediately' ? f.start_age : undefined,
+      ...storedInvestmentStart(f, imported),
     }
   }
 
