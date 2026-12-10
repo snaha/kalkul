@@ -117,6 +117,45 @@ describe('activeYearsOfItem', () => {
     expect([...activeYearsOfItem(projection, 'loan')]).toEqual([2025])
   })
 
+  it('gives the first year to what the plan opens with and loses within it', () => {
+    // 5,000 in savings all moved to cash in March 2025, and a car sold in May.
+    const opening: Profile = {
+      ...profile,
+      investments: [{ id: 'savings', name: 'Savings', balance: 5000, apy: 0 }],
+      tangible_assets: [
+        {
+          id: 'car',
+          name: 'Car',
+          value: 8000,
+          status: 'fully_owned',
+          sale: 'at_specific_date',
+          sale_year: 2025,
+          sale_month: 5,
+        },
+      ],
+      expenses: [],
+      transfers: [
+        {
+          id: 'empty',
+          name: 'Empty savings',
+          from_asset_id: 'savings',
+          to_asset_id: 'cash',
+          amount: 5000,
+          schedule: 'one_time',
+          transaction_year: 2025,
+          transaction_month: 3,
+        },
+      ],
+    }
+    const base = snapshotFinancialData(opening)
+    const emptied = { ...plan, ...base, base } as Portfolio
+    const years = projectPlan(emptied, opening).years
+    expect([...activeYearsOfItem(years, 'savings', emptied)]).toEqual([2025])
+    expect([...activeYearsOfItem(years, 'car', emptied)]).toEqual([2025])
+    // Without the plan there is no opening balance to go by.
+    expect([...activeYearsOfItem(years, 'savings')]).toEqual([])
+  })
+
   it('gives no years for an id the plan does not have', () => {
     expect([...activeYearsOfItem(projection, 'nothing')]).toEqual([])
   })

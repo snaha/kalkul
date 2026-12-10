@@ -295,7 +295,7 @@
   // and desaturates the rest.
   let hoveredItemId = $state<string | undefined>(undefined)
   const highlightedYears = $derived(
-    hoveredItemId === undefined ? undefined : activeYearsOfItem(projection, hoveredItemId),
+    hoveredItemId === undefined ? undefined : activeYearsOfItem(projection, hoveredItemId, plan),
   )
   function hovering(id: string) {
     return (isHovering: boolean) => {
