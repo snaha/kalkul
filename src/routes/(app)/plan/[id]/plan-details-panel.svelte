@@ -310,7 +310,9 @@
 {/snippet}
 
 {#snippet rowCells(row: Row, valueClass: string | undefined)}
-  <span class="min-w-0 flex-1 truncate text-left text-muted-foreground">{row.name}</span>
+  <span class="min-w-0 flex-1 truncate text-left text-muted-foreground" title={row.name}
+    >{row.name}</span
+  >
   <span class={cn('shrink-0 tabular-nums', valueClass)}>{row.value}</span>
 {/snippet}
 
