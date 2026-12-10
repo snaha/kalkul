@@ -70,6 +70,8 @@ export interface YearlyProjection {
   liabilities: number
   netWorth: number
   investmentsByItem: YearlyProjectionItem[]
+  /** What was paid into each investment and is still in it (#495), in today's money. */
+  costBasisByItem: YearlyProjectionItem[]
   tangibleAssetsByItem: YearlyProjectionItem[]
   liabilitiesByItem: YearlyProjectionItem[]
   totalIncome: number
@@ -1018,14 +1020,12 @@ function cashFlowSpan(
 }
 
 /**
- * The share of an investment's balance that is gain after `heldYears` at
- * `apyPercent`: a rough estimate for taxing a withdrawal, since a plan keeps
- * no cost basis. A balance that grew by (1 + r)^n is gain for 1 − (1 + r)^−n
- * of it; nothing in the year it was bought, nothing at a loss.
+ * The share of an investment's balance that is gain: what it holds beyond its
+ * cost basis, what was paid in and is still in it (#495). Nothing at a loss.
  */
-export function estimatedGainShare(apyPercent: number, heldYears: number): Decimal {
-  if (heldYears <= 0 || apyPercent <= 0) return DECIMAL_0
-  return DECIMAL_1.minus(DECIMAL_1.plus(new Decimal(apyPercent).div(100)).pow(-heldYears))
+function gainShareOf(balance: Decimal, costBasis: Decimal): Decimal {
+  if (balance.lessThanOrEqualTo(0)) return DECIMAL_0
+  return Decimal.max(DECIMAL_1.minus(costBasis.div(balance)), DECIMAL_0)
 }
 
 /** What a transfer does to one amount on its way from source to destination. */
@@ -1045,8 +1045,8 @@ export interface TransferLegs {
 }
 
 /**
- * The legs of a transfer of `amount` from `source`, held for `heldYears`, to
- * `destination` (each undefined for cash). An amount to withdraw is what
+ * The legs of a transfer of `amount` from `source`, of which `sourceGainShare`
+ * is gain, to `destination` (each undefined for cash). An amount to withdraw is what
  * leaves: the exit fee and the estimated tax come off it on the way out, the
  * upfront entry fee on the way in. An amount to deposit is what arrives, so
  * the same costs go on top of it; a "Max" sweep has nothing to add them to
@@ -1063,12 +1063,10 @@ export function transferLegs(
   amount: Decimal,
   source: ProfileInvestment | undefined,
   destination: ProfileInvestment | undefined,
-  heldYears: number,
+  sourceGainShare: Decimal,
 ): TransferLegs | undefined {
-  const gainShare =
-    transfer.deduct_tax && transfer.tax_rate && source
-      ? estimatedGainShare(source.apy, heldYears)
-      : DECIMAL_0
+  // Only an investment has a gain, and it is reported whatever the rate.
+  const gainShare = transfer.deduct_tax && source ? sourceGainShare : DECIMAL_0
   const taxShare = gainShare.mul(new Decimal(transfer.tax_rate ?? 0).div(100))
   let withdrawn = amount
   if (transfer.amount_basis === 'deposit' && !transfer.transfer_all) {
@@ -1077,7 +1075,8 @@ export function transferLegs(
     const afterTax = amount.div(DECIMAL_1.minus(entryShare))
     const exitFee = new Decimal(source?.exit_fee ?? 0)
     if (source?.exit_fee_type === 'fixed') {
-      // The gain share is strictly below 1, so this divisor never reaches 0.
+      // A balance that is all gain taxed at 100 % can deposit nothing.
+      if (taxShare.greaterThanOrEqualTo(1)) return undefined
       withdrawn = afterTax.plus(exitFee).div(DECIMAL_1.minus(taxShare))
     } else {
       const kept = DECIMAL_1.minus(exitFee.div(100)).minus(taxShare)
@@ -1498,6 +1497,13 @@ function runPlanProjection(
   const invBalancesNominal = new Map<string, Decimal>(
     investments.map((i) => [i.id, heldAtPlanStart(i.id) ? new Decimal(i.balance) : DECIMAL_0]),
   )
+  // What was paid into each investment and is still in it, for the tax on a
+  // withdrawal (#495), by average cost: money paid in adds to it, a withdrawal
+  // takes out the same share of it as of the balance, growth leaves it alone.
+  // A balance the plan opens with counts as paid in, since its purchase price
+  // is not known. Nominal, never inflation-adjusted: tax is due on the nominal
+  // gain.
+  const costBasisNominal = new Map<string, Decimal>(invBalancesNominal)
   // A not-yet-purchased asset starts at 0; its synthetic buy (plus the
   // lender-funded part, below) brings it to full value in the purchase month.
   const tangValuesNominal = new Map<string, Decimal>(
@@ -1572,7 +1578,11 @@ function runPlanProjection(
     if (id === CASH_ENDPOINT) {
       cashNominal = cashNominal.minus(amount)
     } else if (invBalancesNominal.has(id)) {
-      invBalancesNominal.set(id, (invBalancesNominal.get(id) ?? DECIMAL_0).minus(amount))
+      const balance = invBalancesNominal.get(id) ?? DECIMAL_0
+      const basis = costBasisNominal.get(id) ?? DECIMAL_0
+      const share = balance.greaterThan(0) ? Decimal.min(amount.div(balance), DECIMAL_1) : DECIMAL_1
+      costBasisNominal.set(id, basis.minus(basis.mul(share)))
+      invBalancesNominal.set(id, balance.minus(amount))
     } else if (tangValuesNominal.has(id)) {
       tangValuesNominal.set(id, (tangValuesNominal.get(id) ?? DECIMAL_0).minus(amount))
     }
@@ -1582,6 +1592,7 @@ function runPlanProjection(
     if (id === CASH_ENDPOINT) {
       cashNominal = cashNominal.plus(amount)
     } else if (invBalancesNominal.has(id)) {
+      costBasisNominal.set(id, (costBasisNominal.get(id) ?? DECIMAL_0).plus(amount))
       invBalancesNominal.set(id, (invBalancesNominal.get(id) ?? DECIMAL_0).plus(amount))
     } else if (tangValuesNominal.has(id)) {
       tangValuesNominal.set(id, (tangValuesNominal.get(id) ?? DECIMAL_0).plus(amount))
@@ -1702,7 +1713,10 @@ function runPlanProjection(
             continue
         }
         const source = investmentsById.get(transfer.from_asset_id)
-        const heldYears = year - (assetWindows.get(transfer.from_asset_id)?.startYear ?? startYear)
+        const gainShare = gainShareOf(
+          invBalancesNominal.get(transfer.from_asset_id) ?? DECIMAL_0,
+          costBasisNominal.get(transfer.from_asset_id) ?? DECIMAL_0,
+        )
         const ownTransfer = plannedStartFor === undefined && !isPlannedSell(transfer)
         if (ownTransfer && !transferMovedReal.has(transfer.id)) {
           transferMovedReal.set(transfer.id, DECIMAL_0)
@@ -1714,11 +1728,11 @@ function runPlanProjection(
           // "Max" mode: take whatever the source has when the transfer fires.
           // Sweeping an empty source moves nothing; it is not an error.
           if (balance.lessThanOrEqualTo(0)) continue
-          legs = transferLegs(transfer, balance, source, destination, heldYears)
+          legs = transferLegs(transfer, balance, source, destination, gainShare)
         } else {
           const entered = spanMonthAmount(span, planStart, year, month)
           if (entered.isZero()) continue
-          legs = transferLegs(transfer, entered, source, destination, heldYears)
+          legs = transferLegs(transfer, entered, source, destination, gainShare)
         }
         // A source short of what has to leave it skips the transfer: for an
         // amount to deposit that is the amount with its fees and tax on top.
@@ -1896,6 +1910,12 @@ function runPlanProjection(
       value: clampNonNeg((invBalancesNominal.get(inv.id) ?? DECIMAL_0).div(deflationFactor)),
     }))
 
+    const costBasisByItem: YearlyProjectionItem[] = investments.map((inv) => ({
+      id: inv.id,
+      name: inv.name,
+      value: clampNonNeg((costBasisNominal.get(inv.id) ?? DECIMAL_0).div(deflationFactor)),
+    }))
+
     const tangibleAssetsByItem: YearlyProjectionItem[] = tangibleAssets.map((asset) => ({
       id: asset.id,
       name: asset.name,
@@ -1973,6 +1993,7 @@ function runPlanProjection(
       liabilities: clampNonNeg(liabilitiesReal),
       netWorth: netWorth.toNumber(),
       investmentsByItem,
+      costBasisByItem,
       tangibleAssetsByItem,
       liabilitiesByItem,
       totalIncome: incomesReal.toNumber(),

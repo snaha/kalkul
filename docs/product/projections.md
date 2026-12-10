@@ -24,6 +24,7 @@ The dependency is one-way: projections read financial data, they never write it.
 | Down payment       | Down payment                 | `down_payment` on a tangible asset added in a projection        |
 | Imported           | "Local override"             | an item whose id is in its list in `base`, `isImportedPlanItem` |
 | Birth month        | Date of birth, in Settings   | `Profile.birth_date`, a month and a year                        |
+| Cost basis         | not shown                    | `costBasisNominal` in the projection run, `costBasisByItem`     |
 
 ## Rules
 
@@ -327,13 +328,14 @@ of its months.
 | Amount to withdraw   | `amount_basis: withdraw` | The amount leaves the source; fees and tax come off it on the way          |
 | Amount to deposit    | `amount_basis: deposit`  | The amount reaches the destination; the source gives up fees and tax too   |
 | Max                  | `transfer_all`           | Whatever the source holds when the transfer runs; fees and tax come off it |
-| Deduct estimated tax | `deduct_tax`, `tax_rate` | Tax at that rate on the estimated gain in what leaves an investment        |
+| Deduct estimated tax | `deduct_tax`, `tax_rate` | Tax at that rate on the gain in what leaves an investment                  |
 | Transfer breakdown   | `transferBreakdown`      | What the transfer moves over the projection, leg by leg                    |
 
 - A transfer has three costs. The source's exit fee and the estimated tax
   come off what leaves the source; the destination's upfront entry fee comes
   off what is paid in. The tax is the rate times the gain share of what
-  leaves, before the exit fee (#483). Cash has no fees and no gain.
+  leaves, before the exit fee (#483); the gain share comes from the source's
+  cost basis, below. Cash has no fees and no gain.
 - A new transfer is an amount to withdraw, and so is one that stores no
   `amount_basis`. The link beside the label switches between the two and
   keeps the number. Max has no amount, so it has no link.
@@ -371,6 +373,32 @@ of its months.
   opened until the dialog can be saved.
 - The carry-forward of balances to today (`current-values.ts`) moves a
   recurring transfer the same way, without the tax.
+
+### A transfer is taxed on the gain above what was paid in
+
+A transfer out of an investment that deducts tax pays its tax rate on the
+share of what it takes out that is gain. The gain is what the investment holds
+beyond its cost basis: what was paid into it and is still in it. The cost
+basis follows average cost, the same for every investment and not shown to
+the user:
+
+- A balance the plan opens with counts as paid in, since its purchase price
+  is not known. So does an investment's balance on the month the plan buys it.
+- Money paid in, after any upfront entry fee, adds to the cost basis. Money
+  arriving from another investment counts as paid in at what arrives.
+- Growth adds to the balance and not to the cost basis: that is the gain.
+- A withdrawal takes out the same share of the cost basis as of the balance,
+  taxed or not, so the share that is gain does not change.
+
+The share of a withdrawal that is gain is 1 − cost basis ÷ balance, taken
+before the withdrawal, and 0 when the balance is below its cost basis. The
+tax is the tax rate times that share of what leaves (the _t_ of "A transfer's
+amount is what leaves or what arrives"): it comes off an amount to withdraw
+and off a "Max" sweep, and goes on top of an amount to deposit. The breakdown shows the gain whatever the rate,
+0% included. The cost basis is nominal, never adjusted for inflation, since
+tax is due on the nominal gain. The transfer dialog's breakdown is read from
+the projection, so its tax changes with every other flow into or out of the
+source.
 
 ### The projection stops at its first error
 
@@ -548,10 +576,11 @@ rather than papering over it.
     Paying 1,000 into an ETF with a 2% upfront entry fee lists "ETF fees" at
     20 in that year. A transfer named "Sell" that deducts tax on what it takes
     out of an investment lists that tax as "Sell tax", and it comes off the
-    cash flow. With the ETF at 10% and a 15% tax rate, two years in the gain
-    is 1 − 1.1⁻² ≈ 17.4% of what is sold. As 1,000 to withdraw, "Sell tax"
-    reads 26.03 and 973.97 arrives; as 1,000 to deposit, 1,026.73 leaves the
-    ETF and "Sell tax" reads 26.73.
+    cash flow. With an ETF that opens at 100,000 at 10% in January 2025 and a
+    15% tax rate, a sale in January 2027 finds it grown 25 months:
+    1 − 1.1^(−25/12) ≈ 18.0% of it is gain. As 1,000 to withdraw, "Sell tax"
+    reads 27.01 and 972.99 arrives; as 1,000 to deposit, 1,027.76 leaves the
+    ETF and "Sell tax" reads 27.76.
 11. **Inflation by the month.** A projection starts in November 2026 with 2%
     inflation. A one-time transfer of 100 that adjusts for inflation costs 100
     in November 2026, 100.17 in December 2026, 100.33 in January 2027 and
@@ -613,14 +642,15 @@ rather than papering over it.
     970.20 into Other. As an amount to deposit it pays 1,000 into Other:
     1,030.72 leaves Fund, 20.61 of it the exit fee and 10.10 the entry fee.
     With a fixed exit fee of 5 and cash as the destination, 1,005 leaves.
-19. **Tax on either amount.** A fund of 1,000 doubles every year and is sold
-    into cash a year in, in January, with tax at 30%: half of what leaves is
-    gain. As 1,000 to withdraw the breakdown reads "Tax (on EUR 500 estimated
-    gain) -EUR 150" and 850 is deposited. As 1,000 to deposit, 1,176.47 is
-    withdrawn, the tax is 176.47 on a gain of 588.24, and 1,000 is deposited.
-    The fund holds about 2,119 that month: 2,100 to deposit would need
-    2,470.59, so the projection stops there, while 2,100 to withdraw runs and
-    deposits 1,785.
+19. **Tax on either amount.** A fund opens at 1,000 in January 2025, doubles
+    every year and is sold into cash in January 2026, with tax at 30%. It
+    holds about 2,119 that month, of which 1,000 was paid in, so 52.8% of
+    what leaves is gain. As 1,000 to withdraw the breakdown reads "Tax (on
+    EUR 528 estimated gain) -EUR 158" and 841.58 is deposited. As 1,000 to
+    deposit, 1,188.24 is withdrawn, the tax is 188.24 on a gain of 627.47,
+    and 1,000 is deposited. 2,100 to deposit would need 2,495.30, so the
+    projection stops there, while 2,100 to withdraw runs and deposits
+    1,767.32.
 20. **A recurring transfer the source runs out for.** 1,000 a month out of
     2,500 of cash with no income runs twice, and the projection stops in
     March 2025. The breakdown reads "2 transfers from Jan 2025 to Feb 2025",
@@ -645,6 +675,12 @@ rather than papering over it.
     left. With 7,200 in the ETF it runs to the end. A fund of 5,000 bought in
     March 2026 by a plan holding 1,000 of cash stops with "Cash can't cover
     Fund in Mar 2026".
+24. **What was paid in is not taxed.** A plan starts in January 2025 with an
+    ETF of 10,000 at 7% and pays 500 into it each month of 2025 and 2026.
+    In January 2027 it holds 24,399.79, of which 22,000 was paid in, so
+    9.84% of it is gain. A sale of 1,000 to deposit that deducts 30% tax
+    takes 1,030.40 out of it, and the tax is 30.40. The cost basis falls by
+    the same share as the balance, 1,030.40 ÷ 24,399.79 of it, to 21,070.94.
 
 ## Open questions
 
@@ -665,6 +701,18 @@ rather than papering over it.
 - A recurring "Max" transfer sweeps on its frequency: a monthly or weekly
   one every month it runs, a yearly one once a year, in its first month that
   year. Which month a yearly payment falls in is part of #490.
+- A balance the plan opens with counts as paid in, so growth before the plan
+  is never taxed. An optional "of which paid in" on the investment would fix
+  that, but needs a Figma frame (#495).
+- A transfer from one investment to another that does not deduct tax still
+  gives the destination what arrives as its cost basis, so the gain it
+  carried over is never taxed (#495).
+- The tax is on the gain share of what leaves the source, before the exit fee.
+  Some countries let the exit fee lower the gain (#495).
+- Where FIFO is required (Germany, Spain) or LIFO applies (Italy, outside a
+  broker that withholds the tax) average cost taxes a withdrawal somewhat
+  differently. A country setting could pick the method later,
+  without a user-facing switch (#495).
 - A fixed exit fee is charged in every month a recurring transfer runs,
   whatever its frequency, because the engine spreads a weekly or yearly amount
   over the months. A yearly 1,200 out of a fund with a fixed exit fee of 50

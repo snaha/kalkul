@@ -175,8 +175,8 @@
           !ageRangeEmpty(form.start, form.start_age, form.end, form.end_age))),
   )
 
-  // The APY the tax estimate runs on, when the source is an investment.
-  const sourceApy = $derived(plan.investments.find((i) => i.id === form.from_asset_id)?.apy)
+  // Only an investment has a gain to tax.
+  const sourceIsInvestment = $derived(plan.investments.some((i) => i.id === form.from_asset_id))
   const taxRateValid = $derived(
     !form.deduct_tax || ((form.tax_rate ?? 0) >= 0 && (form.tax_rate ?? 0) <= 100),
   )
@@ -403,7 +403,7 @@
   <!-- Deduct estimated tax (Figma section 1696:70173): the switch under the
        amount and its inflation switch, and the rate with its note once it is
        on. Only an investment has a gain to tax, so cash gets no switch. -->
-  {#if sourceApy !== undefined}
+  {#if sourceIsInvestment}
     <label class="flex cursor-pointer items-center gap-2">
       <Switch checked={form.deduct_tax} onCheckedChange={(v) => (form.deduct_tax = v === true)} />
       <span class="text-sm font-medium">{$_('page.plan.deductTax')}</span>
@@ -422,9 +422,7 @@
           />
         </div>
         <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
-          {$_('page.plan.taxRateOnGainDescriptionApy', {
-            values: { apy: appStore.formatNumber(sourceApy) },
-          })}
+          {$_('page.plan.taxRateOnGainDescription')}
         </p>
       </div>
     {/if}

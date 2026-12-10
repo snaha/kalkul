@@ -182,6 +182,30 @@ the amount moves right under the name, before the schedule and the start
 title, and nothing the user set is hidden when the item is opened again. The
 amount is what the user comes to enter, so it comes first.
 
+## 2026-11-26 A transfer's tax is on the gain above the cost basis, by average cost
+
+**Context.** The tax a transfer deducts was estimated from the source's APY
+and the years the plan had held it, with 1 − (1 + APY)^−years of a withdrawal
+taxed as gain. Money paid in later counted as gain too, and the share taxed
+rose towards 100 % however much was paid in (#495).
+
+**Decision.** Each investment carries a cost basis, by average cost: what is
+paid in adds to it, a withdrawal takes out the same share of it as of the
+balance, and the share of a withdrawal that is gain is 1 − cost basis ÷
+balance. A balance the plan opens with, or buys, counts as paid in. The cost
+basis is nominal. It is the same for every investment and not shown to the
+user. Supersedes the APY estimate.
+
+**Why.** Average cost needs one figure per investment and explains in a
+sentence: "60 % of the balance is gain, so 60 % of each withdrawal is taxed".
+France (weighted average price for securities, pro-rata gain for life
+insurance), the UK (pooling) and Austria (moving average) require it, Czechia
+and the US allow it, and when prices rise it falls between
+FIFO and LIFO, which suits an estimate the user does not steer. The opening
+balance has no known purchase price, so counting it as paid in taxes only the
+gain the plan itself makes; the tax on money that grew before the plan is
+left out.
+
 ## 2026-11-26 A projection taken now starts on the first of the next month
 
 **Context.** A new plan, the Current projection and "Now" in a plan's

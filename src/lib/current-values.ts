@@ -123,13 +123,13 @@ function annualFlows(profile: Profile): AnnualFlows {
     const amount = annualizedAmount(new Decimal(transfer.amount), transfer.frequency ?? 'monthly')
     if (amount.isZero()) continue
     // No tax: the window is the time since the balances were recorded, and
-    // the estimate counts the years held in a plan.
+    // the gain is counted from a plan's cost basis.
     const legs = transferLegs(
       transfer,
       amount,
       investmentsById.get(transfer.from_asset_id),
       investmentsById.get(transfer.to_asset_id),
-      0,
+      DECIMAL_0,
     )
     if (legs === undefined) continue
     flows.transfers.push({
