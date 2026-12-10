@@ -29,7 +29,7 @@
   import { DEMO_PLAN_ID } from '$lib/demo'
   import { missingFundsText } from '$lib/missing-funds'
   import { isPlanOutdated, snapshotFinancialData } from '$lib/plan-base'
-  import { activeYearsOfItem } from '$lib/plan-item-years'
+  import { activeYearsOfItem, holdingShareOfItem } from '$lib/plan-item-years'
   import { followsInflation, projectPlan, yearOf } from '$lib/plan-projection'
   import { projectionBars } from '$lib/projection-bars'
   import routes from '$lib/routes'
@@ -294,8 +294,16 @@
   // left sidebar: the chart keeps the colours of the years it is active in
   // and desaturates the rest.
   let hoveredItemId = $state<string | undefined>(undefined)
+  // Cash is there every year, so it fades none.
   const highlightedYears = $derived(
-    hoveredItemId === undefined ? undefined : activeYearsOfItem(projection, hoveredItemId, plan),
+    hoveredItemId === undefined || hoveredItemId === 'cash'
+      ? undefined
+      : activeYearsOfItem(projection, hoveredItemId, plan),
+  )
+  // A holding also greys the other categories and keeps only its own part of
+  // its category's bar.
+  const highlightedShare = $derived(
+    hoveredItemId === undefined ? undefined : holdingShareOfItem(projection, hoveredItemId),
   )
   function hovering(id: string) {
     return (isHovering: boolean) => {
@@ -373,6 +381,7 @@
           rows: [],
           hasInsufficientFunds: shortIds.has('cash'),
           onClick: editing(() => (cashDialogOpen = true)),
+          onHover: hovering('cash'),
         },
         {
           id: 'investments',
@@ -607,6 +616,7 @@
             {selectedYear}
             {hoveredYear}
             {highlightedYears}
+            {highlightedShare}
             height={chartContainerHeight}
             width={chartContainerWidth}
             ariaLabel={$_('page.plan.chartAriaLabel')}

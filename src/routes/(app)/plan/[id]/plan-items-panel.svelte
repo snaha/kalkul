@@ -22,6 +22,8 @@
     onAdd?: () => void
     // A group that is a single thing (Cash): the row itself opens it.
     onClick?: () => void
+    // Told when the pointer enters and leaves such a row.
+    onHover?: (hovering: boolean) => void
     // The group itself is what ran short (Cash).
     hasInsufficientFunds?: boolean
   }
@@ -134,7 +136,16 @@
   {@const hover = 'hover:bg-sidebar-accent'}
   {@const short = g.hasInsufficientFunds ? 'bg-destructive/10 text-destructive' : undefined}
   {#if g.onClick}
-    <button type="button" onclick={g.onClick} class={cn(rowBase, hover, 'w-full text-left', short)}>
+    <button
+      type="button"
+      onclick={() => {
+        g.onHover?.(false)
+        g.onClick?.()
+      }}
+      onmouseenter={() => g.onHover?.(true)}
+      onmouseleave={() => g.onHover?.(false)}
+      class={cn(rowBase, hover, 'w-full text-left', short)}
+    >
       <span class="min-w-0 flex-1 truncate">{g.label}</span>
       {#if g.hasInsufficientFunds}
         <span class="sr-only">{$_('page.plan.missingFunds.title')}</span>
