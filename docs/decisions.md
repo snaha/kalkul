@@ -39,9 +39,11 @@ neither see it nor correct it. The cost accepted: a loan due on the 20th
 shows as paid up to three weeks early, and a yearly loan due in July shows as
 paid in January.
 
-**Not decided.** A projection pays a yearly loan in every twelfth month from
-the month it runs from, not on 1 January, so the dashboard and a projection
-can place the same yearly installment in different months.
+**Not decided here.** A projection pays a yearly loan in every twelfth month
+from the month it runs from, not on 1 January, so the dashboard and a
+projection can place the same yearly installment in different months. #532
+moves it to 1 January ("A yearly loan installment falls on 1 January"), and
+an engine PR implements it.
 
 **Supersedes.** "A loan therefore costs cash in whole installments: nothing
 for a part-elapsed period" in the 2026-11-19 entry, and the open question in
@@ -342,11 +344,11 @@ therefore costs cash in whole installments: nothing for a part-elapsed
 period. The rule is in `docs/product/projections.md`, beside the Current
 projection's opening balances.
 
-**Not decided.** When cash cannot cover the payments it stops at 0 and the
-loans are still paid down in full, and the shortfall is forgotten; a plan in
-the same position carries the shortfall and repays it from the next inflows.
-The second half of #374 stays open, and is listed in `projections.md` as an
-open question.
+**Not decided here.** When cash cannot cover the payments it stops at 0 and
+the loans are still paid down in full; a plan in the same position carries
+the shortfall and repays it from the next inflows. #532 keeps that ("The
+dashboard does not keep a loan payment cash could not cover"), which settles
+the second half of #374.
 
 **Supersedes.** Nothing written; the engine charged debt service as a rate.
 

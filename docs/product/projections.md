@@ -349,7 +349,8 @@ term. Cash is charged exactly what the schedules paid, for standalone loans
 and the loans behind financed assets alike, so a payment that takes a debt
 down takes the same amount out of cash and net worth changes only by the
 interest. A loan paid off inside the days carried costs nothing after its
-last payment. Recording the balances again never loses an installment: the
+last payment. When cash cannot cover the payments it stops at 0, the loans are
+still paid on their schedule, and nothing unpaid is carried. Recording the balances again never loses an installment: the
 next carry starts from the new record's date, and every due date after it is
 still counted. Income and expenses, growth and transfers are carried by the
 day.
@@ -532,21 +533,15 @@ rather than papering over it.
 
 ## Open questions
 
-- Carrying balances forward never lets cash go below 0: when cash cannot cover
-  the loan payments that fell due, it stops at 0 and the loans are still paid
-  down in full, so net worth rises by what cash could not pay, and the
-  shortfall is forgotten. A projection in the same position flags the month's
-  expenses and carries the shortfall, repaying it from the next inflows. What
-  the dashboard shows instead is not decided (second half of #374). One more
-  thing the carrying does is undecided with it: when cash is short, loan
-  payments are taken before transfers out of cash, the reverse of a
-  projection's month (transfers, then installments). Cash of 10,000, a
-  balloon of 10,000 due in three months and 1,000 a month into an empty ETF
-  at 0%, 182 days on: cash 0, the ETF 0, the debt 0.
+- When cash is short, carrying forward takes loan payments before transfers
+  out of cash, the reverse of a projection's month (transfers, then
+  installments). Cash of 10,000, a balloon of 10,000 due in three months and
+  1,000 a month into an empty ETF at 0%, 182 days on: cash 0, the ETF 0, the
+  debt 0.
 - Carrying forward pays a yearly loan on 1 January, while a projection pays
   it in every twelfth month from the month the loan runs from, so the two can
-  place the same installment in different months. A due day stored on each
-  loan would settle both.
+  place the same installment in different months. #532 decides that a
+  projection pays it on 1 January too; an engine PR implements it.
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
