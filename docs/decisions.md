@@ -10,6 +10,35 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-10 A yearly loan's first, part-year installment is charged part-year interest
+
+**Context.** From today a yearly loan installment falls on 1 January (#526,
+and the entry "A yearly loan installment falls on 1 January", #532). A loan a
+projection takes on after January therefore reaches its first January before
+a full year has run. A loan of 10,000 at 6% taken on in May has run eight
+months by then.
+
+**Decision.** That first installment is charged interest only for the months
+the loan has run, the start month included: 400 for May to December, where a
+full year would be 600. The interest is compounded over the part year on a
+compound loan and is that share of the year's interest on any other. The
+installment amount stays as typed and the term keeps its number of
+installments, so the last one is smaller (2,121.49 instead of 2,373.96).
+Existing debt is unchanged: every 1 January pays a full installment with a
+full year's interest. A loan taken on in January pays its first installment
+the next January, a full period. Decided by the user on 2026-12-10. The rule
+and the example are in `docs/product/projections.md`, "The projection runs
+month by month" and example 25.
+
+**Why.** Charging a full year's interest for eight months would overcharge
+the loan. An interest-only first January would push the loan about eight
+months past its term. Prorating keeps the installment and the term the user
+typed. It matches the rule that a part period pays the interest of the part
+that has run (#524).
+
+**Supersedes.** "Yearly in every twelfth month" in `projections.md`, "The
+projection runs month by month".
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried

@@ -315,8 +315,21 @@ projection stops at its first error").
 A recurring amount is spread evenly over the months it runs: 1,200 a year is
 100 a month. A one-time item is paid in its month, a planned purchase in its
 start month (January when it has none) and a planned sale in its sale month
-(December when it has none); one timed by an age, in the birthday month. A loan's installments fall on its cadence from
-the month it runs from: monthly every month, yearly in every twelfth month.
+(December when it has none); one timed by an age, in the birthday month. A loan's monthly
+installments fall every month from the month it runs from, and weekly ones
+52 a year spread over the months. A yearly installment falls on 1 January.
+Existing debt pays it on every 1 January, the projection's first month
+included when that is a January, and each one is a full installment with a
+full year's interest, as the dashboard's carrying forward pays it. A loan
+the projection takes on, standalone or the loan of an asset it buys, pays
+its first yearly installment on the first 1 January after the month it is
+taken on. That installment is charged interest only for the months the loan
+has run, its start month included: May to December is 8/12 of a year. The
+interest is compounded over the part year on a compound loan and is that
+share of the year's interest on any other. A loan stored without an interest
+type counts as simple. The installment amount stays as typed and the term
+keeps its number of installments, so the last one is smaller. A loan taken
+on in January runs a full year before its first installment.
 
 A year's balances are those at the end of its December; its flows are the sum
 of its months.
@@ -476,7 +489,7 @@ between its balances and the first month it pays, and none is counted twice.
   when it starts "immediately" or on an earlier date that year.
 - A one-time item dated before the start month does not happen.
 - A loan runs from the start month: its installments fall on their cadence
-  from there, and the rest of its term follows on.
+  from there, a yearly one on 1 January, and the rest of its term follows on.
 - Property tax is paid a twelfth a month, so the first year pays for its
   months only.
 - Balances grow from the start month.
@@ -682,6 +695,18 @@ rather than papering over it.
     takes 1,030.40 out of it, and the tax is 30.40. The cost basis falls by
     the same share as the balance, 1,030.40 ÷ 24,399.79 of it, to 21,070.94.
 
+25. **A yearly loan taken on in May.** A plan from May 2027 takes on a loan of
+    10,000 at 6%, paid 2,373.96 a year over 5 years. The 10,000 is paid into cash
+    in May, and nothing is paid in 2027. The first installment, in January
+    2028, is charged 400 of interest, 6% × 8/12 for May to December, and
+    leaves 8,026.04 owed. Full years follow: 6,133.64 owed at the end of 2029,
+    4,127.70 at the end of 2030 and 2,001.40 at the end of 2031. The fifth
+    installment, in January 2032, is the last one and pays 2,121.49. Compound
+    yearly, the first January charges 10,000 × (1.06^(8/12) − 1) = 396.10 and
+    leaves 8,022.14. Had the loan been existing debt in a plan from June 2027,
+    January 2028 would charge a full year of interest, 600, and leave 8,226.04
+    owed. The same holds for the loan of a house bought in May 2027.
+
 ## Open questions
 
 - The Figma frame for the right sidebar's Fees and taxes group also has an
@@ -726,6 +751,9 @@ rather than papering over it.
 
 ## Where this lives in the code
 
+- `simulateLiability` (`src/lib/plan-projection.ts`) pays a loan's
+  installments month by month: a yearly one on 1 January, with the
+  part-year interest of a loan taken on (`partPeriodRate`).
 - `createPlan` (`src/lib/plan-defaults.ts`) and `buildCurrentProjectionPlan`
   (`src/lib/current-projection.ts`) take the copy with `snapshotFinancialData`
   (`src/lib/plan-base.ts`), which also holds `isPlanOutdated`.
