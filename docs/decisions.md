@@ -10,6 +10,41 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-10 A new installment keeps the loan's end month
+
+**Context.** A dated change on a loan can set a new installment from a month
+on (#526, Part 2 block 3). The installment and the end month can then
+disagree: at the new installment the balance reaches 0 before the end month,
+or not by then.
+
+**Decision.** The end month stays and both figures are kept as typed, as on a
+recorded loan (#527). An installment higher than the schedule needs repays the
+loan before its end month. A lower one leaves a larger last payment in the end
+month, and the projection stops there if cash cannot pay it.
+
+**Why.** The end month is a contract date, kept in financial data (see "A
+loan's contract dates live in financial data, plans in a projection"). The
+same two figures on a recorded loan already behave this way, so one rule
+covers both, and a shortfall shows up as the projection's error rather than as
+a silently later end.
+
+## 2026-12-10 An extra repayment lowers the installment and keeps the end month
+
+**Context.** A dated change on a loan can be an extra repayment (#526, Part 2
+block 3). After it the loan either keeps its installment and ends earlier, or
+keeps its end month with a lower installment. Banks offer both; Czech banks
+most often lower the installment by default.
+
+**Decision.** An extra repayment is paid from cash in its month, and the
+installment is recalculated from the lower balance over the months left to the
+same end month, as a new rate already is. There is no per-change choice.
+
+**Why.** The end month is a contract date, and a new rate already keeps it, so
+every change keeps the end month and recalculates the installment. A user who
+wants the loan to end sooner can add a new installment at the old amount from
+the same month, which then repays it early (see "A new installment keeps the
+loan's end month").
+
 ## 2026-12-10 A yearly loan installment falls on 1 January
 
 **Context.** A projection pays a yearly loan in every twelfth month from the
