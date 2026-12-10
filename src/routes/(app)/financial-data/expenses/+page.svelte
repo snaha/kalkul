@@ -7,6 +7,7 @@
 
   import ExpensesEditor from '$lib/components/expenses-editor.svelte'
   import routes from '$lib/routes'
+  import { getFrequencyShortLabel } from '$lib/select-options'
   import { appStore } from '$lib/stores/app.svelte'
 
   const lastUpdatedDate = $derived(appStore.formatLastUpdated())
@@ -20,6 +21,7 @@
         id: a.id,
         label: a.name,
         amount: a.installment_amount ?? 0,
+        frequency: a.installment_frequency ?? 'monthly',
         href: routes.FINANCIAL_DATA_TANGIBLE_ASSETS,
       })),
     ...(appStore.profile.liabilities ?? [])
@@ -28,6 +30,7 @@
         id: l.id,
         label: l.name,
         amount: l.installment_amount,
+        frequency: l.installment_frequency,
         href: routes.FINANCIAL_DATA_LIABILITIES,
       })),
   ])
@@ -60,7 +63,10 @@
       >
         <span class="flex-1 truncate text-base font-medium">{installment.label}</span>
         <span class="shrink-0 text-sm text-destructive">
-          -{appStore.formatCurrency(installment.amount)}
+          -{appStore.formatCurrency(installment.amount)} / {getFrequencyShortLabel(
+            $_,
+            installment.frequency,
+          )}
         </span>
         <ArrowRight class="size-4 shrink-0 text-muted-foreground" />
       </a>
