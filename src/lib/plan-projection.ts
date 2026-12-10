@@ -650,14 +650,18 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
   }
 }
 
-export function investmentToTemporal(investment: ProfileInvestment): CashFlowTemporal {
+export function investmentToTemporal(
+  investment: ProfileInvestment,
+  imported = false,
+): CashFlowTemporal {
   // An investment without timing behaves like one held from day one and never
-  // sold, which is what the engine did before planned timing existed.
+  // sold, which is what the engine did before planned timing existed. An
+  // imported investment is already held: a start on it is not read.
   return {
-    start: investment.start ?? 'immediately',
-    start_year: investment.start_year,
-    start_month: investment.start_month,
-    start_age: investment.start_age,
+    start: imported ? 'immediately' : (investment.start ?? 'immediately'),
+    start_year: imported ? undefined : investment.start_year,
+    start_month: imported ? undefined : investment.start_month,
+    start_age: imported ? undefined : investment.start_age,
     end: investment.exit ?? 'never',
     end_year: investment.exit_year,
     end_month: investment.exit_month,
@@ -666,14 +670,15 @@ export function investmentToTemporal(investment: ProfileInvestment): CashFlowTem
   }
 }
 
-function tangibleToTemporal(asset: ProfileTangibleAsset): CashFlowTemporal {
+function tangibleToTemporal(asset: ProfileTangibleAsset, imported: boolean): CashFlowTemporal {
   // Mirrors investmentToTemporal: an asset without timing is owned from day
   // one and never sold, which is what the engine did before planned timing.
+  // An imported asset is already owned: a purchase on it is not read.
   return {
-    start: asset.purchase ?? 'immediately',
-    start_year: asset.purchase_year,
-    start_month: asset.purchase_month,
-    start_age: asset.purchase_age,
+    start: imported ? 'immediately' : (asset.purchase ?? 'immediately'),
+    start_year: imported ? undefined : asset.purchase_year,
+    start_month: imported ? undefined : asset.purchase_month,
+    start_age: imported ? undefined : asset.purchase_age,
     end: asset.sale ?? 'never',
     end_year: asset.sale_year,
     end_month: asset.sale_month,
@@ -1156,7 +1161,8 @@ export interface TransferSummary {
  */
 export function summarizeTransfer(
   transfer: Transfer,
-  plan: Pick<Portfolio, 'start_date' | 'end_date' | 'inflation_rate' | 'investments'>,
+  plan: Pick<Portfolio, 'start_date' | 'end_date' | 'inflation_rate' | 'investments'> &
+    Partial<Pick<Portfolio, 'base'>>,
   birthDate: string | undefined,
 ): TransferSummary {
   const birth = birthOf(birthDate)
@@ -1166,8 +1172,12 @@ export function summarizeTransfer(
   const source = plan.investments.find((i) => i.id === transfer.from_asset_id)
   // Held since the same year the engine counts from: the plan start, or a
   // later planned purchase (`assetWindows` in `getYearlyPlanProjection`).
+  const imported = plan.base?.investments.some((i) => i.id === source?.id) ?? false
   const boughtYear = source
-    ? Math.max(resolveStartYear(investmentToTemporal(source), startYear, birth), startYear)
+    ? Math.max(
+        resolveStartYear(investmentToTemporal(source, imported), startYear, birth),
+        startYear,
+      )
     : startYear
   let occurrences = 0
   let nominalTotal = DECIMAL_0
@@ -1391,14 +1401,23 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
   // One map for both kinds: investments and tangible assets share the planned
   // buy/sell machinery, so the transfer loop guards them with the same check.
   const planStartsAt = monthIndex(startYear, Number(plan.start_date.slice(5, 7)))
+  // An investment or tangible asset the plan was created with is already
+  // held, from the plan's first month, however the plan has edited it since.
+  const heldInvestmentIds = new Set(plan.base.investments.map((i) => i.id))
+  const ownedAssetIds = new Set(plan.base.tangible_assets.map((a) => a.id))
   const assetWindows = new Map<string, PlannedWindow>([
     ...investments.map((i): [string, PlannedWindow] => [
       i.id,
-      plannedWindow(investmentToTemporal(i), startYear, planStartsAt, birth),
+      plannedWindow(
+        investmentToTemporal(i, heldInvestmentIds.has(i.id)),
+        startYear,
+        planStartsAt,
+        birth,
+      ),
     ]),
     ...tangibleAssets.map((a): [string, PlannedWindow] => [
       a.id,
-      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth),
+      plannedWindow(tangibleToTemporal(a, ownedAssetIds.has(a.id)), startYear, planStartsAt, birth),
     ]),
   ])
 
@@ -1411,36 +1430,37 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
     )
 
   const planEndsAt = monthIndex(endYear, 12)
-  // A standalone loan runs from the month of its planned start (the plan's
-  // first month when unset or earlier) to the month of its planned pay-off
-  // (its whole term when unset). A liability the plan was created with is
-  // debt the user already carries: a pay-off dated before the month it begins
-  // here settles it in that month.
+  // A liability the plan was created with is debt the user already carries,
+  // however the plan has edited it since: it is owed from the plan's first
+  // month, a start on it is not read, and a pay-off dated before that month
+  // settles it there. Any other is a loan the plan takes on, which runs from
+  // the month of its planned start (the plan's first month when unset or
+  // earlier). Either is settled in the month of a planned pay-off (its whole
+  // term when unset).
   const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
-    const firstAt = Math.max(liabilityStartsAt(liability, birth) ?? planStartsAt, planStartsAt)
+    const existing = currentDebtIds.has(liability.id)
+    const plannedAt = existing ? undefined : liabilityStartsAt(liability, birth)
+    const firstAt = Math.max(plannedAt ?? planStartsAt, planStartsAt)
     const payOffAt = liabilityPayOffAt(liability)
-    const settleAt =
-      payOffAt !== undefined && currentDebtIds.has(liability.id)
-        ? Math.max(payOffAt, firstAt)
-        : payOffAt
+    const settleAt = payOffAt !== undefined && existing ? Math.max(payOffAt, firstAt) : payOffAt
     return {
       liability,
+      existing,
       firstAt,
       settleAt,
       schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
     }
   })
   // The month each loan the plan takes on pays its principal into cash (#322):
-  // that is new money, whereas a liability the plan was created with is debt
-  // the user already carries, so that money is already in today's balances,
-  // however the plan has edited it since. A start before the plan pays in at
-  // plan start. A planned pay-off before that start means the schedule above
-  // never goes live, so nothing is borrowed either.
+  // that is new money, whereas the money of existing debt is already in
+  // today's balances. A start before the plan pays in at plan start. A planned
+  // pay-off before that start means the schedule above never goes live, so
+  // nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
   const borrowedByMonth = new Map<number, Decimal>()
-  for (const { liability, firstAt, settleAt } of standaloneLoans) {
-    if (currentDebtIds.has(liability.id)) continue
+  for (const { liability, existing, firstAt, settleAt } of standaloneLoans) {
+    if (existing) continue
     if (settleAt !== undefined && settleAt < firstAt) continue
     const soFar = borrowedByMonth.get(firstAt) ?? DECIMAL_0
     borrowedByMonth.set(firstAt, soFar.plus(new Decimal(liability.outstanding_balance)))

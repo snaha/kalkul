@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
+import { planRangeOf } from '$lib/plan-range'
 import {
+  type TangibleAssetTiming,
   type TangibleAssetUI,
   financedAmount,
   seededDownPayment,
+  storedPurchase,
   tangibleAssetComplete,
+  tangibleAssetTimingValid,
   toStoredTangibleAsset,
 } from '$lib/tangible-asset-form'
 
@@ -130,5 +134,68 @@ describe('tangibleAssetComplete', () => {
     expect(tangibleAssetComplete({ ...financed, ...none, installment_amount: 50 })).toBe(true)
     expect(tangibleAssetComplete({ ...financed, ...none, remaining_term: 1 })).toBe(true)
     expect(tangibleAssetComplete({ ...base, ...none, value: 1000 })).toBe(true)
+  })
+})
+
+describe('an imported asset has no purchase', () => {
+  // A plan from September 2026 to 2040, for someone born in March 1980.
+  const range = planRangeOf(
+    { start_date: '2026-09-01', end_date: '2040-01-01' },
+    new Date(1980, 2, 15),
+  )
+  const timing = (overrides: Partial<TangibleAssetTiming> = {}): TangibleAssetTiming => ({
+    purchase: 'immediately',
+    purchase_year: undefined,
+    purchase_month: undefined,
+    purchase_age: undefined,
+    sale: 'never',
+    sale_year: undefined,
+    sale_month: undefined,
+    sale_age: undefined,
+    ...overrides,
+  })
+  // A purchase stored on an imported asset, after the plan's last year.
+  const stale = timing({ purchase: 'at_specific_date', purchase_year: 2090, purchase_month: 1 })
+
+  it('a purchase left on an imported asset does not block saving', () => {
+    expect(tangibleAssetTimingValid(range, stale)).toBe(false)
+    expect(tangibleAssetTimingValid(range, stale, true)).toBe(true)
+    expect(tangibleAssetTimingValid(range, timing({ purchase: 'when_age_is' }), true)).toBe(true)
+  })
+
+  it('an asset added in the plan needs a complete purchase within the plan', () => {
+    expect(tangibleAssetTimingValid(range, timing())).toBe(true)
+    expect(tangibleAssetTimingValid(range, timing({ purchase: 'at_specific_date' }))).toBe(false)
+    const in2030 = timing({ purchase: 'at_specific_date', purchase_year: 2030, purchase_month: 6 })
+    expect(tangibleAssetTimingValid(range, in2030)).toBe(true)
+  })
+
+  it('the sale of an imported asset is checked', () => {
+    expect(tangibleAssetTimingValid(range, timing({ sale: 'at_specific_date' }), true)).toBe(false)
+    const before = timing({ sale: 'at_specific_date', sale_year: 2020, sale_month: 1 })
+    expect(tangibleAssetTimingValid(range, before, true)).toBe(false)
+    const in2030 = timing({ sale: 'at_specific_date', sale_year: 2030, sale_month: 6 })
+    expect(tangibleAssetTimingValid(range, in2030, true)).toBe(true)
+  })
+
+  it('saving an imported asset drops a purchase it still carries', () => {
+    expect(storedPurchase(stale, true)).toEqual({})
+    expect(storedPurchase(timing({ purchase: 'now' }), true)).toEqual({})
+  })
+
+  it('an asset added in the plan stores its purchase', () => {
+    expect(storedPurchase(stale, false)).toEqual({
+      purchase: 'at_specific_date',
+      purchase_year: 2090,
+      purchase_month: 1,
+      purchase_age: undefined,
+    })
+    expect(storedPurchase(timing({ purchase: 'when_age_is', purchase_age: 50 }), false)).toEqual({
+      purchase: 'when_age_is',
+      purchase_year: undefined,
+      purchase_month: undefined,
+      purchase_age: 50,
+    })
+    expect(storedPurchase(timing(), false)).toEqual({})
   })
 })

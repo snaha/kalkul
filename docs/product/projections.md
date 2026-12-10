@@ -101,6 +101,11 @@ one fact: whether the liability's id is in `base.liabilities`. Never by dates
 or names. A new loan pays its balance into cash in the month it starts; existing
 debt pays nothing in, however the plan has edited it since.
 
+Existing debt has no start. It is owed from the projection's first month, its
+dialog offers no Start, and a start stored on the plan's copy of it is not
+read. Saving the dialog drops such a start (`storedLiabilityStart` in
+`src/lib/liability-form.ts`).
+
 ### The liabilities breakdown lists every loan
 
 A projection's per-year liabilities breakdown (`liabilitiesByItem`, the plan
@@ -223,7 +228,9 @@ added in the plan whose down payment covers the whole price says so beside the d
 investment may be saved empty, to be fed by transfers, and cash may be 0.
 
 Balances and values are as of the projection's start. A field that is not
-shown keeps whatever the item stores. An imported item is not renamed in a
+shown keeps whatever the item stores, except the Start of an imported
+investment or liability and the Purchase of an imported tangible asset, which
+saving the dialog drops. An imported item is not renamed in a
 projection: its name is the one financial data gives it. An item added in the
 plan keeps the name and its start or purchase, with the same sections: Fees for an investment,
 Financing details (financed), Value & tax and Sale for a tangible asset, Pay-off & interest for a
@@ -254,6 +261,20 @@ start: the Initial value, the Status (Fully owned or Financed) and, when
 financed, the Outstanding balance, which is edited directly. Editing the
 value does not change the balance, so an asset owing more than it is worth
 keeps its balance.
+
+An imported asset has no purchase date. It is owned, and its loan runs, from
+the projection's first month, and nothing leaves cash for it. A purchase
+stored on the plan's copy of it is not read and does not stop the dialog
+saving; saving the dialog drops it (`storedPurchase` in
+`src/lib/tangible-asset-form.ts`). A sale date is read: selling an imported
+asset is a plan edit.
+
+An imported investment is already held in the same way: it is held from the
+projection's first month and nothing leaves cash for it. A start stored on the
+plan's copy of it is not read, does not stop the dialog saving, and is dropped
+when the dialog saves (`storedInvestmentStart` in `src/lib/investment-form.ts`).
+A transfer's preview counts the years it has been held from the projection's
+start.
 
 An asset an MCP tool wrote into a plan with a balance but no down payment
 opens at the price less the balance owed. Financial data does not store a
@@ -374,8 +395,8 @@ between its balances and the first month it pays, and none is counted twice.
   when it starts "immediately" or on an earlier date that year.
 - A one-time item dated before the start month does not happen.
 - A loan runs from the start month: its installments fall on their cadence
-  from there, and the rest of its term follows on. A loan with its own start
-  runs from that month instead, when it is later.
+  from there, and the rest of its term follows on. A loan the plan takes on
+  runs from its own start month instead, when that is later.
 - Property tax is paid a twelfth a month, so the first year pays for its
   months only.
 - Balances grow from the start month.
@@ -549,6 +570,22 @@ rather than papering over it.
     left, pays its installment in June 2026. Its term runs out in December
     2026, which settles the 1,000 with half a year's interest: 2026 pays 1,180
     and nothing is owed after. A pay-off in March 2027 changes nothing.
+
+21. **Existing debt has no start.** Financial data holds 1,000 of cash and a
+    loan of 1,000 at 0%, repaid at 250 a year for four years. The plan's copy
+    of the loan carries a start of January 2027. The plan from January 2025
+    owes 750, 500, 250 and then nothing, as it would with no start: nothing is
+    borrowed in 2027 and the debt is never missing from net worth.
+
+22. **An imported asset has no purchase date.** Financial data holds 1,000 of
+    cash and a house worth 5,000, financed, with 1,000 owed at 0%, repaid at
+    250 a year for four years. The plan's copy of the house carries a purchase
+    in January 2027. The plan from January 2025 holds the house at 5,000 from
+    its first year and owes 750, 500, 250 and then nothing; net worth is 5,000
+    every year. Nothing is flagged in 2027 and no down payment leaves cash.
+    A fund of 1,000 at 0% from financial data, whose plan copy carries a start
+    in January 2027, is held at 1,000 from 2025 and cash stays at 1,000. Added
+    in the plan instead, the fund is bought in January 2027 and cash drops to 0.
 
 ## Open questions
 

@@ -5,6 +5,7 @@ import {
   liabilityTimingValid,
   payOffBeforeStart,
   payOffWithinPlan,
+  storedLiabilityStart,
 } from '$lib/liability-form'
 import { planRangeOf } from '$lib/plan-range'
 
@@ -125,6 +126,59 @@ describe('payOffBeforeStart', () => {
     expect(payOffBeforeStart(range, payOff(2026, 9))).toBe(false)
     const noAge = { start: 'when_age_is' as const }
     expect(payOffBeforeStart(range, { ...payOff(2027, 3), ...noAge })).toBe(false)
+  })
+})
+
+describe('existing debt has no start', () => {
+  // A start stored on existing debt, after the plan's last year.
+  const staleStart = { start: 'at_specific_date' as const, start_year: 2090, start_month: 1 }
+  const stale = timing(staleStart)
+
+  test('a start left on existing debt does not block saving', () => {
+    expect(liabilityTimingValid(range, stale)).toBe(false)
+    expect(liabilityTimingValid(range, stale, true)).toBe(true)
+    expect(liabilityTimingValid(range, timing({ start: 'when_age_is' }), true)).toBe(true)
+  })
+
+  test("its pay-off is checked against the plan's first month", () => {
+    expect(liabilityTimingValid(range, { ...payOff(2026, 8), ...staleStart }, true)).toBe(false)
+    expect(liabilityTimingValid(range, { ...payOff(2026, 9), ...staleStart }, true)).toBe(true)
+  })
+
+  test('its pay-off is not checked against a start left on it', () => {
+    const fromJuly = { start: 'at_specific_date' as const, start_year: 2027, start_month: 7 }
+    const paidOffInMarch = { ...payOff(2027, 3), ...fromJuly }
+    expect(payOffBeforeStart(range, paidOffInMarch)).toBe(true)
+    expect(payOffBeforeStart(range, paidOffInMarch, true)).toBe(false)
+    expect(liabilityTimingValid(range, paidOffInMarch)).toBe(false)
+    expect(liabilityTimingValid(range, paidOffInMarch, true)).toBe(true)
+  })
+
+  test('saving existing debt drops a start it still carries', () => {
+    expect(storedLiabilityStart(stale, true)).toEqual({})
+    expect(storedLiabilityStart(timing({ start: 'now' }), true)).toEqual({})
+  })
+
+  test('a loan the plan takes on stores its start', () => {
+    expect(storedLiabilityStart(stale, false)).toEqual({
+      start: 'at_specific_date',
+      start_year: 2090,
+      start_month: 1,
+      start_age: undefined,
+    })
+    expect(storedLiabilityStart(timing({ start: 'when_age_is', start_age: 50 }), false)).toEqual({
+      start: 'when_age_is',
+      start_year: undefined,
+      start_month: undefined,
+      start_age: 50,
+    })
+    expect(storedLiabilityStart(timing({ start: 'now' }), false)).toEqual({
+      start: 'now',
+      start_year: undefined,
+      start_month: undefined,
+      start_age: undefined,
+    })
+    expect(storedLiabilityStart(timing(), false)).toEqual({})
   })
 })
 

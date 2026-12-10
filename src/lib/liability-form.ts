@@ -1,6 +1,11 @@
 import { liabilityStartsAt, monthIndex } from '$lib/plan-projection'
 import { type PlanRange, timingWithinPlan } from '$lib/plan-range'
-import { type CashFlowStart, type LiabilityPayOff, timingComplete } from '$lib/schemas'
+import {
+  type CashFlowStart,
+  type LiabilityPayOff,
+  type ProfileLiability,
+  timingComplete,
+} from '$lib/schemas'
 
 /** When a loan starts and is paid off, as the plan's liability dialog holds it. */
 export interface LiabilityTiming {
@@ -35,10 +40,15 @@ export function payOffWithinPlan(range: PlanRange, f: PayOffTiming): boolean {
 /**
  * Whether a pay-off date falls before the month the loan starts in: the month
  * of a start date, the birthday month of a start age, the current month for
- * 'now'. False while the pay-off or the start has no date.
+ * 'now'. False while the pay-off or the start has no date, and for existing
+ * debt, which has no start.
  */
-export function payOffBeforeStart(range: PlanRange, f: LiabilityTiming): boolean {
-  if (f.pay_off !== 'at_specific_date') return false
+export function payOffBeforeStart(
+  range: PlanRange,
+  f: LiabilityTiming,
+  existingDebt = false,
+): boolean {
+  if (existingDebt || f.pay_off !== 'at_specific_date') return false
   if (f.pay_off_year === undefined || f.pay_off_month === undefined) return false
   const birth =
     range.birthYear === undefined
@@ -53,14 +63,44 @@ export function payOffBeforeStart(range: PlanRange, f: LiabilityTiming): boolean
  * plan (docs/product/projections.md, "A loan follows its start and pay-off
  * month"). A start has to fall by the plan's last year, and a pay-off on a
  * date needs its year and month, has to pass `payOffWithinPlan` and cannot be
- * before the loan's start month.
+ * before the loan's start month. Existing debt has no start: one left on it
+ * is not checked.
  */
-export function liabilityTimingValid(range: PlanRange, f: LiabilityTiming): boolean {
+export function liabilityTimingValid(
+  range: PlanRange,
+  f: LiabilityTiming,
+  existingDebt = false,
+): boolean {
   const startValid =
-    timingComplete(f.start, f.start_year, f.start_month, f.start_age) &&
-    timingWithinPlan(range, 'start', f.start, f.start_year, f.start_age)
+    existingDebt ||
+    (timingComplete(f.start, f.start_year, f.start_month, f.start_age) &&
+      timingWithinPlan(range, 'start', f.start, f.start_year, f.start_age))
   const payOffComplete =
     f.pay_off !== 'at_specific_date' ||
     (f.pay_off_year !== undefined && f.pay_off_month !== undefined)
-  return startValid && payOffComplete && payOffWithinPlan(range, f) && !payOffBeforeStart(range, f)
+  return (
+    startValid &&
+    payOffComplete &&
+    payOffWithinPlan(range, f) &&
+    !payOffBeforeStart(range, f, existingDebt)
+  )
+}
+
+type StartTiming = Pick<LiabilityTiming, 'start' | 'start_year' | 'start_month' | 'start_age'>
+
+/**
+ * The start fields a saved loan stores: none for existing debt or for
+ * 'immediately', which the engine reads from an absent start.
+ */
+export function storedLiabilityStart(
+  f: StartTiming,
+  existingDebt: boolean,
+): Partial<Pick<ProfileLiability, keyof StartTiming>> {
+  if (existingDebt || f.start === 'immediately') return {}
+  return {
+    start: f.start,
+    start_year: f.start === 'at_specific_date' ? f.start_year : undefined,
+    start_month: f.start === 'at_specific_date' ? f.start_month : undefined,
+    start_age: f.start === 'when_age_is' ? f.start_age : undefined,
+  }
 }
