@@ -369,9 +369,9 @@ const COMPOUNDING_PERIODS_PER_YEAR: Record<'daily' | 'monthly' | 'yearly', numbe
  * installments-per-year); `months` divides accordingly so an 18-month, monthly
  * loan pays off 18 times rather than 216.
  *
- * The result may be fractional (e.g. 18 months of monthly = 1.5 years) — the
- * caller's per-period loop already handles a fractional period count by
- * stopping when `periodsRemaining <= 0` and issuing a final balloon.
+ * The result may be fractional (18 months of yearly installments is 1.5
+ * periods); `simulateLiability` settles the part period in the month the term
+ * ends.
  */
 function remainingTermPeriods(
   remainingTerm: number,
@@ -508,8 +508,8 @@ export function termYearsForLoan(
  *
  * Exported so `current-values.ts` counts the same periods the projection does.
  * `simulateLiability` keeps the unrounded count: a term of 18 months on a
- * yearly cadence is a genuine 1.5 periods there, cleared by a balloon on the
- * fractional final period.
+ * yearly cadence is a genuine 1.5 periods there, settled in the month the term
+ * ends.
  */
 export function remainingInstallmentPeriods(liability: ProfileLiability): number {
   return Math.round(
@@ -523,8 +523,8 @@ export function remainingInstallmentPeriods(liability: ProfileLiability): number
 
 /**
  * Interest a balance earns over `partPeriod` of an installment period (0 to 1)
- * at that period's rate: a share of it on simple interest, compounded
- * otherwise, as `periodRate` reads the loan.
+ * at that period's rate: compounded on a compound loan, a share of it on any
+ * other, interest options not set included.
  */
 function partPeriodInterest(
   balance: Decimal,
@@ -534,11 +534,14 @@ function partPeriodInterest(
 ): Decimal {
   if (!(partPeriod > 0)) return DECIMAL_0
   const rate =
-    liability.interest_type === 'simple'
-      ? periodRate.mul(partPeriod)
-      : DECIMAL_1.plus(periodRate).pow(partPeriod).minus(DECIMAL_1)
+    liability.interest_type === 'compound'
+      ? DECIMAL_1.plus(periodRate).pow(partPeriod).minus(DECIMAL_1)
+      : periodRate.mul(partPeriod)
   return balance.mul(rate)
 }
+
+/** How close to a whole number a period count is read as one. */
+const WHOLE_PERIOD_TOLERANCE = 1e-9
 
 function simulateLiability(
   liability: ProfileLiability,
@@ -564,6 +567,10 @@ function simulateLiability(
     periodsPerYear,
   )
   let periodsPaid = 0
+  // The month the term ends in. A term that is not a whole number of periods
+  // ends there, with the interest of its part period.
+  const termEndAt =
+    firstAt + Math.ceil((periodsRemaining * 12) / periodsPerYear - WHOLE_PERIOD_TOLERANCE) - 1
 
   const outstandingByYear = new Map<number, Decimal>()
   const paidByMonth = new Map<number, Decimal>()
@@ -578,25 +585,21 @@ function simulateLiability(
       const due = Math.floor(((at - firstAt + 1) * periodsPerYear) / 12)
       for (; periodsPaid < due; periodsPaid++) {
         if (periodsRemaining <= 0 || balance.lessThanOrEqualTo(0)) continue
+        // A part period left is settled in the month the term ends.
+        if (periodsRemaining < 1 - WHOLE_PERIOD_TOLERANCE) break
         const interest = balance.mul(installmentPeriodInterestRate)
         const grossDue = balance.plus(interest)
-        // Final scheduled installment: pay whatever is owed so the loan reaches
-        // zero at the end of `remaining_term`. Without this balloon, slightly
-        // under-amortizing inputs leave a residual balance that lingers forever.
-        // `<= 1` rather than `=== 1` because the count can be fractional (a
-        // months term with a yearly cadence: 18 months -> 1.5 periods), and a
-        // fractional countdown never lands exactly on 1.
-        const isLastPeriod = periodsRemaining <= 1
+        // The final whole period pays whatever is owed.
+        const isLastPeriod = periodsRemaining <= 1 + WHOLE_PERIOD_TOLERANCE
         const payment = isLastPeriod ? grossDue : Decimal.min(installmentAmount, grossDue)
         balance = Decimal.max(grossDue.minus(payment), DECIMAL_0)
         paid = paid.plus(payment)
         periodsRemaining -= 1
       }
-      // Selling the asset settles the rest of the loan from the proceeds; for a
-      // standalone liability this is a planned pay-off date. Between two
-      // installments the part of the period that has run since the last one
-      // has earned its interest, which is owed with the rest.
-      if (at === settleAt && balance.greaterThan(0)) {
+      // A sale of the asset, a planned pay-off or the end of the term settles
+      // the rest, with the interest of the part period since the last
+      // installment.
+      if ((at === settleAt || at === termEndAt) && balance.greaterThan(0)) {
         const partPeriod = Math.min(
           ((at - firstAt + 1) * periodsPerYear) / 12 - periodsPaid,
           periodsRemaining,
