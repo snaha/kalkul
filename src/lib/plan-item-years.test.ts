@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { snapshotFinancialData } from './plan-base'
-import { activeYearsOfItem } from './plan-item-years'
+import { activeYearsOfItem, holdingShareOfItem } from './plan-item-years'
 import { projectPlan } from './plan-projection'
 import type { Portfolio, Profile } from './schemas'
 
@@ -158,5 +158,48 @@ describe('activeYearsOfItem', () => {
 
   it('gives no years for an id the plan does not have', () => {
     expect([...activeYearsOfItem(projection, 'nothing')]).toEqual([])
+  })
+})
+
+describe('holdingShareOfItem', () => {
+  // 3,000 in the ETF beside 1,000 in bonds, neither growing.
+  const two: Profile = {
+    ...profile,
+    investments: [
+      { id: 'etf', name: 'ETF', balance: 3000, apy: 0 },
+      { id: 'bonds', name: 'Bonds', balance: 1000, apy: 0 },
+    ],
+    transfers: [],
+  }
+  const base = snapshotFinancialData(two)
+  const years = projectPlan({ ...plan, ...base, base } as Portfolio, two).years
+
+  it('gives an investment its part of the investments of each year', () => {
+    const share = holdingShareOfItem(years, 'etf')
+    expect(share?.category).toBe('investments')
+    expect(share?.shareByYear.get(2025)).toBeCloseTo(0.75, 6)
+    expect(holdingShareOfItem(years, 'bonds')?.shareByYear.get(2030)).toBeCloseTo(0.25, 6)
+  })
+
+  it('gives a tangible asset and a loan theirs, and none once they are gone', () => {
+    const boat = holdingShareOfItem(years, 'boat')
+    expect(boat?.category).toBe('tangibleAssets')
+    expect(boat?.shareByYear.get(2025)).toBe(0)
+    expect(boat?.shareByYear.get(2026)).toBe(1)
+    expect(boat?.shareByYear.get(2028)).toBe(0)
+    const loan = holdingShareOfItem(years, 'loan')
+    expect(loan?.category).toBe('liabilities')
+    expect(loan?.shareByYear.get(2025)).toBe(0)
+  })
+
+  it('gives cash the whole of its category', () => {
+    expect(holdingShareOfItem(years, 'cash')).toEqual({
+      category: 'cash',
+      shareByYear: new Map([2025, 2026, 2027, 2028, 2029, 2030].map((year) => [year, 1])),
+    })
+  })
+
+  it('gives nothing for a cash flow', () => {
+    expect(holdingShareOfItem(years, 'salary')).toBeUndefined()
   })
 })

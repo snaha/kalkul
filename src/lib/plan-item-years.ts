@@ -51,3 +51,38 @@ export function activeYearsOfItem(
       .map((p) => p.year),
   )
 }
+
+export type HoldingCategory = 'cash' | 'investments' | 'tangibleAssets' | 'liabilities'
+
+/**
+ * What a held item (cash, an investment, a tangible asset or a loan) is of
+ * its category's total at the end of each year, 0 to 1: the part of that
+ * category's bar the chart keeps coloured while the item is hovered. Cash is
+ * the whole of its category. Undefined for anything else (a cash flow).
+ */
+export function holdingShareOfItem(
+  projection: YearlyProjection[],
+  id: string,
+): { category: HoldingCategory; shareByYear: Map<number, number> } | undefined {
+  if (id === 'cash') {
+    return { category: 'cash', shareByYear: new Map(projection.map((p) => [p.year, 1])) }
+  }
+  const lists = {
+    investments: 'investmentsByItem',
+    tangibleAssets: 'tangibleAssetsByItem',
+    liabilities: 'liabilitiesByItem',
+  } as const
+  for (const category of ['investments', 'tangibleAssets', 'liabilities'] as const) {
+    if (!projection.some((p) => p[lists[category]].some((item) => item.id === id))) continue
+    return {
+      category,
+      shareByYear: new Map(
+        projection.map((p) => {
+          const value = p[lists[category]].find((item) => item.id === id)?.value ?? 0
+          return [p.year, p[category] > 0 ? Math.min(1, value / p[category]) : 0]
+        }),
+      ),
+    }
+  }
+  return undefined
+}
