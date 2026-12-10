@@ -652,14 +652,18 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
   }
 }
 
-export function investmentToTemporal(investment: ProfileInvestment): CashFlowTemporal {
+export function investmentToTemporal(
+  investment: ProfileInvestment,
+  imported = false,
+): CashFlowTemporal {
   // An investment without timing behaves like one held from day one and never
-  // sold, which is what the engine did before planned timing existed.
+  // sold, which is what the engine did before planned timing existed. An
+  // imported investment is already held: a start on it is not read.
   return {
-    start: investment.start ?? 'immediately',
-    start_year: investment.start_year,
-    start_month: investment.start_month,
-    start_age: investment.start_age,
+    start: imported ? 'immediately' : (investment.start ?? 'immediately'),
+    start_year: imported ? undefined : investment.start_year,
+    start_month: imported ? undefined : investment.start_month,
+    start_age: imported ? undefined : investment.start_age,
     end: investment.exit ?? 'never',
     end_year: investment.exit_year,
     end_month: investment.exit_month,
@@ -1441,13 +1445,19 @@ function runPlanProjection(
   // One map for both kinds: investments and tangible assets share the planned
   // buy/sell machinery, so the transfer loop guards them with the same check.
   const planStartsAt = monthIndex(startYear, Number(plan.start_date.slice(5, 7)))
-  // A tangible asset the plan was created with is already owned, from the
-  // plan's first month, however the plan has edited it since.
+  // An investment or tangible asset the plan was created with is already
+  // held, from the plan's first month, however the plan has edited it since.
+  const heldInvestmentIds = new Set(plan.base.investments.map((i) => i.id))
   const ownedAssetIds = new Set(plan.base.tangible_assets.map((a) => a.id))
   const assetWindows = new Map<string, PlannedWindow>([
     ...investments.map((i): [string, PlannedWindow] => [
       i.id,
-      plannedWindow(investmentToTemporal(i), startYear, planStartsAt, birth),
+      plannedWindow(
+        investmentToTemporal(i, heldInvestmentIds.has(i.id)),
+        startYear,
+        planStartsAt,
+        birth,
+      ),
     ]),
     ...tangibleAssets.map((a): [string, PlannedWindow] => [
       a.id,

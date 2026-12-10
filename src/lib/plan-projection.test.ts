@@ -2183,7 +2183,7 @@ describe('projectPlan', () => {
         start_year: 2027,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 5000, investments }))
+    const result = project(makePlan({ investments }), makeProfile({ cash_amount: 5000 }))
     // 2025, 2026: nothing invested yet, cash untouched.
     expect(result[0].investments).toBeCloseTo(0, 6)
     expect(result[1].investments).toBeCloseTo(0, 6)
@@ -2210,7 +2210,7 @@ describe('projectPlan', () => {
         start_month: 3,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 5000, investments }))
+    const result = project(makePlan({ investments }), makeProfile({ cash_amount: 5000 }))
     // Bought in March, it grows from April.
     expect(result[0].cash).toBeCloseTo(4000, 6)
     expect(result[0].investments).toBeCloseTo(1000 * grown(10, 9), 6)
@@ -2233,8 +2233,8 @@ describe('projectPlan', () => {
       },
     ]
     const result = project(
-      makePlan({ start_date: '2025-06-01' }),
-      makeProfile({ cash_amount: 5000, investments }),
+      makePlan({ start_date: '2025-06-01', investments }),
+      makeProfile({ cash_amount: 5000 }),
     )
     expect(result[0].cash).toBeCloseTo(5000, 6)
     expect(result[0].investments).toBeCloseTo(1000, 6)
@@ -2272,7 +2272,7 @@ describe('projectPlan', () => {
         start_year: 2026,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 5000, investments }))
+    const result = project(makePlan({ investments }), makeProfile({ cash_amount: 5000 }))
     // Cash loses the full 1000; 10 % upfront fee means 900 lands in the fund.
     expect(result[1].cash).toBeCloseTo(4000, 6)
     expect(result[1].investments).toBeCloseTo(900, 6)
@@ -2301,10 +2301,10 @@ describe('projectPlan', () => {
 
   it('leaves an investment without timing fields exactly as before', () => {
     const investments: ProfileInvestment[] = [{ id: 'i1', name: 'ETF', balance: 1000, apy: 10 }]
-    const withoutTiming = project(makePlan(), makeProfile({ investments }))
+    const withoutTiming = project(makePlan({ investments }), makeProfile())
     const immediately = project(
-      makePlan(),
-      makeProfile({ investments: [{ ...investments[0], start: 'immediately', exit: 'never' }] }),
+      makePlan({ investments: [{ ...investments[0], start: 'immediately', exit: 'never' }] }),
+      makeProfile(),
     )
     expect(withoutTiming.map((r) => r.investments)).toEqual(immediately.map((r) => r.investments))
     expect(withoutTiming[1].investments).toBeCloseTo(1210, 6)
@@ -2321,7 +2321,7 @@ describe('projectPlan', () => {
         start_year: 2026,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 10, investments }))
+    const result = project(makePlan({ investments }), makeProfile({ cash_amount: 10 }))
     // Reported against the investment, not as a transfer id the sidebar has no
     // row for.
     expect(result[1].insufficientFundAssetIds).toContain('i1')
@@ -2357,7 +2357,10 @@ describe('projectPlan', () => {
         change_over_time: 'none',
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 10_000, investments, transfers }))
+    const result = project(
+      makePlan({ investments }),
+      makeProfile({ cash_amount: 10_000, transfers }),
+    )
     // 2025-2027: dormant, the money stays in cash.
     expect(result[0].investments).toBeCloseTo(0, 6)
     expect(result[0].cash).toBeCloseTo(10_000, 6)
@@ -3663,14 +3666,9 @@ describe('transferBreakdown', () => {
       amount_basis: 'deposit',
     }
     const grossOf = (investment: ProfileInvestment) =>
-      breakdown(
-        sale,
-        makeProfile({
-          cash_amount: 100_000,
-          investments: [investment],
-          birth_date: '1980-01-01',
-        }),
-      ).withdrawn
+      breakdown(sale, makeProfile({ cash_amount: 100_000, birth_date: '1980-01-01' }), {
+        investments: [investment],
+      }).withdrawn
     // Bought at 47 (January 2027) at its balance, grown 24 months at 7 % by
     // the sale: 1 − 1.07^−2 of the gross is gain.
     expect(
@@ -5392,10 +5390,7 @@ describe('a purchase or sale timed by an age', () => {
 
   it('buys in the birthday month', () => {
     const result = project(
-      makePlan(),
-      makeProfile({
-        birth_date: '1965-03-01',
-        cash_amount: 10_000,
+      makePlan({
         investments: [
           {
             id: 'inv1',
@@ -5407,6 +5402,7 @@ describe('a purchase or sale timed by an age', () => {
           },
         ],
       }),
+      makeProfile({ birth_date: '1965-03-01', cash_amount: 10_000 }),
     )
     // Bought in March 2025, it earns from April: nine months.
     expect(result[0].investments).toBeCloseTo(10_000 * 1.12 ** (9 / 12), 6)
@@ -5511,9 +5507,7 @@ describe('the cost basis of an investment (average cost, #495)', () => {
 
   it('takes a later purchase at its balance as paid in', () => {
     const result = project(
-      makePlan(),
-      makeProfile({
-        cash_amount: 10_000,
+      makePlan({
         investments: [
           {
             id: 'inv1',
@@ -5525,6 +5519,9 @@ describe('the cost basis of an investment (average cost, #495)', () => {
             start_month: 1,
           },
         ],
+      }),
+      makeProfile({
+        cash_amount: 10_000,
         transfers: [once('sell', 'inv1', 'cash', 100, 2027, 7, taxed)],
       }),
     )
@@ -5592,6 +5589,34 @@ describe('the cost basis of an investment (average cost, #495)', () => {
     )
     expect(result[1].transferTaxByItem).toEqual([])
     expect(result[1].transfersByItem[0].value).toBeCloseTo(100, 9)
+  })
+})
+
+describe('an imported investment is already held', () => {
+  const fund: ProfileInvestment = { id: 'i1', name: 'Fund', balance: 1000, apy: 0 }
+  const bought2027 = {
+    start: 'at_specific_date' as const,
+    start_year: 2027,
+    start_month: 1,
+  }
+
+  it('ignores a start on an investment the plan was created with', () => {
+    const result = project(
+      makePlan({ investments: [{ ...fund, ...bought2027 }] }),
+      makeProfile({ cash_amount: 1000, investments: [fund] }),
+    )
+    expect(result.map((r) => r.investments)).toEqual([1000, 1000, 1000, 1000, 1000, 1000])
+    expect(result.map((r) => r.cash)).toEqual([1000, 1000, 1000, 1000, 1000, 1000])
+    expect(result.flatMap((r) => r.insufficientFundAssetIds)).toEqual([])
+  })
+
+  it('buys an investment added in the plan on its start date', () => {
+    const result = project(
+      makePlan({ investments: [{ ...fund, ...bought2027 }] }),
+      makeProfile({ cash_amount: 1000 }),
+    )
+    expect(result.map((r) => r.investments)).toEqual([0, 0, 1000, 1000, 1000, 1000])
+    expect(result.map((r) => r.cash)).toEqual([1000, 1000, 0, 0, 0, 0])
   })
 })
 
