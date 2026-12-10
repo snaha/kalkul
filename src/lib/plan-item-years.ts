@@ -1,4 +1,5 @@
 import type { YearlyProjection } from './plan-projection'
+import type { Portfolio } from './schemas'
 
 /**
  * The years of a projection in which an item of the plan is active.
@@ -10,9 +11,26 @@ import type { YearlyProjection } from './plan-projection'
  * An investment, a tangible asset or a loan is always listed, at 0 when it
  * is not there, so it is active in the years it is worth or owes something:
  * at the end of the year or of the one before (a sale or a last installment
- * closes the year at 0), and a loan also in the years it is paid in.
+ * closes the year at 0), and a loan also in the years it is paid in. What
+ * the plan opens with counts as the end of the year before its first, so an
+ * asset sold or emptied within the first year is active in that year.
  */
-export function activeYearsOfItem(projection: YearlyProjection[], id: string): Set<number> {
+export function activeYearsOfItem(
+  projection: YearlyProjection[],
+  id: string,
+  plan?: Pick<Portfolio, 'investments' | 'tangible_assets' | 'liabilities'>,
+): Set<number> {
+  // Held from the start: no purchase or start still to come.
+  const fromStart = (timing: string | undefined) =>
+    timing === undefined || timing === 'immediately' || timing === 'now'
+  const opensWith =
+    (plan?.investments ?? []).some((i) => i.id === id && i.balance > 0) ||
+    (plan?.tangible_assets ?? []).some(
+      (a) => a.id === id && a.value > 0 && fromStart(a.purchase),
+    ) ||
+    (plan?.liabilities ?? []).some(
+      (l) => l.id === id && l.outstanding_balance > 0 && fromStart(l.start),
+    )
   const has = (items: { id: string; value: number }[], held = false) =>
     items.some((item) => item.id === id && (!held || item.value > 0))
   const holds = (p: YearlyProjection | undefined) =>
@@ -28,7 +46,7 @@ export function activeYearsOfItem(projection: YearlyProjection[], id: string): S
             (items) => has(items),
           ) ||
           holds(p) ||
-          holds(projection[i - 1]),
+          (i === 0 ? opensWith : holds(projection[i - 1])),
       )
       .map((p) => p.year),
   )
