@@ -663,14 +663,15 @@ export function investmentToTemporal(investment: ProfileInvestment): CashFlowTem
   }
 }
 
-function tangibleToTemporal(asset: ProfileTangibleAsset): CashFlowTemporal {
+function tangibleToTemporal(asset: ProfileTangibleAsset, imported: boolean): CashFlowTemporal {
   // Mirrors investmentToTemporal: an asset without timing is owned from day
   // one and never sold, which is what the engine did before planned timing.
+  // An imported asset is already owned: a purchase on it is not read.
   return {
-    start: asset.purchase ?? 'immediately',
-    start_year: asset.purchase_year,
-    start_month: asset.purchase_month,
-    start_age: asset.purchase_age,
+    start: imported ? 'immediately' : (asset.purchase ?? 'immediately'),
+    start_year: imported ? undefined : asset.purchase_year,
+    start_month: imported ? undefined : asset.purchase_month,
+    start_age: imported ? undefined : asset.purchase_age,
     end: asset.sale ?? 'never',
     end_year: asset.sale_year,
     end_month: asset.sale_month,
@@ -1388,6 +1389,9 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
   // One map for both kinds: investments and tangible assets share the planned
   // buy/sell machinery, so the transfer loop guards them with the same check.
   const planStartsAt = monthIndex(startYear, Number(plan.start_date.slice(5, 7)))
+  // A tangible asset the plan was created with is already owned, from the
+  // plan's first month, however the plan has edited it since.
+  const ownedAssetIds = new Set(plan.base.tangible_assets.map((a) => a.id))
   const assetWindows = new Map<string, PlannedWindow>([
     ...investments.map((i): [string, PlannedWindow] => [
       i.id,
@@ -1395,7 +1399,7 @@ export function getYearlyPlanProjection(plan: Portfolio, profile: Profile): Year
     ]),
     ...tangibleAssets.map((a): [string, PlannedWindow] => [
       a.id,
-      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth),
+      plannedWindow(tangibleToTemporal(a, ownedAssetIds.has(a.id)), startYear, planStartsAt, birth),
     ]),
   ])
 

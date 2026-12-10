@@ -229,7 +229,8 @@ investment may be saved empty, to be fed by transfers, and cash may be 0.
 
 Balances and values are as of the projection's start. A field that is not
 shown keeps whatever the item stores, except the Start of an imported
-liability, which saving the dialog drops. An imported item is not renamed in a
+liability and the Purchase of an imported tangible asset, which saving the
+dialog drops. An imported item is not renamed in a
 projection: its name is the one financial data gives it. An item added in the
 plan keeps the name and its start or purchase, with the same sections: Fees for an investment,
 Financing details (financed), Value & tax and Sale for a tangible asset, Pay-off & interest for a
@@ -260,6 +261,13 @@ start: the Initial value, the Status (Fully owned or Financed) and, when
 financed, the Outstanding balance, which is edited directly. Editing the
 value does not change the balance, so an asset owing more than it is worth
 keeps its balance.
+
+An imported asset has no purchase date. It is owned, and its loan runs, from
+the projection's first month, and nothing leaves cash for it. A purchase
+stored on the plan's copy of it is not read and does not stop the dialog
+saving; saving the dialog drops it (`storedPurchase` in
+`src/lib/tangible-asset-form.ts`). A sale date is read: selling an imported
+asset is a plan edit.
 
 An asset an MCP tool wrote into a plan with a balance but no down payment
 opens at the price less the balance owed. Financial data does not store a
@@ -548,6 +556,13 @@ rather than papering over it.
     of the loan carries a start of January 2027. The plan from January 2025
     owes 750, 500, 250 and then nothing, as it would with no start: nothing is
     borrowed in 2027 and the debt is never missing from net worth.
+
+21. **An imported asset has no purchase date.** Financial data holds 1,000 of
+    cash and a house worth 5,000, financed, with 1,000 owed at 0%, repaid at
+    250 a year for four years. The plan's copy of the house carries a purchase
+    in January 2027. The plan from January 2025 holds the house at 5,000 from
+    its first year and owes 750, 500, 250 and then nothing; net worth is 5,000
+    every year. Nothing is flagged in 2027 and no down payment leaves cash.
 
 ## Open questions
 

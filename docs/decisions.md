@@ -17,15 +17,25 @@ in a plan. Until that month nothing was owed or paid, and since it is existing
 debt nothing was paid into cash when it began, so net worth was overstated by
 the whole balance in the years before (#458). The dialog for an imported
 liability has not offered Start since the local-override redesign
-(2026-11-13); a start already stored was still read.
+(2026-11-13); a start already stored was still read. A tangible asset copied
+from financial data was in the same position: a purchase date stored on it
+(old data or an MCP tool) made the plan buy it again, and abandon it when the
+down payment was more than the cash, while its dialog hid Purchase and still
+refused to save it.
 
 **Decision.** Debt the user already carries, a liability whose id is in
 `base.liabilities`, is owed from the projection's first month. A start stored
 on the plan's copy of it is not read, does not stop the dialog saving, and is
-dropped when the dialog saves.
+dropped when the dialog saves. The same holds for the purchase of a tangible
+asset whose id is in `base.tangible_assets`: it is owned, and its loan runs,
+from the projection's first month, and nothing leaves cash for it. Its sale
+date is still read.
 
 **Why.** A start says when money is borrowed, and this money was borrowed
-before the plan began.
+before the plan began. A purchase says when an asset is bought, and an
+imported asset was bought before the plan began. Neither dialog shows the
+field, so a stored value is one the user cannot see or change. Selling an
+imported asset is a change the plan makes, so its sale stays.
 
 ## 2026-12-09 A loan follows its start and pay-off month
 

@@ -1921,7 +1921,7 @@ describe('getYearlyPlanProjection', () => {
         purchase_month: 3,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 5000, tangible_assets }))
+    const result = project(makePlan({ tangible_assets }), makeProfile({ cash_amount: 5000 }))
     expect(result[0].cash).toBeCloseTo(4000, 6)
     expect(result[0].tangibleAssets).toBeCloseTo(1000, 6)
     expect(result[0].netWorth).toBeCloseTo(5000, 6)
@@ -2072,7 +2072,7 @@ describe('getYearlyPlanProjection', () => {
         purchase_year: 2027,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 5000, tangible_assets }))
+    const result = project(makePlan({ tangible_assets }), makeProfile({ cash_amount: 5000 }))
     expect(result[0].tangibleAssets).toBeCloseTo(0, 6)
     expect(result[1].cash).toBeCloseTo(5000, 6)
     expect(result[2].tangibleAssets).toBeCloseTo(1000, 6)
@@ -2098,7 +2098,7 @@ describe('getYearlyPlanProjection', () => {
         purchase_year: 2027,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 5000, tangible_assets }))
+    const result = project(makePlan({ tangible_assets }), makeProfile({ cash_amount: 5000 }))
     // Before the purchase neither the asset nor its mortgage exists.
     expect(result[1].tangibleAssets).toBeCloseTo(0, 6)
     expect(result[1].liabilities).toBeCloseTo(0, 6)
@@ -2217,7 +2217,7 @@ describe('getYearlyPlanProjection', () => {
         purchase_year: 2026,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 10, tangible_assets }))
+    const result = project(makePlan({ tangible_assets }), makeProfile({ cash_amount: 10 }))
     expect(result[1].insufficientFundAssetIds).toContain('t1')
     expect(result[1].tangibleAssets).toBeCloseTo(0, 6)
   })
@@ -2241,7 +2241,7 @@ describe('getYearlyPlanProjection', () => {
         purchase_year: 2026,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 10, tangible_assets }))
+    const result = project(makePlan({ tangible_assets }), makeProfile({ cash_amount: 10 }))
     expect(result[1].insufficientFundAssetIds).toContain('t1')
     expect(result[1].tangibleAssets).toBeCloseTo(0, 6)
     expect(result[1].liabilities).toBeCloseTo(0, 6)
@@ -2264,7 +2264,7 @@ describe('getYearlyPlanProjection', () => {
         property_tax_rate: 1,
       },
     ]
-    const result = project(makePlan(), makeProfile({ cash_amount: 10, tangible_assets }))
+    const result = project(makePlan({ tangible_assets }), makeProfile({ cash_amount: 10 }))
     expect(result[1].insufficientFundAssetIds).toContain('t1')
     expect(result[1].totalExpenses).toBeCloseTo(0, 6)
     expect(result[2].totalExpenses).toBeCloseTo(0, 6)
@@ -4840,5 +4840,62 @@ describe('a purchase or sale timed by an age', () => {
     )
     // Bought in March 2025, it earns from April: nine months.
     expect(result[0].investments).toBeCloseTo(10_000 * 1.12 ** (9 / 12), 6)
+  })
+})
+
+describe('an imported asset is already owned', () => {
+  const house: ProfileTangibleAsset = {
+    id: 't1',
+    name: 'House',
+    value: 5000,
+    status: 'financed',
+    outstanding_balance: 1000,
+    installment_frequency: 'yearly',
+    annual_rate: 0,
+    installment_amount: 250,
+    remaining_term: 4,
+  }
+  const bought2027 = {
+    purchase: 'at_specific_date' as const,
+    purchase_year: 2027,
+    purchase_month: 1,
+  }
+
+  it('ignores a purchase date on a financed asset the plan was created with', () => {
+    // docs/product/projections.md, worked example 21.
+    const result = project(
+      makePlan({ tangible_assets: [{ ...house, ...bought2027 }] }),
+      makeProfile({ cash_amount: 1000, tangible_assets: [house] }),
+    )
+    expect(result.map((r) => r.tangibleAssets)).toEqual([5000, 5000, 5000, 5000, 5000, 5000])
+    expect(result.map((r) => r.liabilities)).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => r.cash)).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => r.netWorth)).toEqual([5000, 5000, 5000, 5000, 5000, 5000])
+    expect(result.flatMap((r) => r.insufficientFundAssetIds)).toEqual([])
+  })
+
+  it('ignores a purchase date on a fully owned asset the plan was created with', () => {
+    const owned: ProfileTangibleAsset = {
+      id: 't1',
+      name: 'House',
+      value: 5000,
+      status: 'fully_owned',
+    }
+    const result = project(
+      makePlan({ tangible_assets: [{ ...owned, ...bought2027 }] }),
+      makeProfile({ cash_amount: 1000, tangible_assets: [owned] }),
+    )
+    expect(result.map((r) => r.tangibleAssets)).toEqual([5000, 5000, 5000, 5000, 5000, 5000])
+    expect(result.map((r) => r.cash)).toEqual([1000, 1000, 1000, 1000, 1000, 1000])
+    expect(result.flatMap((r) => r.insufficientFundAssetIds)).toEqual([])
+  })
+
+  it('buys an asset added in the plan on its purchase date', () => {
+    const result = project(
+      makePlan({ tangible_assets: [{ ...house, ...bought2027 }] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(result.map((r) => r.tangibleAssets)).toEqual([0, 0, 5000, 5000, 5000, 5000])
+    expect(result.map((r) => r.liabilities)).toEqual([0, 0, 750, 500, 250, 0])
   })
 })
