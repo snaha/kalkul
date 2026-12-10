@@ -251,6 +251,26 @@
   const shortIds = $derived(
     new Set(error ? [error.sourceId, error.item.assetId ?? error.item.id] : []),
   )
+  // The alert at the top of a dialog whose item the error names. The name of
+  // the item the dialog is for is plain text; the other one closes the dialog
+  // and opens its own.
+  function closeItemDialogs() {
+    transferDialogOpen = false
+    editDialogOpen = false
+    assetDialogOpen = false
+    liabilityDialogOpen = false
+    cashDialogOpen = false
+  }
+  const linksFrom = (self: string | undefined) => (id: string) => {
+    const open = id === self ? undefined : itemOpeners.get(id)
+    return (
+      open &&
+      (() => {
+        closeItemDialogs()
+        open()
+      })
+    )
+  }
   const errorText = $derived(error ? missingFundsText($_, $locale ?? undefined, error) : undefined)
 
   // The amount of a cash flow as entered: a rate for a recurring one
@@ -454,6 +474,14 @@
   }
 </script>
 
+<!-- Figma 1612:39046 and 1612:36838: a dialog opened for the balance that ran
+     short or for what it could not cover starts with the alert. -->
+{#snippet missingFunds(self: string | undefined)}
+  {#if error && self !== undefined && shortIds.has(self)}
+    <MissingFunds {error} opener={linksFrom(self)} />
+  {/if}
+{/snippet}
+
 {#if plan}
   {#if outdated}
     <div role="status" class="flex items-center gap-2 border-b bg-notice p-2.5 text-sm font-medium">
@@ -622,6 +650,7 @@
         onOpenChange={(v) => (transferDialogOpen = v)}
         initial={transferDialogInitial}
         plan={savedPlan}
+        opener={linksFrom(transferDialogInitial?.id)}
       />
 
       <!-- Cash-flow edit dialog -->
@@ -631,7 +660,9 @@
         kind={editDialogKind}
         initial={editDialogInitial}
         plan={savedPlan}
-      />
+      >
+        {#snippet alert()}{@render missingFunds(editDialogInitial?.id)}{/snippet}
+      </CashFlowEditDialog>
 
       <!-- Add asset type picker -->
       <AddAssetDialog
@@ -646,7 +677,9 @@
         onOpenChange={(v) => (assetDialogOpen = v)}
         target={assetDialogTarget}
         plan={savedPlan}
-      />
+      >
+        {#snippet alert()}{@render missingFunds(assetDialogTarget.initial?.id)}{/snippet}
+      </AssetEditDialog>
 
       <!-- Liability edit dialog -->
       <LiabilityEditDialog
@@ -654,14 +687,18 @@
         onOpenChange={(v) => (liabilityDialogOpen = v)}
         initial={liabilityDialogInitial}
         plan={savedPlan}
-      />
+      >
+        {#snippet alert()}{@render missingFunds(liabilityDialogInitial?.id)}{/snippet}
+      </LiabilityEditDialog>
 
       <!-- Cash edit dialog -->
       <CashEditDialog
         bind:open={cashDialogOpen}
         onOpenChange={(v) => (cashDialogOpen = v)}
         plan={savedPlan}
-      />
+      >
+        {#snippet alert()}{@render missingFunds('cash')}{/snippet}
+      </CashEditDialog>
     {/if}
 
     <!-- Hover tooltip - at page level to allow overlaying sidebars -->

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
+
   import * as Dialog from '$lib/components/ui/dialog'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
 
@@ -8,9 +10,10 @@
     open: boolean
     onOpenChange: (open: boolean) => void
     plan: PortfolioStore
+    alert?: Snippet
   }
 
-  let { open = $bindable(), onOpenChange, plan }: Props = $props()
+  let { open = $bindable(), onOpenChange, plan, alert }: Props = $props()
 
   function close() {
     onOpenChange(false)
@@ -22,7 +25,7 @@
     {#if open}
       <!-- `{#if open}` re-mounts the form per opening, so it seeds from the
            current balances without `$effect` ordering games. -->
-      <CashEditForm {plan} onClose={close} />
+      <CashEditForm {plan} onClose={close} {alert} />
     {/if}
   </Dialog.Content>
 </Dialog.Root>

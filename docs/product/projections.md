@@ -408,8 +408,14 @@ of its months.
   place of the year's figures.
 - Those years can still be selected. The right sidebar then shows the
   message in place of its three sections.
-- The dialog of a transfer the projection stops at shows the message as an
-  alert at its top.
+- A dialog opened for the source or the item starts with the message as an
+  alert, above the local override notice: the cash dialog when cash ran
+  short, an investment's when it ran short or could not be bought, a tangible
+  asset's when its purchase, its loan or its property tax could not be paid,
+  a liability's, an expense's and a transfer's. The name of the item the
+  dialog is for is plain text; the other name closes the dialog and opens its
+  own. A transfer's dialog works the alert out from its own values, so it
+  goes away once they can be covered; the others show the plan as saved.
 - A dashboard thumbnail draws the bars up to the stop and leaves the rest of
   the plan's years empty. The MCP tool `get_projection` returns the error
   with the years before it.

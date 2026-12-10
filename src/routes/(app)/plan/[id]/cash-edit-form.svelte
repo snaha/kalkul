@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { _ } from 'svelte-i18n'
 
   import X from '@lucide/svelte/icons/x'
@@ -15,11 +16,13 @@
   interface Props {
     plan: PortfolioStore
     onClose: () => void
+    /** The "Missing funds" alert, when cash is what ran short. */
+    alert?: Snippet
   }
 
   const uid = $props.id()
 
-  let { plan, onClose }: Props = $props()
+  let { plan, onClose, alert }: Props = $props()
 
   // The cash this plan opens with. Edits land on the plan; financial data is
   // never written from here. Seeded synchronously at mount; the parent
@@ -49,6 +52,9 @@
 </Dialog.Header>
 
 <div class="flex flex-col gap-4 p-4">
+  <!-- Figma 1612:39046: above the notice. -->
+  {@render alert?.()}
+
   <!-- Figma 1541:33061. A plan's cash is always copied from financial data, so
        it is a local override like any imported item. -->
   <LocalOverrideNotice />
