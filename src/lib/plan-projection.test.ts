@@ -4087,6 +4087,148 @@ describe('liability start and pay-off', () => {
   })
 })
 
+describe('dated changes to a loan', () => {
+  // docs/product/projections.md, "Dated changes to a loan". The end month is
+  // the contract's: a new rate and an extra repayment recalculate the
+  // installment over the months left, and a new installment keeps both
+  // figures as typed.
+  const plan = makePlan({ start_date: '2025-01-01', end_date: '2027-01-01' })
+  // 24,000 at 0 %, 1,000 a month for 24 months: it ends in December 2026.
+  const mortgage: ProfileLiability = {
+    id: 'l1',
+    name: 'Mortgage',
+    outstanding_balance: 24000,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 1000,
+    remaining_term: 24,
+    remaining_term_unit: 'months',
+  }
+  const withChanges = (changes: ProfileLiability['changes']) => ({
+    ...plan,
+    liabilities: [{ ...mortgage, changes }],
+  })
+  const profile = makeProfile({ cash_amount: 30000, liabilities: [mortgage] })
+
+  it('a new rate recalculates the installment and keeps the end month', () => {
+    // 12,000 left over 12 months at 12 % (1 % a month): 1,066.19 a month.
+    const years = project(
+      withChanges([{ kind: 'rate', year: 2026, month: 1, annual_rate: 12 }]),
+      profile,
+    )
+    expect(years[0].liabilities).toBe(12000)
+    expect(years[0].totalInstallments).toBe(12000)
+    expect(years[1].totalInstallments).toBeCloseTo(12794.23, 2)
+    expect(years[1].liabilities).toBeCloseTo(0, 6)
+    expect(years[1].cash).toBeCloseTo(5205.77, 2)
+  })
+
+  it('an extra repayment comes out of cash and lowers the installment, keeping the end month', () => {
+    // 18,000 left after June 2025. 6,000 off in July leaves 12,000 over the 18
+    // months to December 2026: 666.67 a month.
+    const years = project(
+      withChanges([{ kind: 'extra_repayment', year: 2025, month: 7, amount: 6000 }]),
+      profile,
+    )
+    expect(years[0].liabilities).toBeCloseTo(8000, 6)
+    expect(years[0].cash).toBeCloseTo(14000, 6)
+    expect(years[1].liabilities).toBeCloseTo(0, 6)
+    expect(years[1].cash).toBeCloseTo(6000, 6)
+  })
+
+  it('an extra repayment larger than the balance pays only what is owed', () => {
+    const years = project(
+      withChanges([{ kind: 'extra_repayment', year: 2025, month: 7, amount: 50000 }]),
+      profile,
+    )
+    // 6,000 of installments, then the 18,000 left.
+    expect(years[0].liabilities).toBe(0)
+    expect(years[0].cash).toBe(6000)
+    expect(years[1].totalInstallments).toBe(0)
+  })
+
+  it('a higher installment repays the loan before its end month', () => {
+    const years = project(
+      withChanges([{ kind: 'installment', year: 2025, month: 7, installment_amount: 2000 }]),
+      profile,
+    )
+    // 18,000 left after June 2025 at 2,000 a month: 6,000 at the end of 2025,
+    // gone by March 2026.
+    expect(years[0].liabilities).toBe(6000)
+    expect(years[0].totalInstallments).toBe(18000)
+    expect(years[1].totalInstallments).toBe(6000)
+  })
+
+  it('a lower installment leaves a larger last payment in the end month', () => {
+    // 500 a month from January 2026 pays 5,500 to November; December pays the
+    // 6,500 left. 17,600 of cash leaves 5,600 for 2026, 100 by December.
+    const changes = [
+      { kind: 'installment' as const, year: 2026, month: 1, installment_amount: 500 },
+    ]
+    const years = project(withChanges(changes), profile)
+    expect(years[1].liabilities).toBe(0)
+    expect(years[1].totalInstallments).toBe(12000)
+
+    const run = stopping(withChanges(changes), { ...profile, cash_amount: 17600 })
+    expect(run.error).toMatchObject({
+      year: 2026,
+      month: 12,
+      sourceId: 'cash',
+      item: { id: 'l1', name: 'Mortgage' },
+    })
+  })
+
+  it('applies changes in date order, whatever order they are listed in', () => {
+    const years = project(
+      withChanges([
+        { kind: 'installment', year: 2026, month: 1, installment_amount: 2000 },
+        { kind: 'extra_repayment', year: 2025, month: 7, amount: 6000 },
+      ]),
+      profile,
+    )
+    // July 2025 recalculates to 666.67 a month, leaving 8,000 at the end of
+    // 2025; 2,000 a month from January repays it by April 2026.
+    expect(years[0].liabilities).toBeCloseTo(8000, 6)
+    expect(years[1].totalInstallments).toBeCloseTo(8000, 6)
+  })
+
+  it('ignores a change in a month the loan does not run', () => {
+    const years = project(
+      withChanges([{ kind: 'extra_repayment', year: 2027, month: 6, amount: 1000 }]),
+      profile,
+    )
+    expect(years.map((y) => y.cash)).toEqual([18000, 6000, 6000])
+  })
+
+  it('applies to the loan behind a financed asset', () => {
+    const house: ProfileTangibleAsset = {
+      id: 'house',
+      name: 'House',
+      value: 0,
+      status: 'financed',
+      outstanding_balance: 24000,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 1000,
+      remaining_term: 24,
+      remaining_term_unit: 'months',
+      value_over_time: 'appreciate',
+      value_rate: 0,
+    }
+    const years = project(
+      {
+        ...plan,
+        tangible_assets: [
+          { ...house, changes: [{ kind: 'extra_repayment', year: 2025, month: 7, amount: 6000 }] },
+        ],
+      },
+      makeProfile({ cash_amount: 30000, tangible_assets: [house] }),
+    )
+    expect(years[0].liabilities).toBeCloseTo(8000, 6)
+    expect(years[0].cash).toBeCloseTo(14000, 6)
+  })
+})
+
 describe('loan installment / term derivation', () => {
   const base = {
     outstanding_balance: 12000,

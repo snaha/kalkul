@@ -112,6 +112,33 @@ carrying the asset's id as `assetId`. A loan stays listed at 0 while it is not
 owed: before a planned purchase, after it is paid off or settled by a sale, and
 when the plan could not afford the purchase.
 
+### Dated changes to a loan
+
+A projection's copy of a liability, or of a financed tangible asset, can carry
+a list of dated changes (`changes`). Each has a month and one change: a new
+annual rate, an extra repayment, or a new installment. Changes are planned, so
+financial data never holds them (see "Financial data carries no planned
+timing"); a change to debt the user already carries is made on the plan's copy.
+
+The end month is the contract's and never moves:
+
+- **A new rate** applies from its month. The installment is recalculated so
+  the balance is cleared over the periods left to the same end month.
+- **An extra repayment** is paid from cash in its month, before that month's
+  installment, and lowers the balance. The installment is recalculated over
+  the periods left to the same end month. One larger than the balance pays
+  only what is owed.
+- **A new installment** is kept as typed from its month. One higher than the
+  schedule needs repays the loan before its end month. One lower leaves a
+  larger last payment in the end month.
+
+Changes apply at the start of their month, before its installments, in date
+order whatever order they are listed in. A change in a month the loan does not
+run (before it starts, after it is paid off, settled or past its end) does
+nothing. An extra repayment counts with the loan's installments in the year's
+cash flow, and cash that cannot pay it stops the projection there, naming the
+loan.
+
 ### The left sidebar lists what the plan is made of
 
 The plan page's left sidebar is where a plan's items are added and edited; the
@@ -681,8 +708,32 @@ rather than papering over it.
     9.84% of it is gain. A sale of 1,000 to deposit that deducts 30% tax
     takes 1,030.40 out of it, and the tax is 30.40. The cost basis falls by
     the same share as the balance, 1,030.40 ÷ 24,399.79 of it, to 21,070.94.
+25. **A new rate.** A plan from January 2025 holds 30,000 of cash and a loan
+    the user already carries: 24,000 at 0%, 1,000 a month for 24 months, so it
+    ends in December 2026. A new rate of 12% from January 2026 recalculates
+    the 12,000 left over the 12 months to December at 1% a month: 1,066.19 a
+    month. 2026 pays 12,794.23 and the loan ends in December 2026, leaving
+    5,205.77 of cash.
+26. **An extra repayment.** The same loan with 6,000 repaid in July 2025:
+    18,000 is left after June, 12,000 after the repayment, and the installment
+    becomes 12,000 ÷ 18 = 666.67 a month to December 2026. The end of 2025
+    owes 8,000 and holds 14,000 of cash. An extra repayment of 50,000 instead
+    pays the 18,000 left and nothing more.
+27. **A new installment.** The same loan at 2,000 a month from July 2025 owes
+    6,000 at the end of 2025 and is repaid by March 2026. At 500 a month from
+    January 2026 instead, January to November pay 5,500 and December pays the
+    6,500 left; a plan opening with 17,600 of cash has 100 left in December
+    and stops there, naming the loan.
 
 ## Open questions
+
+- Dated changes to a loan have no frame yet: the plan's loan dialogs cannot
+  show or edit them, and only the MCP tools set them. The month a fixation
+  ends, stored in financial data, and the new-rate change a projection starts
+  with in that month (`docs/decisions.md`, 2026-12-10) are not built yet.
+- An extra repayment counts as an installment in the year's cash flow, so it
+  is counted as a living cost in FI % and runway, as a lump-sum pay-off is
+  today (#459).
 
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
@@ -757,6 +808,8 @@ rather than papering over it.
   `error` it stopped at; `src/lib/missing-funds.ts` words it,
   `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
   `src/lib/projection-bars.ts` gives the chart its empty years.
+- `loanChangeSchema` in `src/lib/schemas.ts` is a dated change to a loan;
+  `simulateLiability` in `src/lib/plan-projection.ts` applies it.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.
