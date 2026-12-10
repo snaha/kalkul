@@ -354,10 +354,15 @@ lands:
   year from the loans still paying in December.
 - **A liability's start month and pay-off month are not read** (#456). A loan
   starting in June is taken out in January, and a pay-off in June settles in
-  December. #524 makes both follow their month.
+  December. #524 makes both follow their month, with the interest of the part
+  period a pay-off falls in, simple when interest options are not set. It also
+  ends a term that is not a whole number of periods in the month it runs out:
+  example 17's last 4,000 moves from December to October 2033. And it stores
+  a start or purchase of "Now" in a plan as the month it is saved in.
 - **Existing debt given a later start** is listed at 0 until that start and
   never pays its balance into cash (#458). #525 makes existing debt run from
-  the projection's start whatever start it stores.
+  the projection's start whatever start it stores, and holds an imported
+  asset as owned from the start whatever purchase it stores.
 - **A loan with a term of 0 is never repaid in a projection.** Its
   installment is never taken and its balance stays for good. Carried forward
   to today its balance stays too, while cash is charged its installments; the
@@ -366,7 +371,10 @@ lands:
 - **When cash cannot cover a payment** the month's expenses are flagged, not
   the loan. #520 and #523 make the projection stop at the loan.
 - **Carrying forward charges cash evenly**, so cash never pays the last
-  period's larger payment (#468).
+  period's larger payment, and **counts days, not months**. Example 18: from
+  1 December to 1 June is five installments, not six. #468 charges cash what
+  the loans paid, and has installments fall on fixed dates: the 1st of each
+  month, 1 January, or each Monday.
 
 Behaviour no decision backs yet:
 
@@ -381,8 +389,6 @@ Behaviour no decision backs yet:
   off or its asset sold, Liability installments and the cash flow include the
   whole settled balance, while the sale price is in neither. Example 11 shows
   a cash flow of −176,553.82 in a year Jan's cash went up.
-- **Carrying forward counts days, not months.** Example 18: from 1 December
-  to 1 June is five installments, not six.
 - **The same field has two labels.** Principal or Outstanding balance, and
   Term on an imported asset against Remaining term on an imported liability.
 - **A plan's liability can be saved with neither an installment nor a term.**
