@@ -1,17 +1,21 @@
 // Captures the app screens for the loan decisions through the Chrome DevTools Protocol.
-// Usage: node shots.mjs <outDir> <dataA.json> <dataB.json>
+// Needs the dev server running (pnpm dev, port 5173).
+// Usage, from anywhere: node .discord-loan-decisions/tools/shots.mjs [outDir] [dataA.json] [dataB.json]
+// outDir defaults to .discord-loan-decisions/, the data files to data-a.json and data-b.json next to this script.
+// Set CHROME to use another Chrome binary.
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const require = createRequire(
-  '/Users/vojtechsimetka/Snaha/kalkul-next/.claude/worktrees/loans-open-prs-176247/package.json',
-)
+const require = createRequire(new URL('../../package.json', import.meta.url))
 const WebSocket = require('ws')
 
-const [outDir, dataAPath, dataBPath] = process.argv.slice(2)
+const here = (p) => fileURLToPath(new URL(p, import.meta.url))
+const [outDir = here('..'), dataAPath = here('data-a.json'), dataBPath = here('data-b.json')] =
+  process.argv.slice(2)
 const dataA = readFileSync(dataAPath, 'utf8')
 const dataB = readFileSync(dataBPath, 'utf8')
 const BASE = 'http://localhost:5173'
@@ -19,7 +23,7 @@ const PORT = 9333
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const chrome = spawn(
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   [
     '--headless=new',
     `--remote-debugging-port=${PORT}`,

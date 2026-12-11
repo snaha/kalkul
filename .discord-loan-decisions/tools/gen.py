@@ -1,7 +1,14 @@
-import sys, os
+# Draws the example charts for decisions 5-7 and renders them to PNG with headless Chrome.
+# Usage, from anywhere: python3 .discord-loan-decisions/tools/gen.py [outDir]
+# outDir defaults to .discord-loan-decisions/. Set CHROME to use another Chrome binary.
+import sys, os, re, subprocess, tempfile, pathlib
 from decimal import Decimal as D, getcontext
 getcontext().prec=40
-OUT=sys.argv[1]
+HERE=pathlib.Path(__file__).resolve().parent
+OUT=pathlib.Path(sys.argv[1]).resolve() if len(sys.argv)>1 else HERE.parent
+HTML=pathlib.Path(tempfile.mkdtemp(prefix='kalkul-charts-'))
+CHROME=os.environ.get('CHROME','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+RENDER=['5-yearly-1-january','6-extra-repayment','7-new-installment']
 BG='#1e1f22'; CARD='#2b2d31'; FG='#f2f3f5'; MUTED='#a5a8ae'; GRID='#3f4147'
 GREEN='#3ba55d'; BLUE='#5b8def'; ORANGE='#f0a33a'; RED='#ed4245'; GREY='#80848e'
 FONT="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
@@ -56,6 +63,7 @@ def line_chart(series, w=1100, h=470, y_max=None, x0=2026, x1=2056, title='', an
 def legend(items):
     return '<div class="legend">'+''.join(f'<span><i style="background:{c}{";opacity:.8" if d else ""}"></i>{t}</span>' for c,t,d in items)+'</div>'
 
+WIDTH={}
 def page(name, title, sub, body, w=1200):
     html=f'''<!doctype html><html><head><meta charset="utf-8"><style>
     body{{margin:0;background:{BG};color:{FG};font-family:{FONT};width:{w}px}}
@@ -71,7 +79,8 @@ def page(name, title, sub, body, w=1200):
     .col{{flex:1}} ul{{margin:8px 0 0;padding-left:20px;font-size:18px;line-height:1.6}} code{{background:#1e1f22;padding:1px 6px;border-radius:4px;font-size:16px}}
     .arrow{{align-self:center;font-size:34px;color:{MUTED}}}
     </style></head><body><div class="wrap"><h1>{title}</h1><div class="sub">{sub}</div>{body}</div><script>document.title=Math.ceil(document.querySelector('.wrap').getBoundingClientRect().height)</script></body></html>'''
-    open(os.path.join(OUT,name+'.html'),'w').write(html)
+    (HTML/(name+'.html')).write_text(html)
+    WIDTH[name]=w
 
 # 1 dashboard shortfall
 def card(tag,title,rows,note='',pick=False,extra=''):
@@ -140,4 +149,14 @@ chart=line_chart([{'pts':base,'color':GREY,'dash':True,'width':2.5},{'pts':hi,'c
 body=legend([(GREEN,'2,500 a month from Oct 2028: repaid May 2047',False),(ORANGE,'1,800 a month from Oct 2028: last payment 137,328 in Nov 2055',False),(GREY,'2,013.45 as before',True)])+chart
 body+='<div class="cards" style="margin-top:6px">'+card('We went with','End month stays, both figures as typed',[],'Higher repays early; lower leaves a bigger last payment, and the projection stops there if cash can’t pay it. Same rule as a recorded loan (#527).',True)+card('Option','End month moves to fit',[],'1,800 would push the end from Nov 2055 to Apr 2063. A contract date changed silently.')+card('Option','Installment recalculated',[],'Overrides the figure you typed — what #527 stopped doing on recorded loans.')+'</div>'
 page('7-new-installment','7 · A new installment keeps the end month','The house mortgage with a different installment from Oct 2028.',body)
-print(float(m))
+
+def render(name):
+    src=(HTML/(name+'.html')).as_uri()
+    base=[CHROME,'--headless=new','--hide-scrollbars','--force-device-scale-factor=2']
+    dom=subprocess.run(base+['--dump-dom',src],capture_output=True,text=True,check=True).stdout
+    h=int(re.search(r'<title>(\d+)</title>',dom).group(1))
+    out=OUT/(name+'.png')
+    subprocess.run(base+[f'--window-size={WIDTH[name]},{h}',f'--screenshot={out}',src],capture_output=True,check=True)
+    print('saved',out)
+
+for name in RENDER: render(name)
