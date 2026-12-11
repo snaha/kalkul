@@ -1,0 +1,34 @@
+{
+  "lastUpdated": 1790838000000,
+  "profile": {
+    "name": "Example",
+    "email": "",
+    "birth_date": "1970-06-08",
+    "location": "CZ",
+    "currency": "CZK",
+    "cash_amount": 1500,
+    "has_investments": false,
+    "investments": [],
+    "has_tangible_assets": true,
+    "tangible_assets": [
+      {
+        "id": "car",
+        "name": "Car (0 % dealer loan)",
+        "value": 150000,
+        "status": "financed",
+        "outstanding_balance": 120000,
+        "installment_frequency": "monthly",
+        "annual_rate": 0,
+        "installment_amount": 1000,
+        "remaining_term": 120,
+        "remaining_term_unit": "months"
+      }
+    ],
+    "has_liabilities": false,
+    "incomes": [],
+    "expenses": [],
+    "transfers": [],
+    "liabilities": []
+  },
+  "portfolios": []
+}

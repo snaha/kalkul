@@ -1,0 +1,84 @@
+{
+  "lastUpdated": 1790838000000,
+  "profile": {
+    "name": "Example",
+    "email": "",
+    "birth_date": "1970-06-08",
+    "location": "CZ",
+    "currency": "CZK",
+    "cash_amount": 2390,
+    "has_investments": false,
+    "investments": [],
+    "has_tangible_assets": true,
+    "tangible_assets": [
+      {
+        "id": "house",
+        "name": "House (mortgage)",
+        "value": 450000,
+        "status": "financed",
+        "outstanding_balance": 391949,
+        "installment_frequency": "monthly",
+        "annual_rate": 4.5,
+        "installment_amount": 2013.45,
+        "remaining_term": 350,
+        "remaining_term_unit": "months"
+      }
+    ],
+    "has_liabilities": true,
+    "incomes": [
+      {
+        "id": "inc",
+        "name": "Salary",
+        "amount": 8200,
+        "frequency": "monthly",
+        "start": "immediately",
+        "end": "never",
+        "change_over_time": "none"
+      }
+    ],
+    "expenses": [
+      {
+        "id": "exp",
+        "name": "Living costs",
+        "amount": 5240,
+        "frequency": "monthly",
+        "start": "immediately",
+        "end": "never",
+        "change_over_time": "none"
+      }
+    ],
+    "transfers": [],
+    "liabilities": [
+      {
+        "id": "land",
+        "name": "Land loan (interest only)",
+        "outstanding_balance": 182000,
+        "installment_frequency": "monthly",
+        "annual_rate": 1.75,
+        "installment_amount": 265.42,
+        "remaining_term": 51,
+        "remaining_term_unit": "months"
+      },
+      {
+        "id": "family",
+        "name": "Family loan",
+        "outstanding_balance": 32800,
+        "installment_frequency": "monthly",
+        "annual_rate": 0,
+        "installment_amount": 0,
+        "remaining_term": 0
+      },
+      {
+        "id": "yearly",
+        "name": "Yearly loan",
+        "outstanding_balance": 10000,
+        "installment_frequency": "yearly",
+        "annual_rate": 6,
+        "installment_amount": 2373.96,
+        "remaining_term": 5,
+        "remaining_term_unit": "years"
+      }
+    ]
+  },
+  "portfolios": []
+}
