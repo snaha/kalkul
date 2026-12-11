@@ -10,6 +10,137 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-10 A new installment keeps the loan's end month
+
+**Context.** A dated change on a loan can set a new installment from a month
+on (#526, Part 2 block 3). The installment and the end month can then
+disagree: at the new installment the balance reaches 0 before the end month,
+or not by then.
+
+**Decision.** The end month stays and both figures are kept as typed, as on a
+recorded loan (#527). An installment higher than the schedule needs repays the
+loan before its end month. A lower one leaves a larger last payment in the end
+month, and the projection stops there if cash cannot pay it.
+
+**Why.** The end month is a contract date, kept in financial data (see "A
+loan's contract dates live in financial data, plans in a projection"). The
+same two figures on a recorded loan already behave this way, so one rule
+covers both, and a shortfall shows up as the projection's error rather than as
+a silently later end.
+
+## 2026-12-10 An extra repayment lowers the installment and keeps the end month
+
+**Context.** A dated change on a loan can be an extra repayment (#526, Part 2
+block 3). After it the loan either keeps its installment and ends earlier, or
+keeps its end month with a lower installment. Banks offer both; Czech banks
+most often lower the installment by default.
+
+**Decision.** An extra repayment is paid from cash in its month, and the
+installment is recalculated from the lower balance over the months left to the
+same end month, as a new rate already is. There is no per-change choice.
+
+**Why.** The end month is a contract date, and a new rate already keeps it, so
+every change keeps the end month and recalculates the installment. A user who
+wants the loan to end sooner can add a new installment at the old amount from
+the same month, which then repays it early (see "A new installment keeps the
+loan's end month").
+
+## 2026-12-10 A yearly loan installment falls on 1 January
+
+**Context.** A projection pays a yearly loan in every twelfth month from the
+month it runs from. The dashboard's carried-forward figures (#468) pay it on
+1 January, because a financial data loan has no start month to count from. So
+the Current projection, which opens on the carried-forward balances, and the
+dashboard could place the same installment up to eleven months apart (#526,
+open decision 5).
+
+**Decision.** A yearly loan installment falls on 1 January everywhere: in the
+dashboard's carry-forward and in every projection, for existing debt and for a
+loan a projection takes on. A loan taken on in May pays its first yearly
+installment the next January. Monthly and weekly installments are unchanged.
+The engine change is a separate PR, which also says how the part year before
+the first January is charged. Until it lands the projection still pays every
+twelfth month, as "The projection runs month by month" in `projections.md`
+states. This supersedes that sentence once the engine change lands.
+
+**Why.** One rule for both surfaces, so the Current projection starts from the
+same schedule the dashboard shows. A recorded loan has no start month, so 1
+January is the only date both can share. A contract's own anniversary would be
+closer for a loan taken on in a plan, but it would bring back the difference.
+
+## 2026-12-10 Extend repeats the term once; Refinance asks for its figures
+
+**Context.** Part 2 of the loans plan (#526) lets the user say what happens
+when a loan's term ends: pay the rest from cash, refinance, extend, or no end
+date. Extend and Refinance each need a starting point.
+
+**Decision.** Extend runs the loan for one more of its original term on the
+same terms, then the term end applies again. Refinance asks for a rate and a
+term and suggests neither. The names and Figma frames for these options are
+still to be drawn; `loans.md` takes the rule once it lands (#528).
+
+**Why.** One extension is what happened to the land loan in the proposal, and
+repeating it forever would make a loan that never falls due. Any rate Kalkul
+proposed for a refinance would be a guess presented as a fact, and a figure
+the user types is one they own.
+
+## 2026-12-10 A loan's contract dates live in financial data, plans in a projection
+
+**Context.** Part 2 of the loans plan (#526) adds dated changes to a loan: a
+new rate when a fixation ends, an extra repayment, a new installment. Financial
+data carries no planned timing (`projections.md`), and a projection copies the
+profile only once, when it is created. A fixation month put only in a
+projection would have to be typed again in every new plan.
+
+**Decision.** Split by fact and plan. A date the contract fixes is a fact and
+may be stored on the financial data loan: the month the loan ends and the
+month its fixation ends. What the user expects or plans for that date is a
+plan and lives on the projection's copy of the loan: the rate after a
+fixation, an extra repayment, a new installment. A projection created from a
+loan with a fixation month starts with a new-rate change in that month at the
+current rate, for the user to edit. "Financial data carries no planned timing"
+in `projections.md` now says that a contract date is not planned timing.
+
+**Why.** The bank fixes a fixation's end and a loan's end. They are on the
+statement, like the balance, and every plan needs them. The new rate, an
+overpayment or a changed installment is a scenario, and two projections may
+want different ones.
+
+## 2026-12-10 Dated loan changes are built before other repayment types
+
+**Context.** The loans plan (#526) has Part 1, which fixes the current loan
+for a mortgage, and Part 2, three blocks for other loans: (1) how a loan is
+repaid, (2) what happens when its term ends, which ship together, and (3)
+dated changes. A mortgage needs block 3 for its fixation ending, so the
+question was whether that belongs in Part 1.
+
+**Decision.** The fixation ending stays in Part 2 as part of block 3, and
+block 3 is built first once Part 1 is done, before blocks 1 and 2.
+
+**Why.** Block 3 does not depend on the other two, it finishes mortgages, the
+most common loan, and its extra repayments already cover the proposal's
+apartment loan's lump sums. Keeping it out of Part 1 lets the six Part 1
+fixes land as they are.
+
+## 2026-12-10 The dashboard does not keep a loan payment cash could not cover
+
+**Context.** The dashboard carries the last recorded balances forward to
+today. #468 takes each loan's payments out of cash, its final payment
+included. When cash cannot cover them, cash stops at 0, the loan is still
+paid down in full, and the shortfall is not kept anywhere (#374, #526 open
+decision 1). The alternatives were to keep the unpaid part owed and flag the
+loan, or to let cash go below 0.
+
+**Decision.** Keep that behaviour. The carry-forward pays each loan on its
+schedule, cash stops at 0, and nothing unpaid is carried. #468's open question
+on it is closed by this entry.
+
+**Why.** The carry-forward is an estimate between two records, and a user
+whose cash cannot pay a loan has something to record, not a figure to trust.
+Tracking an unpaid part would add a state to every loan that only this
+estimate could produce, and cash below 0 is not something the user can hold.
+A projection still stops at a payment it cannot make.
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried
