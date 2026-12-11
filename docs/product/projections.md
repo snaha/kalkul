@@ -112,6 +112,34 @@ carrying the asset's id as `assetId`. A loan stays listed at 0 while it is not
 owed: before a planned purchase, after it is paid off or settled by a sale, and
 when the plan could not afford the purchase.
 
+### A loan without a term is paid until nothing is owed
+
+A loan's term is optional. With a term, the loan runs for that many
+installments and the last one settles whatever is left. Without one (stored as
+`remaining_term: 0`), the loan has no scheduled end: each period adds the
+interest and takes the installment off, until nothing is owed, and the last
+installment is only what is left. If the installment does not cover the
+interest, the debt grows for as long as the projection runs. With no
+installment at all nothing is paid and the whole interest is added each
+period; at 0% such a loan stays at the balance entered.
+
+Interest that is not paid joins what is owed at the end of its installment
+period and earns interest from then on, on a "Simple" loan as well. How fast
+an unpaid loan grows therefore depends on its installment frequency: 1,000 at
+10% owes 1,100 after a year on a yearly cadence and 1,104.71 on a monthly one.
+A "Compound" loan with its own compounding frequency grows at that frequency
+instead: compounded yearly, the same loan owes 1,100 after a year on monthly
+installments.
+
+A loan that is never paid down is repaid by giving it an end: a planned
+pay-off date in a plan, which settles what is owed then, interest included, or
+a term, whose last installment does the same.
+
+The same holds for the loan behind a financed asset, and for the balances
+carried forward to today on the dashboard. The runway is the exception: a loan
+with no installment is not paid there and its balance does not move
+(`runway.md`).
+
 ### The left sidebar lists what the plan is made of
 
 The plan page's left sidebar is where a plan's items are added and edited; the
@@ -701,8 +729,24 @@ rather than papering over it.
     and ends 2026 with 50,000 of cash. Worth 30,000, it stops in June 2026:
     "Cash can't cover House in Jun 2026".
 
+18. **A loan without a term.** A plan takes on 1,000 at 0% with 250 a year and
+    the term left empty. It owes 750, 500, 250 and then nothing, exactly as
+    with a term of four years. At 400 a year it owes 600, 200 and then nothing:
+    the third installment is the 200 that is left. At 10% interest with 60 a
+    year, the interest of 100 is more than the installment, and it owes 1,040,
+    then 1,084, then 1,132. At 10% with no installment it owes 1,100, then
+    1,210, then 1,331; with a pay-off planned for the third year, that year
+    takes 1,331 out of cash and nothing is owed afterwards. The same unpaid
+    loan with its frequency set to monthly owes 1,104.71 after the first year.
+
 ## Open questions
 
+- Unpaid interest on a loan joins the balance every installment period, so an
+  unpaid "Simple" loan still compounds, at the pace of its installment
+  frequency: 1,000 at 10% owes 1,104.71 after a year on a monthly cadence and
+  1,100 on a yearly one. Whether a simple loan's unpaid interest should stay
+  out of the balance, and whether the frequency of installments that are never
+  paid should matter at all, is not decided.
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
@@ -761,6 +805,9 @@ rather than papering over it.
   age in its month; `ageRangeEmpty` in `src/lib/schemas.ts` rejects an empty
   range of ages and `timingWithinPlan` in `src/lib/plan-range.ts` an end
   with no month left in the plan.
+- `hasOpenTerm` in `src/lib/plan-projection.ts` says when a loan has no
+  scheduled end; `simulateLiability` there and `amortizeLoan` in
+  `src/lib/current-values.ts` both follow it.
 - `financedAmount` and `seededDownPayment` in `src/lib/tangible-asset-form.ts`
   hold the down-payment rule; the plan asset dialog is their only caller.
 - The left sidebar is `src/routes/(app)/plan/[id]/plan-items-panel.svelte`,
