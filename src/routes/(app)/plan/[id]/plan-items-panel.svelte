@@ -68,7 +68,8 @@
 </script>
 
 {#snippet rowCells(row: PlanItemRow)}
-  <span class="min-w-0 flex-1 truncate">{row.name}</span>
+  <!-- ponytail: the native tooltip shows the full name; a styled one when the delay or touch matters -->
+  <span class="min-w-0 flex-1 truncate" title={row.name}>{row.name}</span>
   {#if row.value !== undefined}
     {#if row.inflationAdjusted}
       <span
