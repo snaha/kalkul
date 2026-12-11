@@ -13,9 +13,12 @@ BG='#1e1f22'; CARD='#2b2d31'; FG='#f2f3f5'; MUTED='#a5a8ae'; GRID='#3f4147'
 GREEN='#3ba55d'; BLUE='#5b8def'; ORANGE='#f0a33a'; RED='#ed4245'; GREY='#80848e'
 FONT="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 
+# Calendar year and month of the k-th payment; payment 1 = Oct 2026.
 def ym(k): t=9+k-1; return 2026+t//12, t%12+1
 def fmt(x): return f"{x:,.0f}"
 
+# Month-by-month balance of the mortgage. At payment 25 (Oct 2028) change(balance, payment)
+# returns the new payment and an extra repayment.
 def mortgage(change):
     r=D('0.045')/12; bal=D('391949'); inst=D('2013.45'); pts={2026+9/12:float(bal)}
     k=0; ys=[]
@@ -31,12 +34,14 @@ def mortgage(change):
     return pts
 r=D('0.045')/12
 def pmt(b,n): return b*r/(1-(1+r)**(-n))
+# The series drawn in images 6 and 7.
 base=mortgage(lambda b,i:(i,D(0)))
 A=mortgage(lambda b,i:(pmt(b-50000,326),D(50000)))
 B=mortgage(lambda b,i:(i,D(50000)))
 hi=mortgage(lambda b,i:(D(2500),D(0)))
 lo=mortgage(lambda b,i:(D(1800),D(0)))
 
+# Balance-over-time chart as inline SVG. annotations: (x, value, text, colour, anchor, dy[, dx, dot]).
 def line_chart(series, w=1100, h=470, y_max=None, x0=2026, x1=2056, title='', annotations=()):
     L,R,T,Bm=90,30,30,50
     y_max=y_max or max(max(s['pts'].values()) for s in series)
@@ -60,9 +65,12 @@ def line_chart(series, w=1100, h=470, y_max=None, x0=2026, x1=2056, title='', an
         o.append(f'<text x="{X(x)+(dx if anchor=="start" else -dx)}" y="{Y(v)+dy}" fill="{color}" font-size="16" font-weight="600" text-anchor="{anchor}">{text}</text>')
     o.append('</svg>'); return ''.join(o)
 
+# Legend row: items are (colour, label, dashed).
 def legend(items):
     return '<div class="legend">'+''.join(f'<span><i style="background:{c}{";opacity:.8" if d else ""}"></i>{t}</span>' for c,t,d in items)+'</div>'
 
+# Writes one image as an HTML page. The page puts its content height in <title>, which render()
+# reads to size the screenshot. WIDTH remembers each page's width.
 WIDTH={}
 def page(name, title, sub, body, w=1200):
     html=f'''<!doctype html><html><head><meta charset="utf-8"><style>
@@ -82,6 +90,7 @@ def page(name, title, sub, body, w=1200):
     (HTML/(name+'.html')).write_text(html)
     WIDTH[name]=w
 
+# Pages 1-4 are earlier drafts, no longer posted; only RENDER's pages become PNGs.
 # 1 dashboard shortfall
 def card(tag,title,rows,note='',pick=False,extra=''):
     rs=''.join(f'<div class="row"><span>{a}</span><span class="v {c}">{b}</span></div>' for a,b,c in rows)
@@ -150,6 +159,7 @@ body=legend([(GREEN,'2,500 a month from Oct 2028: repaid May 2047',False),(ORANG
 body+='<div class="cards" style="margin-top:6px">'+card('We went with','End month stays, both figures as typed',[],'Higher repays early; lower leaves a bigger last payment, and the projection stops there if cash can’t pay it. Same rule as a recorded loan (#527).',True)+card('Option','End month moves to fit',[],'1,800 would push the end from Nov 2055 to Apr 2063. A contract date changed silently.')+card('Option','Installment recalculated',[],'Overrides the figure you typed — what #527 stopped doing on recorded loans.')+'</div>'
 page('7-new-installment','7 · A new installment keeps the end month','The house mortgage with a different installment from Oct 2028.',body)
 
+# Renders a page to <OUT>/<name>.png at 2x: first reads its height, then screenshots it.
 def render(name):
     src=(HTML/(name+'.html')).as_uri()
     base=[CHROME,'--headless=new','--hide-scrollbars','--force-device-scale-factor=2']
