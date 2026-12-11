@@ -29,6 +29,7 @@
   import { DEMO_PLAN_ID } from '$lib/demo'
   import { missingFundsText } from '$lib/missing-funds'
   import { isPlanOutdated, snapshotFinancialData } from '$lib/plan-base'
+  import { activeYearsOfItem, holdingShareOfItem } from '$lib/plan-item-years'
   import { followsInflation, projectPlan, yearOf } from '$lib/plan-projection'
   import { projectionBars } from '$lib/projection-bars'
   import routes from '$lib/routes'
@@ -289,6 +290,28 @@
     return readOnly ? () => (modelChangesOpen = true) : action
   }
 
+  // The cash flow, investment, tangible asset or loan under the pointer in the
+  // left sidebar: the chart keeps the colours of the years it is active in
+  // and desaturates the rest.
+  let hoveredItemId = $state<string | undefined>(undefined)
+  // Cash is there every year, so it fades none.
+  const highlightedYears = $derived(
+    hoveredItemId === undefined || hoveredItemId === 'cash'
+      ? undefined
+      : activeYearsOfItem(projection, hoveredItemId, plan),
+  )
+  // A holding also greys the other categories and keeps only its own part of
+  // its category's bar.
+  const highlightedShare = $derived(
+    hoveredItemId === undefined ? undefined : holdingShareOfItem(projection, hoveredItemId),
+  )
+  function hovering(id: string) {
+    return (isHovering: boolean) => {
+      if (isHovering) hoveredItemId = id
+      else if (hoveredItemId === id) hoveredItemId = undefined
+    }
+  }
+
   const itemSections = $derived<PlanItemSection[]>([
     {
       id: 'cashFlows',
@@ -311,6 +334,7 @@
             inflationAdjusted: !t.transfer_all && followsInflation(t),
             hasInsufficientFunds: shortIds.has(t.id),
             onClick: editing(() => openTransferDialog(t)),
+            onHover: hovering(t.id),
           })),
         },
         {
@@ -324,6 +348,7 @@
             value: entered(`+${appStore.formatCurrencyCode(i.amount)}`, i),
             inflationAdjusted: followsInflation(i),
             onClick: editing(() => openEditDialog('income', i)),
+            onHover: hovering(i.id),
           })),
         },
         {
@@ -338,6 +363,7 @@
             inflationAdjusted: followsInflation(e),
             hasInsufficientFunds: shortIds.has(e.id),
             onClick: editing(() => openEditDialog('expense', e)),
+            onHover: hovering(e.id),
           })),
         },
       ],
@@ -355,6 +381,7 @@
           rows: [],
           hasInsufficientFunds: shortIds.has('cash'),
           onClick: editing(() => (cashDialogOpen = true)),
+          onHover: hovering('cash'),
         },
         {
           id: 'investments',
@@ -365,6 +392,7 @@
             id: inv.id,
             name: inv.name,
             hasInsufficientFunds: shortIds.has(inv.id),
+            onHover: hovering(inv.id),
             onClick: editing(() => openAssetEditDialog({ kind: 'investment', initial: inv })),
           })),
         },
@@ -377,6 +405,7 @@
             id: a.id,
             name: a.name,
             hasInsufficientFunds: shortIds.has(a.id),
+            onHover: hovering(a.id),
             onClick: editing(() => openAssetEditDialog({ kind: 'tangibleAsset', initial: a })),
           })),
         },
@@ -389,6 +418,7 @@
             id: l.id,
             name: l.name,
             hasInsufficientFunds: shortIds.has(l.id),
+            onHover: hovering(l.id),
             onClick: editing(() => openLiabilityEditDialog(l)),
           })),
         },
@@ -586,6 +616,8 @@
             data={chartData}
             {selectedYear}
             {hoveredYear}
+            {highlightedYears}
+            {highlightedShare}
             height={chartContainerHeight}
             width={chartContainerWidth}
             ariaLabel={$_('page.plan.chartAriaLabel')}

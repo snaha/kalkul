@@ -9,6 +9,8 @@
     inflationAdjusted?: boolean
     hasInsufficientFunds?: boolean
     onClick?: () => void
+    // Told when the pointer enters and leaves the row.
+    onHover?: (hovering: boolean) => void
   }
 
   export interface PlanItemGroup {
@@ -20,6 +22,8 @@
     onAdd?: () => void
     // A group that is a single thing (Cash): the row itself opens it.
     onClick?: () => void
+    // Told when the pointer enters and leaves such a row.
+    onHover?: (hovering: boolean) => void
     // The group itself is what ran short (Cash).
     hasInsufficientFunds?: boolean
   }
@@ -97,7 +101,12 @@
     <button
       {...props}
       type="button"
-      onclick={row.onClick}
+      onclick={() => {
+        // The dialog takes over: drop the hover, which would otherwise
+        // outlive it.
+        row.onHover?.(false)
+        row.onClick?.()
+      }}
       class={cn(rowClass, 'hover:bg-sidebar-accent', failing)}
     >
       {@render rowCells(row)}
@@ -128,7 +137,16 @@
   {@const hover = 'hover:bg-sidebar-accent'}
   {@const short = g.hasInsufficientFunds ? 'bg-destructive/10 text-destructive' : undefined}
   {#if g.onClick}
-    <button type="button" onclick={g.onClick} class={cn(rowBase, hover, 'w-full text-left', short)}>
+    <button
+      type="button"
+      onclick={() => {
+        g.onHover?.(false)
+        g.onClick?.()
+      }}
+      onmouseenter={() => g.onHover?.(true)}
+      onmouseleave={() => g.onHover?.(false)}
+      class={cn(rowBase, hover, 'w-full text-left', short)}
+    >
       <span class="min-w-0 flex-1 truncate">{g.label}</span>
       {#if g.hasInsufficientFunds}
         <span class="sr-only">{$_('page.plan.missingFunds.title')}</span>
@@ -166,7 +184,7 @@
             {@const failing = row.hasInsufficientFunds
               ? 'bg-destructive/10 text-destructive'
               : undefined}
-            <li>
+            <li onmouseenter={() => row.onHover?.(true)} onmouseleave={() => row.onHover?.(false)}>
               <!-- A red row is one the "Missing funds" summary above names. -->
               {@render itemRow(row, failing, {})}
             </li>
