@@ -5,7 +5,7 @@
     "birth_date": "1985-05-27",
     "location": "FR",
     "currency": "EUR",
-    "cash_amount": 28000,
+    "cash_amount": 12000,
     "has_investments": true,
     "investments": [
       {
@@ -43,7 +43,9 @@
         "installment_frequency": "monthly",
         "annual_rate": 2.1,
         "installment_amount": 1350,
-        "remaining_term": 17
+        "remaining_term": 17,
+        "value_over_time": "appreciate",
+        "value_rate": 3.5
       },
       {
         "id": "ta-2",
@@ -54,13 +56,17 @@
         "installment_frequency": "monthly",
         "annual_rate": 2.8,
         "installment_amount": 780,
-        "remaining_term": 12
+        "remaining_term": 12,
+        "value_over_time": "appreciate",
+        "value_rate": 3.5
       },
       {
         "id": "ta-3",
         "name": "Car (Peugeot 5008)",
         "value": 21000,
-        "status": "fully_owned"
+        "status": "fully_owned",
+        "value_over_time": "depreciate",
+        "value_rate": 10
       }
     ],
     "has_liabilities": true,
@@ -159,7 +165,19 @@
         "name": "Monthly ETF contribution",
         "from_asset_id": "cash",
         "to_asset_id": "inv-1",
-        "amount": 950,
+        "amount": 1200,
+        "schedule": "recurring",
+        "frequency": "monthly",
+        "start": "immediately",
+        "end": "never",
+        "change_over_time": "match_inflation"
+      },
+      {
+        "id": "tr-2",
+        "name": "Monthly PER contribution",
+        "from_asset_id": "cash",
+        "to_asset_id": "inv-2",
+        "amount": 250,
         "schedule": "recurring",
         "frequency": "monthly",
         "start": "immediately",
@@ -172,11 +190,11 @@
     {
       "id": "plan-2",
       "name": "Buy a holiday home in 2030",
-      "notes": "Plan: €200k chalet in the Vercors, a third down, 20-year loan at 3.4%.",
+      "notes": "A €200k chalet in the Vercors in May 2030: a third down, the rest over 20 years at 3.4%. Until then the ETF contribution is cut and the difference goes to the Livret A, which pays the down payment. The contribution goes back up as each loan ends.",
       "start_date": "2026-07-01",
       "end_date": "2050-05-01",
       "inflation_rate": 0.02,
-      "cash_amount": 28000,
+      "cash_amount": 12000,
       "investments": [
         {
           "id": "inv-1",
@@ -212,7 +230,9 @@
           "installment_frequency": "monthly",
           "annual_rate": 2.1,
           "installment_amount": 1350,
-          "remaining_term": 17
+          "remaining_term": 17,
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
         },
         {
           "id": "ta-2",
@@ -223,13 +243,17 @@
           "installment_frequency": "monthly",
           "annual_rate": 2.8,
           "installment_amount": 780,
-          "remaining_term": 12
+          "remaining_term": 12,
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
         },
         {
           "id": "ta-3",
           "name": "Car (Peugeot 5008)",
           "value": 21000,
-          "status": "fully_owned"
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10
         },
         {
           "id": "ta-4",
@@ -307,9 +331,9 @@
           "frequency": "monthly",
           "start": "immediately",
           "end": "at_specific_date",
+          "change_over_time": "match_inflation",
           "end_year": 2036,
-          "end_month": 6,
-          "change_over_time": "match_inflation"
+          "end_month": 6
         },
         {
           "id": "exp-3",
@@ -337,6 +361,18 @@
           "start": "immediately",
           "end": "never",
           "change_over_time": "none"
+        },
+        {
+          "id": "exp-6",
+          "name": "Chalet upkeep & local taxes",
+          "amount": 2400,
+          "frequency": "yearly",
+          "start": "at_specific_date",
+          "start_year": 2030,
+          "start_month": 6,
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
         }
       ],
       "transfers": [
@@ -345,17 +381,104 @@
           "name": "Monthly ETF contribution",
           "from_asset_id": "cash",
           "to_asset_id": "inv-1",
-          "amount": 950,
+          "amount": 500,
           "schedule": "recurring",
           "frequency": "monthly",
           "start": "immediately",
-          "end": "when_age_is",
-          "end_age": 65,
+          "end": "at_specific_date",
+          "change_over_time": "match_inflation",
+          "end_year": 2030,
+          "end_month": 4
+        },
+        {
+          "id": "tr-2",
+          "name": "Monthly PER contribution",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-2",
+          "amount": 250,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "immediately",
+          "end": "never",
           "change_over_time": "match_inflation"
+        },
+        {
+          "id": "tr-3",
+          "name": "Save for the down payment",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-3",
+          "amount": 700,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "immediately",
+          "end": "at_specific_date",
+          "end_year": 2030,
+          "end_month": 3,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-4",
+          "name": "Down payment from the Livret A",
+          "from_asset_id": "inv-3",
+          "to_asset_id": "cash",
+          "amount": 52000,
+          "schedule": "one_time",
+          "transaction_year": 2030,
+          "transaction_month": 4
+        },
+        {
+          "id": "tr-5",
+          "name": "ETF contribution with the chalet",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 900,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2030,
+          "start_month": 6,
+          "end": "at_specific_date",
+          "end_year": 2038,
+          "end_month": 6,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-6",
+          "name": "ETF contribution, apartment paid off",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 2400,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2038,
+          "start_month": 7,
+          "end": "at_specific_date",
+          "end_year": 2043,
+          "end_month": 6,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-7",
+          "name": "ETF contribution, house paid off",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 3400,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2043,
+          "start_month": 7,
+          "end": "never",
+          "change_over_time": "none"
         }
       ],
       "base": {
-        "cash_amount": 28000,
+        "cash_amount": 12000,
         "investments": [
           {
             "id": "inv-1",
@@ -391,7 +514,9 @@
             "installment_frequency": "monthly",
             "annual_rate": 2.1,
             "installment_amount": 1350,
-            "remaining_term": 17
+            "remaining_term": 17,
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
           },
           {
             "id": "ta-2",
@@ -402,13 +527,17 @@
             "installment_frequency": "monthly",
             "annual_rate": 2.8,
             "installment_amount": 780,
-            "remaining_term": 12
+            "remaining_term": 12,
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
           },
           {
             "id": "ta-3",
             "name": "Car (Peugeot 5008)",
             "value": 21000,
-            "status": "fully_owned"
+            "status": "fully_owned",
+            "value_over_time": "depreciate",
+            "value_rate": 10
           }
         ],
         "liabilities": [
@@ -506,7 +635,19 @@
             "name": "Monthly ETF contribution",
             "from_asset_id": "cash",
             "to_asset_id": "inv-1",
-            "amount": 950,
+            "amount": 1200,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "change_over_time": "match_inflation"
+          },
+          {
+            "id": "tr-2",
+            "name": "Monthly PER contribution",
+            "from_asset_id": "cash",
+            "to_asset_id": "inv-2",
+            "amount": 250,
             "schedule": "recurring",
             "frequency": "monthly",
             "start": "immediately",
@@ -518,12 +659,12 @@
     },
     {
       "id": "plan-1",
-      "name": "Family plan to 65",
-      "notes": "Keep investing monthly into the ETF until retirement; rental apartment carries itself.",
+      "name": "Retire at 50",
+      "notes": "Claire stops working at 50, her partner in 2043 once the house is paid off. Until 64 the ETF and the rent from the apartment pay for living, less of it as each mortgage ends. The Livret A buys the next car, the ETF the one after. From 64 both pensions and the PER take over and the ETF is the reserve.",
       "start_date": "2026-07-01",
-      "end_date": "2050-05-01",
+      "end_date": "2070-05-01",
       "inflation_rate": 0.02,
-      "cash_amount": 28000,
+      "cash_amount": 12000,
       "investments": [
         {
           "id": "inv-1",
@@ -559,7 +700,9 @@
           "installment_frequency": "monthly",
           "annual_rate": 2.1,
           "installment_amount": 1350,
-          "remaining_term": 17
+          "remaining_term": 17,
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
         },
         {
           "id": "ta-2",
@@ -570,7 +713,45 @@
           "installment_frequency": "monthly",
           "annual_rate": 2.8,
           "installment_amount": 780,
-          "remaining_term": 12
+          "remaining_term": 12,
+          "value_over_time": "appreciate",
+          "value_rate": 3.5
+        },
+        {
+          "id": "ta-3",
+          "name": "Car (Peugeot 5008)",
+          "value": 21000,
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10,
+          "sale": "at_specific_date",
+          "sale_year": 2033,
+          "sale_month": 9
+        },
+        {
+          "id": "ta-4",
+          "name": "Next car",
+          "value": 23000,
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10,
+          "purchase": "at_specific_date",
+          "purchase_year": 2033,
+          "purchase_month": 9,
+          "sale": "at_specific_date",
+          "sale_year": 2045,
+          "sale_month": 9
+        },
+        {
+          "id": "ta-5",
+          "name": "Car after that",
+          "value": 29000,
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10,
+          "purchase": "at_specific_date",
+          "purchase_year": 2045,
+          "purchase_month": 9
         }
       ],
       "liabilities": [
@@ -593,8 +774,9 @@
           "amount": 3750,
           "frequency": "monthly",
           "start": "immediately",
-          "end": "never",
-          "change_over_time": "match_inflation"
+          "end": "when_age_is",
+          "change_over_time": "match_inflation",
+          "end_age": 50
         },
         {
           "id": "inc-2",
@@ -611,8 +793,32 @@
           "amount": 2400,
           "frequency": "monthly",
           "start": "immediately",
+          "end": "at_specific_date",
+          "change_over_time": "match_inflation",
+          "end_year": 2043,
+          "end_month": 6
+        },
+        {
+          "id": "inc-4",
+          "name": "State pension (short career)",
+          "amount": 800,
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 64,
           "end": "never",
-          "change_over_time": "match_inflation"
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        },
+        {
+          "id": "inc-5",
+          "name": "Partner's pension",
+          "amount": 1300,
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 64,
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
         }
       ],
       "expenses": [
@@ -632,9 +838,9 @@
           "frequency": "monthly",
           "start": "immediately",
           "end": "at_specific_date",
+          "change_over_time": "match_inflation",
           "end_year": 2036,
-          "end_month": 6,
-          "change_over_time": "match_inflation"
+          "end_month": 6
         },
         {
           "id": "exp-3",
@@ -662,6 +868,43 @@
           "start": "immediately",
           "end": "never",
           "change_over_time": "none"
+        },
+        {
+          "id": "exp-6",
+          "name": "Children's studies",
+          "amount": 700,
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2036,
+          "start_month": 9,
+          "end": "at_specific_date",
+          "end_year": 2041,
+          "end_month": 6,
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        },
+        {
+          "id": "exp-7",
+          "name": "Travel",
+          "amount": 9000,
+          "frequency": "yearly",
+          "start": "when_age_is",
+          "start_age": 50,
+          "end": "when_age_is",
+          "end_age": 75,
+          "inflation_adjusted": true,
+          "change_over_time": "none"
+        },
+        {
+          "id": "exp-8",
+          "name": "Health & help at home",
+          "amount": 900,
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 75,
+          "end": "never",
+          "inflation_adjusted": true,
+          "change_over_time": "none"
         }
       ],
       "transfers": [
@@ -670,17 +913,146 @@
           "name": "Monthly ETF contribution",
           "from_asset_id": "cash",
           "to_asset_id": "inv-1",
-          "amount": 950,
+          "amount": 1200,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "immediately",
+          "end": "at_specific_date",
+          "change_over_time": "match_inflation",
+          "end_year": 2030,
+          "end_month": 6
+        },
+        {
+          "id": "tr-2",
+          "name": "Monthly PER contribution",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-2",
+          "amount": 250,
           "schedule": "recurring",
           "frequency": "monthly",
           "start": "immediately",
           "end": "when_age_is",
-          "end_age": 65,
-          "change_over_time": "match_inflation"
+          "change_over_time": "match_inflation",
+          "end_age": 50
+        },
+        {
+          "id": "tr-3",
+          "name": "ETF contribution, renovation loan paid off",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 1800,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2030,
+          "start_month": 7,
+          "end": "when_age_is",
+          "end_age": 50,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-4",
+          "name": "Livret A pays for the car",
+          "from_asset_id": "inv-3",
+          "to_asset_id": "cash",
+          "amount": 14000,
+          "schedule": "one_time",
+          "transaction_year": 2033,
+          "transaction_month": 8
+        },
+        {
+          "id": "tr-5",
+          "name": "Living costs, both mortgages running",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "cash",
+          "amount": 2350,
+          "amount_basis": "deposit",
+          "deduct_tax": true,
+          "tax_rate": 17.2,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 50,
+          "end": "at_specific_date",
+          "end_year": 2038,
+          "end_month": 6,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-6",
+          "name": "Living costs, house mortgage running",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "cash",
+          "amount": 1550,
+          "amount_basis": "deposit",
+          "deduct_tax": true,
+          "tax_rate": 17.2,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2038,
+          "start_month": 7,
+          "end": "at_specific_date",
+          "end_year": 2043,
+          "end_month": 6,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-7",
+          "name": "Living costs, no salary",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "cash",
+          "amount": 2300,
+          "amount_basis": "deposit",
+          "deduct_tax": true,
+          "tax_rate": 17.2,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2043,
+          "start_month": 7,
+          "end": "when_age_is",
+          "end_age": 64,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-8",
+          "name": "ETF pays for the car",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "cash",
+          "amount": 23000,
+          "amount_basis": "deposit",
+          "deduct_tax": true,
+          "tax_rate": 17.2,
+          "schedule": "one_time",
+          "transaction_year": 2045,
+          "transaction_month": 8
+        },
+        {
+          "id": "tr-9",
+          "name": "PER paid out over 20 years",
+          "from_asset_id": "inv-2",
+          "to_asset_id": "cash",
+          "amount": 250,
+          "amount_basis": "deposit",
+          "deduct_tax": true,
+          "tax_rate": 30,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 64,
+          "end": "when_age_is",
+          "end_age": 84,
+          "change_over_time": "none"
         }
       ],
       "base": {
-        "cash_amount": 28000,
+        "cash_amount": 12000,
         "investments": [
           {
             "id": "inv-1",
@@ -716,7 +1088,9 @@
             "installment_frequency": "monthly",
             "annual_rate": 2.1,
             "installment_amount": 1350,
-            "remaining_term": 17
+            "remaining_term": 17,
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
           },
           {
             "id": "ta-2",
@@ -727,13 +1101,17 @@
             "installment_frequency": "monthly",
             "annual_rate": 2.8,
             "installment_amount": 780,
-            "remaining_term": 12
+            "remaining_term": 12,
+            "value_over_time": "appreciate",
+            "value_rate": 3.5
           },
           {
             "id": "ta-3",
             "name": "Car (Peugeot 5008)",
             "value": 21000,
-            "status": "fully_owned"
+            "status": "fully_owned",
+            "value_over_time": "depreciate",
+            "value_rate": 10
           }
         ],
         "liabilities": [
@@ -831,7 +1209,19 @@
             "name": "Monthly ETF contribution",
             "from_asset_id": "cash",
             "to_asset_id": "inv-1",
-            "amount": 950,
+            "amount": 1200,
+            "schedule": "recurring",
+            "frequency": "monthly",
+            "start": "immediately",
+            "end": "never",
+            "change_over_time": "match_inflation"
+          },
+          {
+            "id": "tr-2",
+            "name": "Monthly PER contribution",
+            "from_asset_id": "cash",
+            "to_asset_id": "inv-2",
+            "amount": 250,
             "schedule": "recurring",
             "frequency": "monthly",
             "start": "immediately",
