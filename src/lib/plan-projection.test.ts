@@ -2269,13 +2269,13 @@ describe('projectPlan', () => {
         balance: 1000,
         apy: 0,
         entry_fee: 10,
-        entry_fee_type: 'upfront',
+        entry_fee_type: 'percentage',
         start: 'at_specific_date',
         start_year: 2026,
       },
     ]
     const result = project(makePlan(), makeProfile({ cash_amount: 5000, investments }))
-    // Cash loses the full 1000; 10 % upfront fee means 900 lands in the fund.
+    // Cash loses the full 1000; 10 % entry fee means 900 lands in the fund.
     expect(result[1].cash).toBeCloseTo(4000, 6)
     expect(result[1].investments).toBeCloseTo(900, 6)
   })
@@ -2647,29 +2647,20 @@ describe('projectPlan', () => {
     expect(result[1].investments).toBeCloseTo(1060 * 1.06, 6)
   })
 
-  it('treats an ongoing entry fee as additional APY drag', () => {
+  it('leaves the growth alone: an entry fee is charged on deposits only', () => {
     const investments: ProfileInvestment[] = [
-      { id: 'i1', name: 'Fund', balance: 1000, apy: 7, entry_fee: 1, entry_fee_type: 'ongoing' },
+      { id: 'i1', name: 'Fund', balance: 1000, apy: 7, entry_fee: 1, entry_fee_type: 'percentage' },
     ]
     const result = project(makePlan(), makeProfile({ investments }))
-    // Effective APY = 7 − 1 = 6 % (whole entry_fee as drag, no upfront cut).
-    expect(result[0].investments).toBeCloseTo(1060, 6)
+    expect(result[0].investments).toBeCloseTo(1070, 6)
   })
 
-  it('floors the effective APY at −100 % so extreme fees decay the balance to 0', () => {
-    // TER + ongoing fee = 250 % ≫ 100 + APY: without the floor the yearly
-    // multiplier would be 1 + (5 − 250)/100 = −1.45 and the balance would
-    // oscillate in sign; with it the multiplier is 0.
+  it('floors the effective APY at −100 % so an extreme TER decays the balance to 0', () => {
+    // TER = 250 % ≫ 100 + APY: without the floor the yearly multiplier would
+    // be 1 + (5 − 250)/100 = −1.45 and the balance would oscillate in sign;
+    // with it the multiplier is 0.
     const investments: ProfileInvestment[] = [
-      {
-        id: 'i1',
-        name: 'Fund',
-        balance: 1000,
-        apy: 5,
-        ter: 200,
-        entry_fee: 50,
-        entry_fee_type: 'ongoing',
-      },
+      { id: 'i1', name: 'Fund', balance: 1000, apy: 5, ter: 250 },
     ]
     const result = project(makePlan(), makeProfile({ investments }))
     for (const entry of result) {
@@ -2677,16 +2668,62 @@ describe('projectPlan', () => {
     }
   })
 
-  it('splits a forty-sixty entry fee 40% upfront + 60% ongoing drag', () => {
+  it('takes a fixed entry fee off the deposit of each month a recurring transfer runs', () => {
     const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
+    ]
+    const into = (amount: number, frequency: 'monthly' | 'yearly'): Transfer => ({
+      id: 't1',
+      name: 'Save',
+      from_asset_id: 'cash',
+      to_asset_id: 'i1',
+      amount,
+      schedule: 'recurring',
+      frequency,
+      start: 'immediately',
+      end: 'never',
+      change_over_time: 'none',
+    })
+    const fund = (transfer: Transfer) =>
+      project(makePlan(), makeProfile({ cash_amount: 100_000, investments, transfers: [transfer] }))
+    // 1,000 a month pays in 980 a month: the fee is per deposit.
+    const monthly = fund(into(1000, 'monthly'))
+    expect(monthly[0].investments).toBeCloseTo(11_760, 6)
+    expect(monthly[1].investments).toBeCloseTo(23_520, 6)
+    expect(monthly[0].investmentFeesByItem).toEqual([{ id: 'i1', name: 'Fund', value: 240 }])
+    // A yearly 1,200 is spread over the months, 100 each, and each month's
+    // 100 pays the fee (docs/product/projections.md, open questions).
+    const yearly = fund(into(1200, 'yearly'))
+    expect(yearly[0].investments).toBeCloseTo(960, 6)
+    expect(yearly[0].investmentFeesByItem).toEqual([{ id: 'i1', name: 'Fund', value: 240 }])
+  })
+
+  it('adds a fixed entry fee on top of an amount to deposit', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20 },
+    ]
+    const transfers: Transfer[] = [
       {
-        id: 'i1',
-        name: 'Fund',
-        balance: 0,
-        apy: 0,
-        entry_fee: 5,
-        entry_fee_type: 'forty-sixty',
+        id: 't1',
+        name: 'Deposit',
+        from_asset_id: 'cash',
+        to_asset_id: 'i1',
+        amount: 1000,
+        amount_basis: 'deposit',
+        schedule: 'one_time',
+        transaction_year: 2025,
+        transaction_month: 1,
       },
+    ]
+    const result = project(makePlan(), makeProfile({ cash_amount: 1020, investments, transfers }))
+    // A fee without a type is a fixed amount: 1,020 leaves cash for the 1,000.
+    expect(result[0].investments).toBeCloseTo(1000, 6)
+    expect(result[0].cash).toBeCloseTo(0, 6)
+  })
+
+  it('takes a fixed entry fee off a deposit', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
     ]
     const transfers: Transfer[] = [
       {
@@ -2701,16 +2738,55 @@ describe('projectPlan', () => {
       },
     ]
     const result = project(makePlan(), makeProfile({ cash_amount: 1000, investments, transfers }))
-    // 40 % of 5 % = 2 % upfront cut → 1000 → 980 lands in the investment.
-    // Source loses the full 1000; the broker pockets the missing 20. The
-    // other 60 % (3 %) drags it from February on.
-    expect(result[0].investments).toBeCloseTo(980 * grown(-3, 11), 6)
+    // Cash loses the full 1000; 20 is the fee, 980 lands in the investment.
+    expect(result[0].investments).toBeCloseTo(980, 6)
     expect(result[0].cash).toBeCloseTo(0, 6)
   })
 
-  it('takes the full entry fee upfront when payment type is upfront', () => {
+  it('reads an entry fee without a type as fixed', () => {
     const investments: ProfileInvestment[] = [
-      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 2, entry_fee_type: 'upfront' },
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20 },
+    ]
+    const transfers: Transfer[] = [
+      {
+        id: 't1',
+        name: 'Deposit',
+        from_asset_id: 'cash',
+        to_asset_id: 'i1',
+        amount: 1000,
+        schedule: 'one_time',
+        transaction_year: 2025,
+        transaction_month: 1,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ cash_amount: 1000, investments, transfers }))
+    expect(result[0].investments).toBeCloseTo(980, 6)
+  })
+
+  it('floors a deposit at 0 when the fixed entry fee exceeds it', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 5000, entry_fee_type: 'fixed' },
+    ]
+    const transfers: Transfer[] = [
+      {
+        id: 't1',
+        name: 'Deposit',
+        from_asset_id: 'cash',
+        to_asset_id: 'i1',
+        amount: 1000,
+        schedule: 'one_time',
+        transaction_year: 2025,
+        transaction_month: 1,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ cash_amount: 1000, investments, transfers }))
+    expect(result[0].investments).toBe(0)
+    expect(result[0].cash).toBeCloseTo(0, 6)
+  })
+
+  it('takes a percentage entry fee off a deposit', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 2, entry_fee_type: 'percentage' },
     ]
     const transfers: Transfer[] = [
       {
@@ -3303,7 +3379,7 @@ describe('transferBreakdown', () => {
   }
   const etf: ProfileInvestment = { id: 'inv1', name: 'ETF', balance: 0, apy: 0 }
   const funded = makeProfile({ cash_amount: 100_000, investments: [etf] })
-  // A fund with a 2 % exit fee and another with a 1 % upfront entry fee.
+  // A fund with a 2 % exit fee and another with a 1 % entry fee.
   const fund: ProfileInvestment = {
     id: 'fund',
     name: 'Fund',
@@ -3318,7 +3394,7 @@ describe('transferBreakdown', () => {
     balance: 0,
     apy: 0,
     entry_fee: 1,
-    entry_fee_type: 'upfront',
+    entry_fee_type: 'percentage',
   }
   const switchFunds: Transfer = { ...oneTime, from_asset_id: 'fund', to_asset_id: 'other' }
   // Doubles every year. The 1,000 it opens with is its cost basis, so in
@@ -4520,7 +4596,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
             balance: 0,
             apy: 0,
             entry_fee: 2,
-            entry_fee_type: 'upfront',
+            entry_fee_type: 'percentage',
           },
           { id: 'inv2', name: 'Bonds', balance: 1000, apy: 0, exit_fee: 1 },
         ],
@@ -4532,6 +4608,33 @@ describe('per-item cash flows and portfolio value of a year', () => {
       { id: 'inv2', name: 'Bonds', value: 5 },
     ])
     expect(result[0].cashFlow).toBeCloseTo(-25, 6)
+  })
+
+  it('lists a fixed entry fee of 20 on a one-time deposit as 20 of fees', () => {
+    // docs/product/projections.md, worked example 10.
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 10_000,
+        investments: [
+          { id: 'inv1', name: 'ETF', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
+        ],
+        transfers: [
+          {
+            id: 'in',
+            name: 'in',
+            from_asset_id: 'cash',
+            to_asset_id: 'inv1',
+            amount: 1000,
+            schedule: 'one_time',
+            transaction_year: 2025,
+            transaction_month: 6,
+          },
+        ],
+      }),
+    )
+    expect(result[0].investmentFeesByItem).toEqual([{ id: 'inv1', name: 'ETF', value: 20 }])
+    expect(result[0].cashFlow).toBeCloseTo(-20, 6)
   })
 
   it('lists the tax a transfer deducts and takes it off the cash flow', () => {
