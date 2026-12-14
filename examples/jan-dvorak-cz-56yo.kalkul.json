@@ -36,19 +36,25 @@
         "id": "ta-1",
         "name": "House (Brno)",
         "value": 9500000,
-        "status": "fully_owned"
+        "status": "fully_owned",
+        "value_over_time": "appreciate",
+        "value_rate": 4.4
       },
       {
         "id": "ta-2",
         "name": "Cottage (Vysočina)",
         "value": 2800000,
-        "status": "fully_owned"
+        "status": "fully_owned",
+        "value_over_time": "appreciate",
+        "value_rate": 4.4
       },
       {
         "id": "ta-3",
         "name": "Car (Škoda Superb)",
         "value": 550000,
-        "status": "fully_owned"
+        "status": "fully_owned",
+        "value_over_time": "depreciate",
+        "value_rate": 10
       }
     ],
     "has_liabilities": false,
@@ -108,7 +114,7 @@
     {
       "id": "plan-1",
       "name": "Retirement at 65",
-      "notes": "Shift building savings into bonds at retirement, then draw down the ETF monthly.",
+      "notes": "Until 65 the spare money goes into the ETF, and part of the ETF moves into bonds two years before the last salary. The building savings pay for the next car. In retirement the bonds cover the first seven years, a year at a time, then the ETF. The cottage is sold at 75 and that money covers the years after 80.",
       "start_date": "2026-07-01",
       "end_date": "2060-06-01",
       "inflation_rate": 0.025,
@@ -141,13 +147,42 @@
           "id": "ta-1",
           "name": "House (Brno)",
           "value": 9500000,
-          "status": "fully_owned"
+          "status": "fully_owned",
+          "value_over_time": "appreciate",
+          "value_rate": 5.0
         },
         {
           "id": "ta-2",
           "name": "Cottage (Vysočina)",
           "value": 2800000,
-          "status": "fully_owned"
+          "status": "fully_owned",
+          "value_over_time": "appreciate",
+          "value_rate": 5.0,
+          "sale": "at_specific_date",
+          "sale_year": 2045,
+          "sale_month": 6
+        },
+        {
+          "id": "ta-3",
+          "name": "Car (Škoda Superb)",
+          "value": 550000,
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10,
+          "sale": "at_specific_date",
+          "sale_year": 2032,
+          "sale_month": 5
+        },
+        {
+          "id": "ta-4",
+          "name": "Next car",
+          "value": 750000,
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 10,
+          "purchase": "at_specific_date",
+          "purchase_year": 2032,
+          "purchase_month": 5
         }
       ],
       "liabilities": [],
@@ -159,8 +194,8 @@
           "frequency": "monthly",
           "start": "immediately",
           "end": "when_age_is",
-          "end_age": 65,
-          "change_over_time": "match_inflation"
+          "change_over_time": "match_inflation",
+          "end_age": 65
         },
         {
           "id": "inc-2",
@@ -199,8 +234,10 @@
           "amount": 45000,
           "frequency": "yearly",
           "start": "immediately",
-          "end": "never",
-          "change_over_time": "match_inflation"
+          "end": "at_specific_date",
+          "change_over_time": "match_inflation",
+          "end_year": 2045,
+          "end_month": 6
         },
         {
           "id": "exp-4",
@@ -209,15 +246,92 @@
           "frequency": "monthly",
           "start": "immediately",
           "end": "at_specific_date",
+          "change_over_time": "none",
           "end_year": 2030,
-          "end_month": 6,
+          "end_month": 6
+        },
+        {
+          "id": "exp-5",
+          "name": "Health & help at home",
+          "amount": 8000,
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 80,
+          "end": "never",
+          "inflation_adjusted": true,
           "change_over_time": "none"
+        },
+        {
+          "id": "exp-6",
+          "name": "Help with the daughter's first flat",
+          "amount": 1500000,
+          "schedule": "one_time",
+          "transaction_year": 2031,
+          "transaction_month": 9,
+          "inflation_adjusted": true
         }
       ],
       "transfers": [
         {
           "id": "tr-1",
-          "name": "Move building savings to bonds at retirement",
+          "name": "Spare cash into bonds",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-2",
+          "amount": 550000,
+          "schedule": "one_time",
+          "transaction_year": 2026,
+          "transaction_month": 8
+        },
+        {
+          "id": "tr-2",
+          "name": "ETF, daughter has graduated",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 12000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2030,
+          "start_month": 7,
+          "end": "when_age_is",
+          "end_age": 65,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-10",
+          "name": "ETF pays for the daughter's flat",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "cash",
+          "amount": 1700000,
+          "amount_basis": "deposit",
+          "schedule": "one_time",
+          "transaction_year": 2031,
+          "transaction_month": 8
+        },
+        {
+          "id": "tr-3",
+          "name": "Building savings pay for the car",
+          "from_asset_id": "inv-3",
+          "to_asset_id": "cash",
+          "amount": 400000,
+          "schedule": "one_time",
+          "transaction_year": 2032,
+          "transaction_month": 4
+        },
+        {
+          "id": "tr-4",
+          "name": "Less risk before retiring: ETF into bonds",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "inv-2",
+          "amount": 1500000,
+          "schedule": "one_time",
+          "transaction_year": 2033,
+          "transaction_month": 6
+        },
+        {
+          "id": "tr-5",
+          "name": "Rest of the building savings into bonds",
           "from_asset_id": "inv-3",
           "to_asset_id": "inv-2",
           "amount": 0,
@@ -227,16 +341,64 @@
           "transaction_month": 6
         },
         {
-          "id": "tr-2",
-          "name": "Monthly pension top-up from ETF",
+          "id": "tr-6",
+          "name": "A year of living costs from bonds",
+          "from_asset_id": "inv-2",
+          "to_asset_id": "cash",
+          "amount": 340000,
+          "amount_basis": "deposit",
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "yearly",
+          "start": "at_specific_date",
+          "start_year": 2035,
+          "start_month": 6,
+          "end": "at_specific_date",
+          "end_year": 2042,
+          "end_month": 5,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-7",
+          "name": "Living costs from the ETF",
           "from_asset_id": "inv-1",
           "to_asset_id": "cash",
-          "amount": 24000,
+          "amount": 26000,
+          "amount_basis": "deposit",
           "inflation_adjusted": true,
           "schedule": "recurring",
           "frequency": "monthly",
-          "start": "when_age_is",
-          "start_age": 65,
+          "start": "at_specific_date",
+          "start_year": 2042,
+          "start_month": 6,
+          "end": "at_specific_date",
+          "end_year": 2050,
+          "end_month": 5,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-8",
+          "name": "Cottage money into bonds",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-2",
+          "amount": 7100000,
+          "schedule": "one_time",
+          "transaction_year": 2045,
+          "transaction_month": 7
+        },
+        {
+          "id": "tr-9",
+          "name": "A year of living costs from bonds, after 80",
+          "from_asset_id": "inv-2",
+          "to_asset_id": "cash",
+          "amount": 330000,
+          "amount_basis": "deposit",
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "yearly",
+          "start": "at_specific_date",
+          "start_year": 2050,
+          "start_month": 6,
           "end": "never",
           "change_over_time": "none"
         }
@@ -271,19 +433,25 @@
             "id": "ta-1",
             "name": "House (Brno)",
             "value": 9500000,
-            "status": "fully_owned"
+            "status": "fully_owned",
+            "value_over_time": "appreciate",
+            "value_rate": 4.4
           },
           {
             "id": "ta-2",
             "name": "Cottage (Vysočina)",
             "value": 2800000,
-            "status": "fully_owned"
+            "status": "fully_owned",
+            "value_over_time": "appreciate",
+            "value_rate": 4.4
           },
           {
             "id": "ta-3",
             "name": "Car (Škoda Superb)",
             "value": 550000,
-            "status": "fully_owned"
+            "status": "fully_owned",
+            "value_over_time": "depreciate",
+            "value_rate": 10
           }
         ],
         "liabilities": [],
