@@ -4034,6 +4034,17 @@ describe('summarizeCashFlow', () => {
     },
   )
 
+  it('counts a flow that pays less than one whole payment once', () => {
+    // 1,000 every 5 years over a two-year plan: two fifths of a payment.
+    const summary = summarizeCashFlow(
+      { ...recurring, frequency: 'yearly', repeat_every: 5 },
+      makePlan({ end_date: '2026-01-01' }),
+      undefined,
+    )
+    expect(summary.occurrences).toBe(1)
+    expect(summary.nominalTotal).toBeCloseTo(400, 6)
+  })
+
   it('counts yearly incomes once per plan year', () => {
     const income: Income = {
       ...recurring,
@@ -5259,6 +5270,50 @@ describe('one-time and Max transfers in the month loop', () => {
     expect(result[0].insufficientFundTransferIds).toEqual([])
     // Nothing left to sweep the next year: it moves nothing and flags nothing.
     expect(result[1].insufficientFundTransferIds).toEqual([])
+  })
+
+  it('sweeps a recurring Max transfer as before, whatever its count', () => {
+    // 100 a month into the ETF and a monthly Max out of it: with or without
+    // "every 3 months" the sweep runs every month (#490).
+    const swept = (repeat_every?: number) =>
+      project(
+        makePlan(),
+        makeProfile({
+          cash_amount: 10_000,
+          investments: [{ id: 'inv1', name: 'ETF', balance: 1000, apy: 0 }],
+          transfers: [
+            {
+              id: 't0',
+              name: 'Save',
+              from_asset_id: 'cash',
+              to_asset_id: 'inv1',
+              amount: 100,
+              schedule: 'recurring',
+              frequency: 'monthly',
+              start: 'immediately',
+              end: 'never',
+              change_over_time: 'none',
+            },
+            {
+              id: 't1',
+              name: 'Sweep',
+              from_asset_id: 'inv1',
+              to_asset_id: 'cash',
+              amount: 0,
+              transfer_all: true,
+              schedule: 'recurring',
+              frequency: 'monthly',
+              repeat_every,
+              start: 'immediately',
+              end: 'never',
+              change_over_time: 'none',
+            },
+          ],
+        }),
+      )
+    expect(swept(3)).toEqual(swept())
+    expect(swept(3)[0].investments).toBe(0)
+    expect(swept(3)[0].cash).toBe(11_000)
   })
 
   it('pays a one-time item stored without a month in the first month it can', () => {

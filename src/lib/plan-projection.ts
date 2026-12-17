@@ -1118,7 +1118,8 @@ export interface PlanMonth {
 export interface TransferBreakdown {
   /**
    * How many times it ran, 0 only when it never did; a time the source could
-   * not cover is not counted. Approximate for a weekly or yearly transfer.
+   * not cover is not counted. Approximate for a weekly or yearly transfer
+   * and for one that repeats every several periods.
    */
   occurrences: number
   /** The first and last month it ran in. */
@@ -1353,8 +1354,9 @@ export function transferBreakdown(
   const moved = run.transfers.get(transfer.id)
   const total = (pick: (legs: TransferTotals) => Decimal) => (moved ? pick(moved).toNumber() : 0)
   return {
-    // A weekly or yearly amount is spread over the months it runs in, so the
-    // months add up to a count of payments that is approximate: rounded, and
+    // A weekly or yearly amount, or one paid every several periods, is spread
+    // over the months it runs in, so the months add up to a count of payments
+    // that is approximate: rounded, and
     // at least one for a transfer that ran (a yearly one over a few months).
     occurrences: moved ? Math.max(1, Math.round(moved.occurrences.toNumber())) : 0,
     first: moved && monthOf(moved.firstAt),
