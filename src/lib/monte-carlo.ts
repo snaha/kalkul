@@ -13,8 +13,19 @@ export interface SimulationParams {
 }
 
 export interface SimulationRun {
-  /** Net worth in the plan's last year, in today's money; none for a run that failed. */
-  netWorth: number | undefined
+  /**
+   * Net worth at the end of each year the run reached, from the plan's first
+   * year on, in today's money. A run that failed has the years before the one
+   * it stopped in.
+   */
+  netWorths: number[]
+  /**
+   * Years of spending left in the plan's last year: its portfolio value (cash
+   * and investments less the loans not secured by an asset) over that year's
+   * expenses and installments. Infinity when the year has none; none for a run
+   * that failed.
+   */
+  endRunwayYears: number | undefined
   /** The year the run stopped in, at the first thing the plan could not pay for. */
   failedYear: number | undefined
 }
@@ -58,7 +69,8 @@ export function simulatePlan(
       inflationRate: (year) => Math.max(-0.5, plan.inflation_rate + inflationMoveIn(year) / 100),
     })
     return {
-      netWorth: error ? undefined : (years.at(-1)?.netWorth ?? 0),
+      netWorths: years.map((y) => y.netWorth),
+      endRunwayYears: error ? undefined : (years.at(-1)?.runwayYears ?? Infinity),
       failedYear: error?.year,
     }
   })
@@ -75,4 +87,71 @@ export function histogram(values: number[], bins: number) {
   const counts = Array<number>(bins).fill(0)
   for (const v of values) counts[Math.min(bins - 1, Math.floor((v - lo) / width))]++
   return { lo, width, counts }
+}
+
+/** The spread of net worth in one year, over the runs that reached it. */
+export interface FanYear {
+  p5: number
+  p25: number
+  p50: number
+  p75: number
+  p95: number
+  /** How many runs reached the year. */
+  reached: number
+}
+
+/** Net worth in year `index` of the plan (0 is its first), sorted, of the runs that reached it. */
+export function netWorthsIn(runs: SimulationRun[], index: number): number[] {
+  return runs.flatMap((r) => r.netWorths[index] ?? []).sort((a, b) => a - b)
+}
+
+/**
+ * The fan of a net worth chart: for each of the plan's `years`, the
+ * percentiles over the runs that reached it. It ends at the last year any run
+ * reached.
+ */
+export function netWorthFan(runs: SimulationRun[], years: number): FanYear[] {
+  const fan: FanYear[] = []
+  for (let index = 0; index < years; index++) {
+    const sorted = netWorthsIn(runs, index)
+    if (sorted.length === 0) break
+    const at = (p: number) => percentile(sorted, p)
+    fan.push({
+      p5: at(5),
+      p25: at(25),
+      p50: at(50),
+      p75: at(75),
+      p95: at(95),
+      reached: sorted.length,
+    })
+  }
+  return fan
+}
+
+/**
+ * How a run ended: with ten or more years of spending left, five or more, two
+ * or more, less than that, or failed before the last year. It is graded on what
+ * is left to spend and not against the plan's own projection, which about half
+ * of the runs fall short of however safe the plan is.
+ */
+export const OUTCOMES = ['tenYears', 'fiveYears', 'twoYears', 'underTwoYears', 'failed'] as const
+export type Outcome = (typeof OUTCOMES)[number]
+
+export function outcomeOf(run: SimulationRun): Outcome {
+  if (run.failedYear !== undefined) return 'failed'
+  const left = run.endRunwayYears ?? 0
+  if (left >= 10) return 'tenYears'
+  if (left >= 5) return 'fiveYears'
+  if (left >= 2) return 'twoYears'
+  return 'underTwoYears'
+}
+
+/** The word for a success rate (the share of runs that did not fail, 0 to 1). */
+export function successGrade(rate: number) {
+  if (rate >= 0.9) return 'excellent'
+  if (rate >= 0.8) return 'good'
+  if (rate >= 0.6) return 'fair'
+  if (rate >= 0.4) return 'risky'
+  if (rate >= 0.25) return 'concerning'
+  return 'non-viable'
 }

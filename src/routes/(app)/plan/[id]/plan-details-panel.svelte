@@ -2,8 +2,6 @@
   import type { Snippet } from 'svelte'
   import { _ } from 'svelte-i18n'
 
-  import ArrowLeft from '@lucide/svelte/icons/arrow-left'
-  import ArrowRight from '@lucide/svelte/icons/arrow-right'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down'
   import TrendingDown from '@lucide/svelte/icons/trending-down'
@@ -11,14 +9,13 @@
 
   import { CATEGORY_COLORS } from '$lib/chart-colors'
   import { Badge } from '$lib/components/ui/badge'
-  import { Button } from '$lib/components/ui/button'
   import {
     Collapsible,
     CollapsibleContent,
     CollapsibleTrigger,
   } from '$lib/components/ui/collapsible'
-  import { Slider } from '$lib/components/ui/slider'
   import * as Tooltip from '$lib/components/ui/tooltip'
+  import YearChooser from '$lib/components/year-chooser.svelte'
   import type { YearlyProjection, YearlyProjectionItem } from '$lib/plan-projection'
   import { RUNWAY_CAP_YEARS } from '$lib/runway'
   import { appStore } from '$lib/stores/app.svelte'
@@ -356,46 +353,7 @@
 
 <div class="flex w-[384px] shrink-0 flex-col overflow-hidden border-l">
   <div class="flex shrink-0 flex-col gap-2 p-4">
-    <div class="flex items-center gap-4">
-      <div class="flex min-w-0 flex-1 items-center gap-4">
-        <p class="text-base font-bold tabular-nums">{selectedYear}</p>
-        <!-- ponytail: two joined buttons; swap for the shadcn ButtonGroup once
-             a second place needs one. -->
-        <div class="flex">
-          <Button
-            variant="outline"
-            size="icon-xs"
-            class="rounded-r-none"
-            aria-label={$_('page.plan.details.previousYear')}
-            disabled={selectedYear <= startYear}
-            onclick={() => (selectedYear -= 1)}
-          >
-            <ArrowLeft />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-xs"
-            class="rounded-l-none border-l-0"
-            aria-label={$_('page.plan.details.nextYear')}
-            disabled={selectedYear >= endYear}
-            onclick={() => (selectedYear += 1)}
-          >
-            <ArrowRight />
-          </Button>
-        </div>
-      </div>
-      {#if age !== undefined}
-        <p class="text-sm">{$_('page.plan.age', { values: { age } })}</p>
-      {/if}
-    </div>
-    <Slider
-      type="single"
-      class="py-1"
-      bind:value={selectedYear}
-      min={startYear}
-      max={endYear}
-      step={1}
-    />
+    <YearChooser bind:selectedYear {startYear} {endYear} {age} />
   </div>
 
   {#if year}

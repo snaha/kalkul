@@ -11,9 +11,18 @@
     centerSublabel?: string
     size?: number
     variant?: 'donut' | 'pie'
+    /** Space between the donut's segments, in viewBox units along the ring; none by default. */
+    gap?: number
   }
 
-  let { segments, centerLabel, centerSublabel, size = 256, variant = 'donut' }: Props = $props()
+  let {
+    segments,
+    centerLabel,
+    centerSublabel,
+    size = 256,
+    variant = 'donut',
+    gap = 0,
+  }: Props = $props()
 
   const RADIUS = 80
   const STROKE_WIDTH = 32
@@ -26,19 +35,22 @@
 
   const arcs = $derived.by(() => {
     let offset = 0
-    return segments
-      .filter((s) => s.value > 0)
-      .map((segment) => {
-        const ratio = total > 0 ? segment.value / total : 0
-        const dashLength = ratio * CIRCUMFERENCE
-        const arc = {
-          color: segment.color,
-          dasharray: `${dashLength} ${CIRCUMFERENCE - dashLength}`,
-          dashoffset: -offset,
-        }
-        offset += dashLength
-        return arc
-      })
+    const visible = segments.filter((s) => s.value > 0)
+    // A lone segment is a full ring, with nothing to be apart from.
+    const between = visible.length > 1 ? gap : 0
+    return visible.map((segment) => {
+      const ratio = total > 0 ? segment.value / total : 0
+      const dashLength = ratio * CIRCUMFERENCE
+      // The gap comes off both ends of the segment; a sliver keeps half its length.
+      const drawn = Math.max(dashLength - between, dashLength / 2)
+      const arc = {
+        color: segment.color,
+        dasharray: `${drawn} ${CIRCUMFERENCE - drawn}`,
+        dashoffset: -(offset + (dashLength - drawn) / 2),
+      }
+      offset += dashLength
+      return arc
+    })
   })
 
   const wedges = $derived.by(() => {

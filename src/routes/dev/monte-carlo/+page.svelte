@@ -4,15 +4,28 @@
 
   import { resolve } from '$app/paths'
 
+  import DonutChart from '$lib/components/donut-chart.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
-  import { type SimulationRun, histogram, percentile } from '$lib/monte-carlo'
-  import { projectPlan } from '$lib/plan-projection'
+  import YearChooser from '$lib/components/year-chooser.svelte'
+  import {
+    OUTCOMES,
+    type Outcome,
+    type SimulationRun,
+    histogram,
+    netWorthFan,
+    netWorthsIn,
+    outcomeOf,
+    percentile,
+    successGrade,
+  } from '$lib/monte-carlo'
+  import { projectPlan, yearOf } from '$lib/plan-projection'
   import routes from '$lib/routes'
   import { appStore } from '$lib/stores/app.svelte'
 
+  import FanChart from './fan-chart.svelte'
   import type { SimulationBatch, SimulationJob } from './simulation-worker'
 
   const plans = $derived(appStore.portfolios.map((p) => ({ value: p.id, label: p.name })))
@@ -22,7 +35,8 @@
   let volatilityPercent = $state(15)
   let inflationVolatilityPercent = $state(1)
 
-  let runs = $state<SimulationRun[]>([])
+  // Raw: a thousand runs of a year list each are replaced, never edited.
+  let runs = $state.raw<SimulationRun[]>([])
   let target = $state(0)
   let workerError = $state<string | undefined>(undefined)
   const running = $derived(runs.length < target)
@@ -31,9 +45,20 @@
 
   // What the app shows for the plan: when it already cannot pay for something
   // with no randomness, there is nothing to simulate.
-  const planError = $derived(
-    selected ? projectPlan(selected.toJSON(), appStore.profile.toJSON()).error : undefined,
+  const baseline = $derived(
+    selected ? projectPlan(selected.toJSON(), appStore.profile.toJSON()) : undefined,
   )
+  const planError = $derived(baseline?.error)
+
+  const startYear = $derived(selected ? yearOf(selected.start_date) : 0)
+  const endYear = $derived(selected ? yearOf(selected.end_date) : 0)
+  // The year whose distribution is shown: the plan's last until one is picked.
+  let pickedYear = $state<number | undefined>(undefined)
+  const selectedYear = $derived(Math.min(endYear, Math.max(startYear, pickedYear ?? endYear)))
+  const age = $derived.by(() => {
+    const birthDate = appStore.profile.birthDate
+    return birthDate ? selectedYear - birthDate.getFullYear() : undefined
+  })
 
   // The runs are split between workers, one per core less one for the page: a
   // run is a whole projection of the plan, tens of milliseconds of Decimal maths.
@@ -82,17 +107,43 @@
     for (const worker of workers) worker.terminate()
   })
 
-  const W = 800
-  const H = 240
-  // Runs that stopped at something they could not pay for.
-  const failures = $derived.by(() => {
-    const years = runs.flatMap((r) => r.failedYear ?? []).sort((a, b) => a - b)
-    if (years.length === 0) return undefined
-    return { share: years.length / runs.length, first: years[0], median: percentile(years, 50) }
+  // How the runs ended, for the success ring: green, blue, orange, dark
+  // orange and red, from the best outcome to a failed run.
+  const OUTCOME_STYLE: Record<Outcome, { color: string; label: string }> = {
+    tenYears: { color: '#14b8a6', label: 'Ended with 10 or more years of spending left' },
+    fiveYears: { color: '#38bdf8', label: 'Ended with 5 to 10 years of spending left' },
+    twoYears: { color: '#fb923c', label: 'Ended with 2 to 5 years of spending left' },
+    underTwoYears: { color: '#ea580c', label: 'Ended with less than 2 years of spending left' },
+    failed: { color: '#ef4444', label: 'Failed: could not pay for something' },
+  }
+  const success = $derived.by(() => {
+    if (runs.length === 0) return undefined
+    const outcomes = runs.map((run) => outcomeOf(run))
+    const count = (outcome: Outcome) => outcomes.filter((o) => o === outcome).length
+    const rate = 1 - count('failed') / runs.length
+    const failedYears = runs.flatMap((r) => r.failedYear ?? []).sort((a, b) => a - b)
+    return {
+      rate,
+      grade: successGrade(rate),
+      // Runs that got to the end with little left: the two orange grades.
+      thin: (count('twoYears') + count('underTwoYears')) / runs.length,
+      projectedRunway: baseline?.years.at(-1)?.runwayYears,
+      segments: OUTCOMES.map((o) => ({ ...OUTCOME_STYLE[o], value: count(o) })),
+      // When the failed runs stopped.
+      failed:
+        failedYears.length > 0
+          ? { first: failedYears[0], median: percentile(failedYears, 50) }
+          : undefined,
+    }
   })
-  // The runs that reached the plan's last year.
+
+  const fan = $derived(netWorthFan(runs, endYear - startYear + 1))
+
+  // The spread of net worth in the chosen year, over the runs that reached it.
+  const W = 560
+  const H = 280
   const stats = $derived.by(() => {
-    const sorted = runs.flatMap((r) => r.netWorth ?? []).sort((a, b) => a - b)
+    const sorted = netWorthsIn(runs, selectedYear - startYear)
     if (sorted.length < 2) return undefined
     const bins = Math.min(40, Math.max(10, Math.round(Math.sqrt(sorted.length))))
     const { lo, width, counts } = histogram(sorted, bins)
@@ -115,7 +166,7 @@
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`
 </script>
 
-<div class="mx-auto flex max-w-4xl flex-col gap-8 p-8">
+<div class="mx-auto flex max-w-6xl flex-col gap-8 p-8">
   <div class="flex items-center justify-between">
     <h1 class="text-3xl font-bold">Monte-Carlo simulation</h1>
     <Button variant="outline" href={resolve(routes.DEV)}>Back to dev tools</Button>
@@ -126,7 +177,7 @@
     below, the same draw for all investments in a year. Inflation is the plan's rate plus its own
     normal draw with the inflation volatility. Everything else in the plan stays as it is. A run
     stops at the first thing the plan cannot pay for, as the plan does in the app: it counts as
-    failed and is left out of the histogram.
+    failed, and the charts of a year show the runs that reached that year.
   </p>
 
   {#if plans.length === 0}
@@ -181,65 +232,126 @@
     <p class="text-sm text-destructive">The simulation stopped: {workerError}</p>
   {/if}
 
-  {#if failures}
-    <p class="text-sm">
-      <span class="font-bold text-destructive">
-        {pct(failures.share)} of {runs.length} runs failed:
-      </span>
-      the plan could not pay for something. The earliest stopped in {failures.first}, the median one
-      in {failures.median}.
-    </p>
+  {#if success}
+    <div class="flex flex-wrap items-center gap-8">
+      <DonutChart
+        segments={success.segments}
+        centerLabel={pct(success.rate)}
+        centerSublabel="Success rate"
+        size={200}
+        gap={3}
+      />
+      <div class="flex min-w-64 flex-1 flex-col gap-3">
+        <p class="text-lg">
+          This chance of success looks <span class="font-bold">{success.grade}</span>. The plan
+          reached its last year in
+          <span class="font-bold">{pct(success.rate)}</span>
+          of <span class="font-bold">{appStore.formatNumber(runs.length)}</span> runs with random
+          returns and inflation{#if success.failed}; the earliest failed run stopped in {success
+              .failed.first}, the median one in {success.failed.median}{/if}.
+        </p>
+        {#if success.thin > 0}
+          <p class="text-sm">
+            Reaching the last year is not the same as reaching it comfortably: in
+            <span class="font-bold">{pct(success.thin)}</span> of runs the plan got there with less than
+            5 years of spending left.
+          </p>
+        {/if}
+        <ul class="flex flex-col gap-1 text-sm">
+          {#each success.segments as segment (segment.label)}
+            <li class="flex items-center gap-2">
+              <span class="size-2.5 rounded-[2px]" style="background-color: {segment.color}"></span>
+              <span class="flex-1">{segment.label}</span>
+              <span class="tabular-nums">{pct(segment.value / runs.length)}</span>
+            </li>
+          {/each}
+        </ul>
+        <p class="text-xs text-muted-foreground">
+          Years of spending left: the portfolio in the plan's last year (cash and investments less
+          the loans not secured by an asset, so no property) over that year's expenses and loan
+          installments.
+          {#if success.projectedRunway !== undefined}
+            The plan's own projection, with no randomness, ends with
+            {success.projectedRunway.toFixed(1)} years.
+          {/if}
+        </p>
+      </div>
+    </div>
   {/if}
 
-  {#if stats}
-    <div class="flex flex-col gap-2">
-      <h2 class="text-xl font-bold">
-        Net worth in the last year, {stats.count} runs that reached it
-      </h2>
-      <p class="text-sm text-muted-foreground">
-        Mean {money(stats.mean)} · p5 {money(stats.marks[0].v)} · median {money(stats.marks[1].v)} · p95
-        {money(stats.marks[2].v)}
-      </p>
-      <svg
-        viewBox="0 0 {W} {H + 16}"
-        class="h-64 w-full"
-        role="img"
-        aria-label="Distribution of the net worth in the plan's last year"
-      >
-        {#each stats.counts as n, i (i)}
-          {@const bw = W / stats.bins}
-          {@const h = (n / stats.top) * H}
-          {@const from = stats.lo + i * stats.width}
-          <rect
-            x={i * bw}
-            y={H - h}
-            width={Math.max(1, bw - 1)}
-            height={h}
-            class={from + stats.width < 0 ? 'fill-destructive' : 'fill-primary'}
+  {#if fan.length > 0}
+    <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
+      <div class="flex flex-col gap-2">
+        <h2 class="text-xl font-bold">Net worth</h2>
+        <FanChart
+          {fan}
+          {startYear}
+          {endYear}
+          {selectedYear}
+          formatValue={money}
+          onYearClick={(year) => (pickedYear = year)}
+        />
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <h2 class="text-xl font-bold">Distribution</h2>
+        <YearChooser
+          bind:selectedYear={() => selectedYear, (year) => (pickedYear = year)}
+          {startYear}
+          {endYear}
+          {age}
+        />
+        {#if stats}
+          <svg
+            viewBox="0 0 {W} {H + 16}"
+            class="w-full"
+            role="img"
+            aria-label="Distribution of the net worth in {selectedYear}"
           >
-            <title>{money(from)} to {money(from + stats.width)}: {n} runs</title>
-          </rect>
-        {/each}
-        {#each stats.marks as m (m.q)}
-          <line
-            x1={stats.x(m.v)}
-            x2={stats.x(m.v)}
-            y1="0"
-            y2={H}
-            class="stroke-foreground"
-            stroke-dasharray="4 3"
-          />
-          <text
-            x={stats.x(m.v)}
-            y={H + 12}
-            text-anchor="middle"
-            class="fill-muted-foreground text-[10px]">p{m.q}</text
-          >
-        {/each}
-      </svg>
-      <p class="text-xs text-muted-foreground">
-        From {money(stats.lo)} to {money(stats.hi)}, in today's money. Bars below zero are red.
-      </p>
+            {#each stats.counts as n, i (i)}
+              {@const bw = W / stats.bins}
+              {@const h = (n / stats.top) * H}
+              {@const from = stats.lo + i * stats.width}
+              <rect
+                x={i * bw}
+                y={H - h}
+                width={Math.max(1, bw - 1)}
+                height={h}
+                class={from + stats.width < 0 ? 'fill-destructive' : 'fill-sky-500/40'}
+              >
+                <title>{money(from)} to {money(from + stats.width)}: {n} runs</title>
+              </rect>
+            {/each}
+            {#each stats.marks as m (m.q)}
+              <line
+                x1={stats.x(m.v)}
+                x2={stats.x(m.v)}
+                y1="0"
+                y2={H}
+                class="stroke-foreground"
+                stroke-dasharray="4 3"
+              />
+              <text
+                x={stats.x(m.v)}
+                y={H + 12}
+                text-anchor="middle"
+                class="fill-muted-foreground text-[10px]">p{m.q}</text
+              >
+            {/each}
+          </svg>
+          <p class="text-sm text-muted-foreground">
+            Net worth in {selectedYear}, in today's money, over the {stats.count} of {runs.length} runs
+            that reached it: mean {money(stats.mean)} · p5 {money(stats.marks[0].v)} · median {money(
+              stats.marks[1].v,
+            )} · p95 {money(stats.marks[2].v)}. From {money(stats.lo)} to {money(stats.hi)}; bars
+            below zero are red.
+          </p>
+        {:else}
+          <p class="text-sm text-muted-foreground">
+            Fewer than two of the {runs.length} runs reached {selectedYear}.
+          </p>
+        {/if}
+      </div>
     </div>
   {/if}
 </div>
