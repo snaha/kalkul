@@ -83,6 +83,14 @@ export function monthTicks(from: string, to: string): string[] {
   return ticks
 }
 
+/** First-of-January dates within `[from, to]`, as date-only ISO strings. */
+export function yearTicks(from: string, to: string): string[] {
+  const ticks: string[] = []
+  const first = Number(from.slice(0, 4)) + (from.slice(5) === '01-01' ? 0 : 1)
+  for (let year = first; `${year}-01-01` <= to; year++) ticks.push(`${year}-01-01`)
+  return ticks
+}
+
 /**
  * Which of the surviving X-axis labels carry a year: the leading one always
  * and, once the chart spans more than a year, every label that starts a new

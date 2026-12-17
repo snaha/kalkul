@@ -8,6 +8,10 @@ import {
   ageRangeEmpty,
   expenseSchema,
   incomeSchema,
+  investmentOpeningSchema,
+  pastBalanceSchema,
+  pastInvestmentSchema,
+  pastTransferSchema,
   profileInvestmentSchema,
   profileLiabilitySchema,
   profileSchema,
@@ -420,6 +424,27 @@ describe('planned timing refinement', () => {
       }).success,
     ).toBe(true)
     expect(profileInvestmentSchema.safeParse(investment).success).toBe(true)
+  })
+
+  it('keeps the dividend yield of an investment', () => {
+    const parsed = profileInvestmentSchema.parse({ ...investment, dividend_yield: 1.8 })
+    expect(parsed.dividend_yield).toBe(1.8)
+  })
+
+  it('takes a dividend tax rate from 0 to 100', () => {
+    const parsed = profileInvestmentSchema.parse({ ...investment, dividend_tax_rate: 15 })
+    expect(parsed.dividend_tax_rate).toBe(15)
+    expect(
+      profileInvestmentSchema.safeParse({ ...investment, dividend_tax_rate: 101 }).success,
+    ).toBe(false)
+    expect(
+      profileInvestmentSchema.safeParse({ ...investment, dividend_tax_rate: -1 }).success,
+    ).toBe(false)
+  })
+
+  it('keeps the success fee of an investment', () => {
+    const parsed = profileInvestmentSchema.parse({ ...investment, success_fee: 10 })
+    expect(parsed.success_fee).toBe(10)
   })
 
   it('requires a year and month for a purchase at a specific date', () => {
@@ -887,6 +912,177 @@ describe('snapshotSchema date', () => {
 
   it('accepts a leap day in a leap year', () => {
     expect(snapshotSchema.parse({ date: '2024-02-29' }).date).toBe('2024-02-29')
+  })
+})
+
+describe('snapshotSchema transfers', () => {
+  it('records the recurring transfers running on the date', () => {
+    const transfers = [
+      { id: 't1', from_asset_id: 'cash', to_asset_id: 'etf', amount: 950, frequency: 'monthly' },
+    ]
+    expect(snapshotSchema.parse({ date: '2026-07-02', transfers }).transfers).toEqual(transfers)
+  })
+})
+
+describe('pastTransferSchema', () => {
+  const moved = {
+    id: 'p1',
+    date: '2026-03-10',
+    from_asset_id: 'cash',
+    to_asset_id: 'etf',
+    amount: 5_000,
+  }
+
+  it('accepts an amount moved between two balances on a date', () => {
+    expect(pastTransferSchema.parse(moved)).toEqual(moved)
+    expect(pastTransferSchema.parse({ ...moved, name: 'Bonus' }).name).toBe('Bonus')
+  })
+
+  it('rejects the same balance on both ends', () => {
+    const result = pastTransferSchema.safeParse({ ...moved, to_asset_id: 'cash' })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0].path).toEqual(['to_asset_id'])
+  })
+
+  it('rejects an empty endpoint', () => {
+    expect(pastTransferSchema.safeParse({ ...moved, from_asset_id: '' }).success).toBe(false)
+    expect(pastTransferSchema.safeParse({ ...moved, to_asset_id: '' }).success).toBe(false)
+  })
+
+  it('rejects an amount that is not positive', () => {
+    expect(pastTransferSchema.safeParse({ ...moved, amount: 0 }).success).toBe(false)
+    expect(pastTransferSchema.safeParse({ ...moved, amount: -100 }).success).toBe(false)
+  })
+
+  it('rejects a date that is not a real calendar day', () => {
+    expect(pastTransferSchema.safeParse({ ...moved, date: '2026-02-30' }).success).toBe(false)
+    expect(pastTransferSchema.safeParse({ ...moved, date: '2026-3-10' }).success).toBe(false)
+  })
+})
+
+describe('profileSchema past transfers', () => {
+  const profile = { name: 'Alice', email: 'a@example.com' }
+  const moved = {
+    id: 'p1',
+    date: '2026-03-10',
+    from_asset_id: 'cash',
+    to_asset_id: 'etf',
+    amount: 5_000,
+  }
+
+  it('holds past transfers as history, apart from the running transfers', () => {
+    const parsed = profileSchema.parse({ ...profile, past_transfers: [moved] })
+    expect(parsed.past_transfers).toEqual([moved])
+    expect(parsed.transfers).toBeUndefined()
+  })
+})
+
+describe('investmentOpeningSchema', () => {
+  const opening = { id: 'etf', date: '2019-03-01', balance: 0 }
+
+  it('accepts what an investment held on a date', () => {
+    expect(investmentOpeningSchema.parse(opening)).toEqual(opening)
+    expect(investmentOpeningSchema.parse({ ...opening, balance: 30_000 }).balance).toBe(30_000)
+  })
+
+  it('rejects a negative balance', () => {
+    expect(investmentOpeningSchema.safeParse({ ...opening, balance: -1 }).success).toBe(false)
+  })
+
+  it('rejects a date that is not a real calendar day', () => {
+    expect(investmentOpeningSchema.safeParse({ ...opening, date: '2019-02-30' }).success).toBe(
+      false,
+    )
+  })
+
+  it('is held on the profile apart from the investments themselves', () => {
+    const parsed = profileSchema.parse({
+      name: 'Alice',
+      email: 'a@example.com',
+      investment_openings: [opening],
+    })
+    expect(parsed.investment_openings).toEqual([opening])
+  })
+})
+
+describe('pastInvestmentSchema', () => {
+  const sold = { id: 'old', name: 'Old broker', closed_on: '2023-01-01' }
+
+  it('accepts an investment closed on a date, with or without a balance left', () => {
+    expect(pastInvestmentSchema.parse(sold)).toEqual(sold)
+    expect(pastInvestmentSchema.parse({ ...sold, closing_balance: 50 }).closing_balance).toBe(50)
+  })
+
+  it('rejects a closing date that is not a real calendar day, or a negative balance', () => {
+    expect(pastInvestmentSchema.safeParse({ ...sold, closed_on: '2023-02-30' }).success).toBe(false)
+    expect(pastInvestmentSchema.safeParse({ ...sold, closing_balance: -1 }).success).toBe(false)
+  })
+
+  it('is held on the profile apart from the investments held today', () => {
+    const parsed = profileSchema.parse({
+      name: 'Alice',
+      email: 'a@example.com',
+      past_investments: [sold],
+    })
+    expect(parsed.past_investments).toEqual([sold])
+    expect(parsed.investments).toBeUndefined()
+  })
+})
+
+describe('profileSchema past transfers complete to', () => {
+  const profile = { name: 'Alice', email: 'a@example.com' }
+
+  it('holds a date per investment up to which its past transfers are complete', () => {
+    const stated = [{ id: 'etf', date: '2026-07-30' }]
+    expect(
+      profileSchema.parse({ ...profile, past_transfers_complete_to: stated })
+        .past_transfers_complete_to,
+    ).toEqual(stated)
+  })
+
+  it('rejects a date that is not a real calendar day', () => {
+    const result = profileSchema.safeParse({
+      ...profile,
+      past_transfers_complete_to: [{ id: 'etf', date: '2026-02-30' }],
+    })
+    expect(result.success).toBe(false)
+  })
+})
+
+describe('pastBalanceSchema', () => {
+  const stated = { id: 'b1', investment_id: 'etf', date: '2024-01-01', balance: 100_000 }
+  const profile = { name: 'Alice', email: 'a@example.com' }
+
+  it('accepts what one investment was worth on a date, zero included', () => {
+    expect(pastBalanceSchema.parse(stated)).toEqual(stated)
+    expect(pastBalanceSchema.parse({ ...stated, balance: 0 }).balance).toBe(0)
+  })
+
+  it('rejects a negative balance, a missing investment and an unreal date', () => {
+    expect(pastBalanceSchema.safeParse({ ...stated, balance: -1 }).success).toBe(false)
+    expect(pastBalanceSchema.safeParse({ ...stated, investment_id: '' }).success).toBe(false)
+    expect(pastBalanceSchema.safeParse({ ...stated, date: '2024-02-30' }).success).toBe(false)
+  })
+
+  it('is held on the profile apart from the snapshots', () => {
+    const later = { ...stated, id: 'b2', date: '2025-01-01', balance: 110_000 }
+    const parsed = profileSchema.parse({ ...profile, past_balances: [stated, later] })
+    expect(parsed.past_balances).toEqual([stated, later])
+    expect(parsed.snapshots).toBeUndefined()
+  })
+
+  it('accepts the same date for two investments', () => {
+    const other = { ...stated, id: 'b2', investment_id: 'bonds' }
+    expect(profileSchema.safeParse({ ...profile, past_balances: [stated, other] }).success).toBe(
+      true,
+    )
+  })
+
+  it('rejects two balances of one investment on one date', () => {
+    const again = { ...stated, id: 'b2', balance: 90_000 }
+    expect(profileSchema.safeParse({ ...profile, past_balances: [stated, again] }).success).toBe(
+      false,
+    )
   })
 })
 
