@@ -30,7 +30,7 @@
   import { missingFundsText } from '$lib/missing-funds'
   import { isPlanOutdated, snapshotFinancialData } from '$lib/plan-base'
   import { activeYearsOfItem, holdingShareOfItem } from '$lib/plan-item-years'
-  import { followsInflation, projectPlan, yearOf } from '$lib/plan-projection'
+  import { followsInflation, openingHoldingIds, projectPlan, yearOf } from '$lib/plan-projection'
   import { projectionBars } from '$lib/projection-bars'
   import routes from '$lib/routes'
   import type {
@@ -294,11 +294,12 @@
   // left sidebar: the chart keeps the colours of the years it is active in
   // and desaturates the rest.
   let hoveredItemId = $state<string | undefined>(undefined)
+  const opening = $derived(plan === undefined ? undefined : openingHoldingIds(plan, profile))
   // Cash is there every year, so it fades none.
   const highlightedYears = $derived(
     hoveredItemId === undefined || hoveredItemId === 'cash'
       ? undefined
-      : activeYearsOfItem(projection, hoveredItemId, plan),
+      : activeYearsOfItem(projection, hoveredItemId, opening),
   )
   // A holding also greys the other categories and keeps only its own part of
   // its category's bar.

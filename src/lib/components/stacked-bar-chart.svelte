@@ -84,7 +84,8 @@
     highlightedYears?: Set<number>
     // When set, the bars are desaturated except for a part (0 to 1) of the
     // segments of the categories named, in each year: what one holding is of
-    // its category. The part is measured from the baseline.
+    // its category. The part sits at the end of the segment nearer the
+    // baseline: its bottom, or its top for liabilities.
     highlightedShare?: Partial<Record<string, Map<number, number>>>
     // First year in the projection where the calculation surfaced an
     // insufficient-funds warning. Marked with a destructive triangle below the
@@ -245,7 +246,8 @@
               ...s,
               share,
               keptHeight: kept,
-              // From the baseline: up for assets, down for liabilities.
+              // At the end nearer the baseline: the bottom, or the top for
+              // liabilities.
               keptY: s.id === 'liabilities' ? s.y : s.y + s.height - kept,
             }
           }),
@@ -407,11 +409,17 @@
           />
         {/if}
         {#if segment.share > 0 && segment.share < 1}
-          <rect
-            x={bar.x}
-            y={segment.keptY}
-            width={barWidth}
-            height={segment.keptHeight}
+          <!-- The kept part reaches the segment's bottom, so it follows its
+               rounding there; liabilities keep their top, which is square. -->
+          <path
+            d={createRoundedRectPath(
+              bar.x,
+              segment.keptY,
+              barWidth,
+              segment.keptHeight,
+              0,
+              segment.roundBottom && segment.id !== 'liabilities' ? cornerRadius : 0,
+            )}
             fill={segment.color}
           />
         {/if}
