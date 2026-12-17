@@ -89,8 +89,11 @@ function netAnnualCashFlow(profile: Profile): Decimal {
  * that split as their own word on the balances.
  *
  * The source loses the full amount and the destination receives what is left
- * after the exit fee on the way out and the upfront entry fee on the way in,
- * charged with `plan-projection`'s own helpers so the two agree. Transfers
+ * after the exit fee on the way out and the entry fee on the way in,
+ * charged with `plan-projection`'s own helpers. A percentage fee then agrees
+ * with the projection; a fixed one does not, as it is charged once a year
+ * here and in every month the transfer runs there
+ * (docs/product/projections.md, open questions). Transfers
  * only ever run between cash and investments, which is what the editor
  * offers, so anything pointing elsewhere — including at an asset the profile
  * no longer holds — is skipped rather than half-applied. So is one whose
