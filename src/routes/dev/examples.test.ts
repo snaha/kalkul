@@ -82,7 +82,7 @@ describe.each(Object.entries(SAMPLES))('example profile: %s', (name, json) => {
 // where the savings pile up. A ceiling per sample, in its own currency.
 const MOST_CASH: Record<string, number> = {
   tereza: 1_000_000,
-  bence: 12_000_000,
+  bence: 4_000_000,
   peter: 30_000,
   claire: 60_000,
   jan: 1_000_000,
