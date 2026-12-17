@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { snapshotFinancialData } from './plan-base'
 import { activeYearsOfItem, holdingShareOfItem } from './plan-item-years'
-import { projectPlan } from './plan-projection'
+import { openingHoldingIds, projectPlan } from './plan-projection'
 import type { Portfolio, Profile } from './schemas'
 
 // A plan from 2025 to 2030 with a salary that ends in 2027, a one-time
@@ -150,10 +150,122 @@ describe('activeYearsOfItem', () => {
     const base = snapshotFinancialData(opening)
     const emptied = { ...plan, ...base, base } as Portfolio
     const years = projectPlan(emptied, opening).years
-    expect([...activeYearsOfItem(years, 'savings', emptied)]).toEqual([2025])
-    expect([...activeYearsOfItem(years, 'car', emptied)]).toEqual([2025])
-    // Without the plan there is no opening balance to go by.
+    const held = openingHoldingIds(emptied, opening)
+    expect([...activeYearsOfItem(years, 'savings', held)]).toEqual([2025])
+    expect([...activeYearsOfItem(years, 'car', held)]).toEqual([2025])
+    // Without what the plan opens with there is no opening balance to go by.
     expect([...activeYearsOfItem(years, 'savings')]).toEqual([])
+  })
+
+  it('gives an investment the plan buys later no first year', () => {
+    // 5,000 of bonds bought in January 2028: worth nothing before.
+    const later: Profile = {
+      ...profile,
+      investments: [
+        {
+          id: 'bonds',
+          name: 'Bonds',
+          balance: 5000,
+          apy: 0,
+          start: 'at_specific_date',
+          start_year: 2028,
+          start_month: 1,
+        },
+      ],
+      transfers: [],
+    }
+    const base = snapshotFinancialData(later)
+    const buying = { ...plan, ...base, base } as Portfolio
+    const years = projectPlan(buying, later).years
+    expect(years.map((y) => y.investments)).toEqual([0, 0, 0, 5000, 5000, 5000])
+    expect([...activeYearsOfItem(years, 'bonds', openingHoldingIds(buying, later))]).toEqual([
+      2028, 2029, 2030,
+    ])
+  })
+
+  it('gives the first year to an asset bought before the plan and sold within it', () => {
+    // A car bought in 2020, which the plan holds from its start, sold in May.
+    const bought: Profile = {
+      ...profile,
+      tangible_assets: [
+        {
+          id: 'car',
+          name: 'Car',
+          value: 8000,
+          status: 'fully_owned',
+          purchase: 'at_specific_date',
+          purchase_year: 2020,
+          purchase_month: 3,
+          sale: 'at_specific_date',
+          sale_year: 2025,
+          sale_month: 5,
+        },
+      ],
+      expenses: [],
+    }
+    const base = snapshotFinancialData(bought)
+    const selling = { ...plan, ...base, base } as Portfolio
+    const years = projectPlan(selling, bought).years
+    expect([...activeYearsOfItem(years, 'car', openingHoldingIds(selling, bought))]).toEqual([2025])
+  })
+
+  it('gives a financed asset the years it is owned in', () => {
+    // A flat bought on a loan in 2026 and sold in June 2028.
+    const financed: Profile = {
+      ...profile,
+      tangible_assets: [
+        {
+          id: 'flat',
+          name: 'Flat',
+          value: 50_000,
+          status: 'financed',
+          outstanding_balance: 30_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 500,
+          remaining_term: 5,
+          purchase: 'at_specific_date',
+          purchase_year: 2026,
+          purchase_month: 1,
+          sale: 'at_specific_date',
+          sale_year: 2028,
+          sale_month: 6,
+        },
+      ],
+    }
+    const base = snapshotFinancialData(financed)
+    const buying = { ...plan, ...base, base } as Portfolio
+    const { years, error } = projectPlan(buying, financed)
+    expect(error).toBeUndefined()
+    expect([...activeYearsOfItem(years, 'flat', openingHoldingIds(buying, financed))]).toEqual([
+      2026, 2027, 2028,
+    ])
+  })
+
+  it('gives no year past the one a stopped projection ends in', () => {
+    // 90,000 a year against 100,000 of cash and a 1,000 salary: 2026 cannot
+    // be paid, so the projection has 2025 only.
+    const short: Profile = {
+      ...profile,
+      expenses: [
+        {
+          id: 'rent',
+          name: 'Rent',
+          amount: 90_000,
+          schedule: 'recurring',
+          frequency: 'yearly',
+          start: 'immediately',
+          end: 'never',
+          change_over_time: 'none',
+        },
+      ],
+    }
+    const base = snapshotFinancialData(short)
+    const stopping = { ...plan, ...base, base } as Portfolio
+    const { years, error } = projectPlan(stopping, short)
+    expect(error?.year).toBe(2026)
+    expect([...activeYearsOfItem(years, 'rent')]).toEqual([2025])
+    expect([...activeYearsOfItem(years, 'salary')]).toEqual([2025])
   })
 
   it('gives no years for an id the plan does not have', () => {
