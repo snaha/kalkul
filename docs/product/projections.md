@@ -130,6 +130,20 @@ Liabilities), with no tabs and no search.
   the whole balance. An icon marks an amount that follows inflation.
   The amount field in the dialog carries the same unit: "EUR/m" for a
   recurring flow, following its frequency, and "EUR" for a one-time one.
+- A recurring flow repeats every so many months or years ("Repeat every",
+  `repeat_every` periods of `frequency`; an absent count is 1). Its unit
+  shows the count when it is not 1: 300 every 3 months reads "300 EUR/3m".
+  The projection does not yet pay it on that cadence: it spreads the yearly
+  total evenly over the months, so 300 every 3 months is paid as 100 a month
+  (#490). The dialog's occurrence count is the number of payments the flow
+  stands for, counted over the whole plan and rounded once: 1,500 every 3
+  years over 36 years is 12 occurrences and 18,000. When the plan is not a
+  whole number of periods the count times the amount is not the total, since
+  the total is what the months paid: 1,500 every 5 years over 36 years is 7
+  occurrences and 10,800, and a flow that pays anything counts once at least.
+  A recurring "Max"
+  transfer stores the count and shows it in its label, but sweeps when it
+  did before; its cadence is #490 too.
 - An asset shows its name only. The entered value is just where the plan
   starts; the value in the selected year is in the right sidebar.
 - When the projection stops at an error, a "Missing funds" summary sits above
@@ -214,13 +228,13 @@ value rate or property tax, a planned sale, a pay-off date or compound interest,
 change over time) or an empty one that keeps the dialog from being saved (a financed asset with
 neither a term nor an installment). For an imported item:
 
-| Item           | Always shown                                                       | Section                                            | Not shown              |
-| -------------- | ------------------------------------------------------------------ | -------------------------------------------------- | ---------------------- |
-| Investment     | Initial balance, Annual return                                     | Fees                                               | Start                  |
-| Tangible asset | Initial value, Status, Outstanding balance when financed           | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
-| Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term | Pay-off & interest                                 | Start, Principal       |
-| Income/expense | Schedule, Frequency, Amount, Adjust for inflation, the totals box  | Timeline (Start, End, Change over time), recurring |                        |
-| Transfer       | From, To, Amount, switches, Type, Frequency, timing, breakdown     |                                                    |                        |
+| Item           | Always shown                                                         | Section                                            | Not shown              |
+| -------------- | -------------------------------------------------------------------- | -------------------------------------------------- | ---------------------- |
+| Investment     | Initial balance, Annual return                                       | Fees                                               | Start                  |
+| Tangible asset | Initial value, Status, Outstanding balance when financed             | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
+| Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term   | Pay-off & interest                                 | Start, Principal       |
+| Income/expense | Schedule, Repeat every, Amount, Adjust for inflation, the totals box | Timeline (Start, End, Change over time), recurring |                        |
+| Transfer       | From, To, Amount, switches, Type, Repeat every, timing, breakdown    |                                                    |                        |
 
 A dialog cannot be saved while a value it needs is missing: an amount for an income, expense or
 transfer, a value for a tangible asset, and a balance owed for a liability or a financed asset. A
@@ -235,7 +249,7 @@ plan keeps the name and its start or purchase, with the same sections: Fees for 
 Financing details (financed), Value & tax and Sale for a tangible asset, Pay-off & interest for a
 liability, Timeline for a recurring income or expense. A transfer has no section: under From and To
 come the amount, "Adjust for inflation" and "Deduct estimated tax" with its rate, then Type with the
-date or frequency, and for a recurring transfer Start, End and Change over time, always shown. Financing details holds the down
+date or "Repeat every", and for a recurring transfer Start, End and Change over time, always shown. Financing details holds the down
 payment too, and opens as soon as Financed is picked. The amount comes first, right under the name
 (under From and To for a transfer), and the start or purchase after it.
 The cash dialog always shows the notice, since
@@ -364,8 +378,9 @@ of its months.
   zero ("Fees: None" when there is none) and what is deposited. A recurring
   transfer shows totals over the projection, with the number of transfers
   and the first and last month they ran in. The number is approximate for a
-  weekly or yearly transfer, whose amount is spread over the months it runs
-  in: it is rounded, and at least one. "Nothing is transferred in this
+  weekly or yearly transfer and for one that repeats every several periods,
+  whose amount is spread over the months it runs in: it is rounded, and at
+  least one. "Nothing is transferred in this
   projection." shows only when the transfer never runs.
 - With "Adjust for inflation" on, a one-time amount to withdraw is shown in
   today's money with its inflation adjustment above what is withdrawn; an
@@ -746,8 +761,11 @@ rather than papering over it.
   differently. A country setting could pick the method later,
   without a user-facing switch (#495).
 - A fixed fee, entry or exit, is charged in every month a recurring transfer
-  runs, whatever its frequency, because the engine spreads a weekly or yearly
-  amount over the months. A yearly 1,200 out of a fund with a fixed exit fee
+  runs, whatever its frequency or its "Repeat every" count, because the
+  engine spreads a weekly or yearly amount, and one paid every several
+  periods, over the months. 300 every 3 months into a fund with a fixed entry
+  fee of 5 reads 4 transfers and 60 of fees a year, and 100 every 2 years
+  deposits nothing. A yearly 1,200 out of a fund with a fixed exit fee
   of 50 reads "1 transfer" with 600 of exit fees over a year, and into a fund
   with a fixed entry fee of 20 it pays 240 of entry fees, while the
   carry-forward (`current-values.ts`) charges the fee once a year. A fixed

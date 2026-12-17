@@ -144,6 +144,20 @@ describe('buildSnapshotSections', () => {
     })
   })
 
+  test('carries the count of a cash flow that repeats every N periods', () => {
+    // 4,000 every 3 months, recorded and then written back unchanged.
+    const quarterly: Profile = {
+      ...PROFILE,
+      incomes: PROFILE.incomes?.map((income) => ({ ...income, repeat_every: 3 })),
+    }
+    const recorded = captureSnapshot(quarterly, '2026-06-01')
+    const built = buildSnapshotSections(quarterly, recorded, '2026-06-01')
+    expect(fieldsOf(built, 'incomes')[0]).toMatchObject({ frequency: 'monthly', repeatEvery: 3 })
+    expect(snapshotFromFields(recorded, built, {}, '2026-06-01').incomes).toEqual([
+      { id: 'i1', amount: 4_000, frequency: 'monthly', repeat_every: 3 },
+    ])
+  })
+
   test('opens a cash flow the snapshot has no entry for at zero', () => {
     // One meaning for an omission everywhere: nothing recorded. The frequency
     // still comes from the profile — a field opening at zero has to carry some

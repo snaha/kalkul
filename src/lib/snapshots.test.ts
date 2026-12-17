@@ -101,6 +101,19 @@ describe('captureSnapshot', () => {
     })
   })
 
+  test('records how often a flow repeats and restores it', () => {
+    const quarterly: Profile = {
+      ...PROFILE,
+      incomes: PROFILE.incomes?.map((i) => ({ ...i, repeat_every: 3 })),
+    }
+    const snapshot = captureSnapshot(quarterly, '2026-04-27')
+    expect(snapshot.incomes).toEqual([
+      { id: 'i1', amount: 4_000, frequency: 'monthly', repeat_every: 3 },
+    ])
+    // The profile has since gone back to every month; the snapshot has not.
+    expect(profileAtSnapshot(PROFILE, snapshot).incomes?.[0].repeat_every).toBe(3)
+  })
+
   test('records the unit a loan term is stated in beside the term', () => {
     // 36 read in years is not 36 months: a term restored without its unit
     // would be reinterpreted in whatever unit the loan is stated in by then.
