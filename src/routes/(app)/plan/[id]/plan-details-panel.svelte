@@ -10,6 +10,11 @@
   import TrendingUp from '@lucide/svelte/icons/trending-up'
 
   import { CATEGORY_COLORS } from '$lib/chart-colors'
+  import type {
+    RecordedCategory,
+    RecordedComparison,
+  } from '$lib/components/chart-tooltip-content.svelte'
+  import RecordedCategoryRows from '$lib/components/recorded-category-rows.svelte'
   import { Badge } from '$lib/components/ui/badge'
   import { Button } from '$lib/components/ui/button'
   import {
@@ -20,6 +25,7 @@
   import { Slider } from '$lib/components/ui/slider'
   import * as Tooltip from '$lib/components/ui/tooltip'
   import type { YearlyProjection, YearlyProjectionItem } from '$lib/plan-projection'
+  import { type RecordedSample, latestOfEachYear } from '$lib/recorded-years'
   import { RUNWAY_CAP_YEARS } from '$lib/runway'
   import { appStore } from '$lib/stores/app.svelte'
   import { cn } from '$lib/utils'
@@ -36,6 +42,13 @@
     opener?: (id: string) => (() => void) | undefined
     // Stands in for the figures of a year the projection did not reach.
     stopped?: Snippet
+    // The recordings that precede the projection, date-ascending. The slider
+    // and the arrows step through them, then through the projected years.
+    samples?: RecordedSample[]
+    // The recording shown in place of the selected year, by index into `samples`.
+    selectedSample?: number
+    // What was recorded for the selected year, held against the plan's figures.
+    recorded?: RecordedComparison
   }
 
   let {
@@ -46,6 +59,9 @@
     age,
     opener,
     stopped,
+    samples = [],
+    selectedSample = $bindable(),
+    recorded,
   }: Props = $props()
 
   interface Row {
@@ -61,6 +77,8 @@
     value: string
     valueClass?: string
     color?: string
+    // What was recorded for the group, shown under its figure.
+    recorded?: RecordedCategory
     // The rows the group expands to. A group without any has nothing to open.
     rows: Row[]
     // A group that is a single thing (Cash): the row itself opens it.
@@ -76,8 +94,29 @@
   // The change badge whose tooltip is open, toggled by a tap as well as hover.
   let openBadge = $state<string | undefined>(undefined)
 
-  const year = $derived(projection.find((p) => p.year === selectedYear))
-  const previous = $derived(projection.find((p) => p.year === selectedYear - 1))
+  const sample = $derived(selectedSample === undefined ? undefined : samples[selectedSample])
+  const year = $derived<YearlyProjection | undefined>(
+    sample ?? projection.find((p) => p.year === selectedYear),
+  )
+  // The year before: a projected one, or the latest recording it closed on.
+  const previousYear = $derived((sample?.year ?? selectedYear) - 1)
+  const recordedYears = $derived(latestOfEachYear(samples.filter((s) => s.year < startYear)))
+  const previous = $derived<YearlyProjection | undefined>(
+    projection.find((p) => p.year === previousYear) ??
+      recordedYears.find((p) => p.year === previousYear),
+  )
+
+  // One stop per recording, then one per projected year.
+  const lastStop = $derived(samples.length + endYear - startYear)
+  const stop = $derived(selectedSample ?? samples.length + selectedYear - startYear)
+  function selectStop(next: number) {
+    if (next < samples.length) {
+      selectedSample = next
+      return
+    }
+    selectedSample = undefined
+    selectedYear = startYear + next - samples.length
+  }
 
   const money = (value: number) => appStore.formatCurrencyCode(value)
   // A leading sign carries the direction of a flow; a zero has none.
@@ -124,6 +163,7 @@
             label: $_('page.plan.cash'),
             value: money(year.cash),
             color: CATEGORY_COLORS.cash,
+            recorded: recorded?.categories.cash,
             rows: [],
             onClick: opener?.('cash'),
           },
@@ -132,6 +172,7 @@
             label: $_('page.plan.investments'),
             value: money(year.investments),
             color: CATEGORY_COLORS.investments[0],
+            recorded: recorded?.categories.investments,
             rows: year.investmentsByItem.map((i) => row(i, money(i.value))),
           },
           {
@@ -139,6 +180,7 @@
             label: $_('page.plan.tangibleAssets'),
             value: money(year.tangibleAssets),
             color: CATEGORY_COLORS.tangibleAssets[0],
+            recorded: recorded?.categories.tangibleAssets,
             rows: year.tangibleAssetsByItem.map((i) => row(i, money(i.value))),
           },
           {
@@ -147,6 +189,7 @@
             value: outflow(year.liabilities),
             valueClass: year.liabilities > 0 ? 'text-destructive' : undefined,
             color: CATEGORY_COLORS.liabilities[0],
+            recorded: recorded?.categories.liabilities,
             rows: year.liabilitiesByItem.map((i) => row(i, outflow(i.value))),
           },
         ]
@@ -245,7 +288,7 @@
           {$_('page.plan.details.changeVsYear', {
             values: {
               amount: change.delta > 0 ? `+${money(change.delta)}` : money(change.delta),
-              year: selectedYear - 1,
+              year: previousYear,
             },
           })}
         </Tooltip.Content>
@@ -263,10 +306,12 @@
     >
       {@render groupCells(g)}
     </button>
+    {@render recordedRows(g)}
   {:else if g.rows.length === 0}
     <div class={cn('flex items-center gap-2 p-2 text-sm leading-none', !g.flush && 'pl-8')}>
       {@render groupCells(g)}
     </div>
+    {@render recordedRows(g)}
   {:else}
     <Collapsible
       open={open[g.id] ?? false}
@@ -281,6 +326,7 @@
         />
         {@render groupCells(g)}
       </CollapsibleTrigger>
+      {@render recordedRows(g)}
       <CollapsibleContent>
         <ul
           class="relative flex flex-col gap-1 py-0.5 pl-6 before:absolute before:inset-y-0 before:left-4 before:border-l before:border-sidebar-border"
@@ -309,6 +355,14 @@
   {/if}
 {/snippet}
 
+{#snippet recordedRows(g: Group)}
+  {#if g.recorded}
+    <div class="pr-2 pl-8">
+      <RecordedCategoryRows recorded={g.recorded} />
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet rowCells(row: Row, valueClass: string | undefined)}
   <span class="min-w-0 flex-1 truncate text-left text-muted-foreground" title={row.name}
     >{row.name}</span
@@ -331,6 +385,7 @@
   valueClass: string | undefined,
   change: YearChange | undefined,
   groups: Group[],
+  comparison?: RecordedComparison,
 )}
   <Collapsible open={open[id] ?? false} onOpenChange={(v) => (open[id] = v)} class="w-full">
     <!-- The whole title cell toggles the section. The trigger lies over it
@@ -346,6 +401,20 @@
       </div>
       <ChevronsUpDown class="pointer-events-none size-4 shrink-0" />
     </div>
+    {#if comparison}
+      <div class="flex flex-col gap-1 px-2 pb-2 text-sm">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-muted-foreground">{comparison.label}</span>
+          <span class="whitespace-nowrap tabular-nums">{money(comparison.netWorth)}</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-muted-foreground">{$_('page.plan.againstPlan')}</span>
+          <span class={cn('whitespace-nowrap tabular-nums', comparison.differenceClass)}>
+            {comparison.difference}
+          </span>
+        </div>
+      </div>
+    {/if}
     <CollapsibleContent>
       {#each groups as g (g.id)}
         {@render group(g)}
@@ -358,7 +427,14 @@
   <div class="flex shrink-0 flex-col gap-2 p-4">
     <div class="flex items-center gap-4">
       <div class="flex min-w-0 flex-1 items-center gap-4">
-        <p class="text-base font-bold tabular-nums">{selectedYear}</p>
+        {#if sample}
+          <p class="text-base font-bold whitespace-nowrap tabular-nums">
+            {appStore.formatDateOnly(sample.recordedOn)}
+          </p>
+          <Badge variant="outline">{$_('page.plan.recorded')}</Badge>
+        {:else}
+          <p class="text-base font-bold tabular-nums">{selectedYear}</p>
+        {/if}
         <!-- ponytail: two joined buttons; swap for the shadcn ButtonGroup once
              a second place needs one. -->
         <div class="flex">
@@ -367,8 +443,8 @@
             size="icon-xs"
             class="rounded-r-none"
             aria-label={$_('page.plan.details.previousYear')}
-            disabled={selectedYear <= startYear}
-            onclick={() => (selectedYear -= 1)}
+            disabled={stop <= 0}
+            onclick={() => selectStop(stop - 1)}
           >
             <ArrowLeft />
           </Button>
@@ -377,8 +453,8 @@
             size="icon-xs"
             class="rounded-l-none border-l-0"
             aria-label={$_('page.plan.details.nextYear')}
-            disabled={selectedYear >= endYear}
-            onclick={() => (selectedYear += 1)}
+            disabled={stop >= lastStop}
+            onclick={() => selectStop(stop + 1)}
           >
             <ArrowRight />
           </Button>
@@ -391,9 +467,9 @@
     <Slider
       type="single"
       class="py-1"
-      bind:value={selectedYear}
-      min={startYear}
-      max={endYear}
+      bind:value={() => stop, selectStop}
+      min={0}
+      max={lastStop}
       step={1}
     />
   </div>
@@ -407,6 +483,7 @@
         undefined,
         yearChange(year.netWorth, previous?.netWorth),
         netWorthGroups,
+        recorded,
       )}
       {@render section(
         'cashFlow',
