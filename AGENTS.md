@@ -195,6 +195,16 @@ When linking from a bare `<a>` tag (not the `Button` component), the `svelte/no-
 - When a PR resolves an issue, reference it with a closing keyword (e.g. `Closes #53`) so GitHub closes the issue automatically on merge.
 - The repo deletes the head branch automatically when a PR is merged, so don't pass `--delete-branch` or delete branches by hand. Deleting a branch that another open PR is stacked on auto-closes that PR, so let the merge do it.
 
+**Review workflow.** A PR is reviewed when its author asks for a review, not before:
+
+- A draft PR is not reviewed, unless its author asks for a review of the draft.
+- Marking a PR ready for review does not ask for one either. Leaving draft can rerun checks that then fail, and the branch may still have conflicts, which the author may want to fix first.
+- The author asks by requesting a review from the reviewer on GitHub (`gh pr edit <n> --add-reviewer <login>`). From then on the PR is up for review.
+- The reviewer answers with one of two verdicts: **approve** or **request changes**. A review that only comments leaves the author without a verdict.
+- An approval may carry comments. Each is a suggestion the author is free to skip, unless the reviewer marks it as a condition of the approval; a condition has to be fixed before merging, and the author confirms the fix in a comment on the PR. The reviewer does not look again: the approval already stands. Only simple changes can be conditions. Anything larger is a request for changes.
+- After fixing requested changes, the author re-requests the review, which tells the reviewer the PR is ready for the next round. Pushing the fixes alone does not.
+- The author merges the PR, once it is approved and they have fixed and confirmed every condition, without waiting for the reviewer. In an emergency an admin of the GitHub organization may override this and merge.
+
 ### Common Tasks
 
 1. **Adding a New Feature**
