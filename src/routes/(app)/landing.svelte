@@ -37,10 +37,8 @@
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  // The sample plan is tight on purpose in one year, which the comparison
-  // marks and names, and the figures at 65 are read off the years after it. So
-  // these projections skip what they cannot pay for and carry on, where the
-  // app stops at it.
+  // The landing draws whole projections: a year the sample cannot pay for is
+  // marked and the projection carries on, where the app stops at it.
   const CARRY_ON = { stopAtFirstError: false }
 
   const profile = SAMPLE.profile

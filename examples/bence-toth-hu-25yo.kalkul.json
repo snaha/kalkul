@@ -28,7 +28,9 @@
         "installment_frequency": "monthly",
         "annual_rate": 9.5,
         "installment_amount": 115000,
-        "remaining_term": 4
+        "remaining_term": 4,
+        "value_over_time": "depreciate",
+        "value_rate": 12
       }
     ],
     "has_liabilities": true,
@@ -109,7 +111,7 @@
     {
       "id": "plan-1",
       "name": "Settling down",
-      "notes": "DJ gigs stop at 30 and the festival trips at 35.",
+      "notes": "The DJ gigs stop at 30 and the festival trips at 35, when the yearly raises level off too. Once the car loan is paid the difference goes to the robo-advisor, which pays the down payment on a flat in 2035 and the next car in 2040. The contribution grows again as the mortgage weighs less.",
       "start_date": "2026-09-01",
       "end_date": "2066-09-01",
       "inflation_rate": 0.03,
@@ -134,7 +136,39 @@
           "installment_frequency": "monthly",
           "annual_rate": 9.5,
           "installment_amount": 115000,
-          "remaining_term": 4
+          "remaining_term": 4,
+          "value_over_time": "depreciate",
+          "value_rate": 12,
+          "sale": "at_specific_date",
+          "sale_year": 2040,
+          "sale_month": 4
+        },
+        {
+          "id": "ta-2",
+          "name": "Flat (Budapest, 13th district)",
+          "value": 62000000,
+          "status": "financed",
+          "outstanding_balance": 49600000,
+          "installment_frequency": "monthly",
+          "annual_rate": 6.5,
+          "installment_amount": 369804,
+          "remaining_term": 20,
+          "value_over_time": "appreciate",
+          "value_rate": 5.0,
+          "purchase": "at_specific_date",
+          "purchase_year": 2035,
+          "purchase_month": 6
+        },
+        {
+          "id": "ta-3",
+          "name": "Next car",
+          "value": 12000000,
+          "status": "fully_owned",
+          "value_over_time": "depreciate",
+          "value_rate": 12,
+          "purchase": "at_specific_date",
+          "purchase_year": 2040,
+          "purchase_month": 4
         }
       ],
       "liabilities": [
@@ -156,10 +190,11 @@
           "amount": 478800,
           "frequency": "monthly",
           "start": "immediately",
-          "end": "never",
+          "end": "when_age_is",
           "inflation_adjusted": true,
           "change_over_time": "increase_yearly",
-          "change_percentage": 3
+          "change_percentage": 3,
+          "end_age": 35
         },
         {
           "id": "inc-2",
@@ -168,7 +203,18 @@
           "frequency": "monthly",
           "start": "immediately",
           "end": "when_age_is",
-          "end_age": 30,
+          "change_over_time": "none",
+          "end_age": 30
+        },
+        {
+          "id": "inc-3",
+          "name": "Salary (test lead)",
+          "amount": 643000,
+          "frequency": "monthly",
+          "start": "when_age_is",
+          "start_age": 35,
+          "end": "never",
+          "inflation_adjusted": true,
           "change_over_time": "none"
         }
       ],
@@ -179,8 +225,10 @@
           "amount": 230000,
           "frequency": "monthly",
           "start": "immediately",
-          "end": "never",
-          "change_over_time": "match_inflation"
+          "end": "at_specific_date",
+          "change_over_time": "match_inflation",
+          "end_year": 2035,
+          "end_month": 5
         },
         {
           "id": "exp-2",
@@ -207,11 +255,133 @@
           "frequency": "yearly",
           "start": "immediately",
           "end": "when_age_is",
-          "end_age": 35,
+          "change_over_time": "none",
+          "end_age": 35
+        },
+        {
+          "id": "exp-5",
+          "name": "Flat upkeep & utilities",
+          "amount": 45000,
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2035,
+          "start_month": 6,
+          "end": "never",
+          "inflation_adjusted": true,
           "change_over_time": "none"
         }
       ],
-      "transfers": [],
+      "transfers": [
+        {
+          "id": "tr-1",
+          "name": "Robo-advisor, car loan paid off",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 150000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2030,
+          "start_month": 10,
+          "end": "at_specific_date",
+          "end_year": 2035,
+          "end_month": 4,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-2",
+          "name": "Down payment from the robo-advisor",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "cash",
+          "amount": 11500000,
+          "amount_basis": "deposit",
+          "deduct_tax": true,
+          "tax_rate": 15,
+          "schedule": "one_time",
+          "transaction_year": 2035,
+          "transaction_month": 5
+        },
+        {
+          "id": "tr-3",
+          "name": "Robo-advisor with the mortgage",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 140000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2035,
+          "start_month": 7,
+          "end": "at_specific_date",
+          "end_year": 2040,
+          "end_month": 2,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-4",
+          "name": "Robo-advisor pays for the car",
+          "from_asset_id": "inv-1",
+          "to_asset_id": "cash",
+          "amount": 9000000,
+          "amount_basis": "deposit",
+          "deduct_tax": true,
+          "tax_rate": 15,
+          "schedule": "one_time",
+          "transaction_year": 2040,
+          "transaction_month": 3
+        },
+        {
+          "id": "tr-5",
+          "name": "Robo-advisor, after the new car",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 185000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2040,
+          "start_month": 5,
+          "end": "at_specific_date",
+          "end_year": 2047,
+          "end_month": 12,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-6",
+          "name": "Robo-advisor, mid-career",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 240000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2048,
+          "start_month": 1,
+          "end": "at_specific_date",
+          "end_year": 2055,
+          "end_month": 5,
+          "change_over_time": "none"
+        },
+        {
+          "id": "tr-7",
+          "name": "Robo-advisor, mortgage paid off",
+          "from_asset_id": "cash",
+          "to_asset_id": "inv-1",
+          "amount": 420000,
+          "inflation_adjusted": true,
+          "schedule": "recurring",
+          "frequency": "monthly",
+          "start": "at_specific_date",
+          "start_year": 2055,
+          "start_month": 6,
+          "end": "never",
+          "change_over_time": "none"
+        }
+      ],
       "base": {
         "cash_amount": 1450000,
         "investments": [
@@ -234,7 +404,9 @@
             "installment_frequency": "monthly",
             "annual_rate": 9.5,
             "installment_amount": 115000,
-            "remaining_term": 4
+            "remaining_term": 4,
+            "value_over_time": "depreciate",
+            "value_rate": 12
           }
         ],
         "liabilities": [

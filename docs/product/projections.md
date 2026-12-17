@@ -454,11 +454,12 @@ source.
 - A dashboard thumbnail draws the bars up to the stop and leaves the rest of
   the plan's years empty. The MCP tool `get_projection` returns the error
   with the years before it.
-- The landing page's sample comparison does not stop: it marks the year its
-  sample plan runs tight in and reads the figures at 65 off the years after
-  it. It projects with `stopAtFirstError: false`, which skips what cannot be
-  paid for, carries a cash shortfall to the next inflows and flags the year.
-  Nothing in the app does.
+- The landing page's sample comparison does not stop. It projects with
+  `stopAtFirstError: false`, which skips what cannot be paid for, carries a
+  cash shortfall to the next inflows and flags the year, and it would mark
+  such a year on its chart and in its caption. The sample it ships with has
+  none: both of its projections pay for every year. Nothing in the app
+  projects this way.
 
 ### A projection starts in its start month
 
@@ -525,16 +526,16 @@ rather than papering over it.
 ## Worked examples
 
 1. **An edit in a projection stays there.** Claire's financial data has an ETF
-   contribution of 950 a month. In her "Family plan to 65" she raises it to
-   1,200. Financial data still says 950, her other plan still says 950, and
-   the dashboard's savings rate is computed from 950.
+   contribution of 1,200 a month. In her "Retire at 50" she raises it to
+   1,500. Financial data still says 1,200, her other plan keeps its own
+   figure, and the dashboard's savings rate is computed from 1,200.
 2. **Financial data changing does not reach a projection.** Claire then changes
-   the contribution to 1,000 in Financial data. Both plans keep what they had
-   (1,200 and 950). The plan page marks both as outdated, because their `base`
-   says 950 and financial data now says 1,000.
+   the contribution to 1,300 in Financial data. Both plans keep what they had.
+   The plan page marks both as outdated, because their `base` says 1,200 and
+   financial data now says 1,300.
 3. **Delete inside a projection.** Claire deletes the rental apartment from
    "Buy a holiday home in 2030". The apartment is still in Financial data and
-   in "Family plan to 65". The dashboard's tangible assets total still
+   in "Retire at 50". The dashboard's tangible assets total still
    includes it.
 4. **Timing lives on the plan.** Jan's pension starts at 65. It is not
    something Jan has today, so it does not exist in the financial data at all;
