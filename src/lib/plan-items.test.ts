@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { emptyPlanData } from '$lib/plan-base'
-import type { Portfolio, ProfileInvestment, ProfileLiability } from '$lib/schemas'
+import type {
+  Expense,
+  Portfolio,
+  ProfileInvestment,
+  ProfileLiability,
+  ProfileTangibleAsset,
+} from '$lib/schemas'
 import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
 
 import {
@@ -71,6 +77,74 @@ describe('upsertPlanItem', () => {
     })
     upsertPlanItem('investments', inv('i1', 'renamed'), plan)
     expect(plan.base.investments).toEqual([inv('i1')])
+  })
+})
+
+describe('a start of now', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const loan: ProfileLiability = {
+    id: 'l1',
+    name: 'Car loan',
+    outstanding_balance: 12_000,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 1_000,
+    remaining_term: 1,
+    start: 'now',
+  }
+
+  it('is stored as the month the item is saved in', () => {
+    vi.setSystemTime(new Date(2027, 2, 15))
+    const plan = makePlan()
+    upsertPlanItem('liabilities', loan, plan)
+    expect(plan.liabilities[0]).toMatchObject({
+      start: 'at_specific_date',
+      start_year: 2027,
+      start_month: 3,
+    })
+  })
+
+  it('is stored as a month for an expense and for the purchase of an asset', () => {
+    vi.setSystemTime(new Date(2027, 10, 1))
+    const plan = makePlan()
+    const rent: Expense = {
+      id: 'e1',
+      name: 'Rent',
+      amount: 900,
+      schedule: 'recurring',
+      frequency: 'monthly',
+      start: 'now',
+      end: 'never',
+      change_over_time: 'none',
+    }
+    const car: ProfileTangibleAsset = {
+      id: 't1',
+      name: 'Car',
+      value: 20_000,
+      status: 'fully_owned',
+      purchase: 'now',
+    }
+    upsertPlanItem('expenses', rent, plan)
+    upsertPlanItem('tangible_assets', car, plan)
+    expect(plan.expenses[0]).toMatchObject({
+      start: 'at_specific_date',
+      start_year: 2027,
+      start_month: 11,
+    })
+    expect(plan.tangible_assets[0]).toMatchObject({
+      purchase: 'at_specific_date',
+      purchase_year: 2027,
+      purchase_month: 11,
+    })
+  })
+
+  it('leaves any other start as it is', () => {
+    const plan = makePlan()
+    upsertPlanItem('liabilities', { ...loan, start: 'immediately' }, plan)
+    expect(plan.liabilities[0]).toEqual({ ...loan, start: 'immediately' })
   })
 })
 
