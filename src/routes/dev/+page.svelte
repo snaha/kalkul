@@ -74,6 +74,19 @@
   <h1 class="text-3xl font-bold">Dev Tools</h1>
 
   <div class="flex flex-col gap-4">
+    <h2 class="text-xl font-bold">Experiments</h2>
+    <div class="flex items-center gap-4 rounded-lg border p-4">
+      <div class="flex flex-1 flex-col gap-1">
+        <span class="font-medium">Monte-Carlo simulation</span>
+        <span class="text-sm text-muted-foreground"
+          >A plan projected many times with random yearly investment returns.</span
+        >
+      </div>
+      <Button size="sm" href={resolve(routes.DEV_MONTE_CARLO)}>Open</Button>
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-4">
     <h2 class="text-xl font-bold">Load preset</h2>
     {#each presets as preset (preset.name)}
       <div class="flex items-center gap-4 rounded-lg border p-4">
