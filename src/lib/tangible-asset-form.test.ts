@@ -24,7 +24,7 @@ const base: TangibleAssetUI = {
   property_tax_rate: undefined,
   showAdvanced: false,
   editing: false,
-  derivedFrom: 'term',
+  pair: { mode: 'recorded', linked: false, kept: undefined },
 }
 
 describe('toStoredTangibleAsset', () => {
