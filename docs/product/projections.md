@@ -762,6 +762,10 @@ rather than papering over it.
 - The Figma frames for the expense and transfer dialogs' alert (1612:39774,
   1612:42190, linked from #67) are gone from the file; those dialogs follow
   the cash and investment frames.
+- Property tax is paid a twelfth of the yearly amount each month the asset is
+  held. Whether it is due in one month instead (a fixed month, or 1 January),
+  and whether the year of a purchase or a sale pays a part, is not decided
+  (#491).
 
 ## Where this lives in the code
 

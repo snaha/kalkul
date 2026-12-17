@@ -1,6 +1,7 @@
 import { _ } from 'svelte-i18n'
 import { get } from 'svelte/store'
 
+import Decimal from 'decimal.js'
 import { z } from 'zod'
 
 // --- Enum schemas ---
@@ -262,7 +263,7 @@ export function repairStoredData(data: unknown, today = new Date()): unknown {
     for (const a of owner.tangible_assets) {
       if (!isRecord(a) || typeof a.property_tax_rate !== 'number') continue
       if (typeof a.value === 'number' && a.property_tax_rate > 0)
-        a.property_tax = (a.value * a.property_tax_rate) / 100
+        a.property_tax = new Decimal(a.value).times(a.property_tax_rate).div(100).toNumber()
       delete a.property_tax_rate
     }
   }
@@ -670,7 +671,7 @@ export const profileTangibleAssetSchema = z
     value_rate: z.number().optional(),
     // Yearly tax on the asset, an amount in the profile's currency, paid from
     // cash every year the asset is held.
-    property_tax: z.number().optional(),
+    property_tax: z.number().min(0).optional(),
   })
   .superRefine((obj, ctx) => {
     refineTimingEdge(

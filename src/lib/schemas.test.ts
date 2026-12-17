@@ -503,6 +503,14 @@ describe('planned timing refinement', () => {
     ).toBe(true)
     expect(profileTangibleAssetSchema.safeParse(asset).success).toBe(true)
   })
+
+  it('rejects a negative property tax, which would pay cash in', () => {
+    const house = { id: 't1', name: 'House', value: 1000, status: 'fully_owned' }
+    expect(profileTangibleAssetSchema.safeParse({ ...house, property_tax: -20 }).success).toBe(
+      false,
+    )
+    expect(profileTangibleAssetSchema.safeParse({ ...house, property_tax: 0 }).success).toBe(true)
+  })
 })
 
 describe('profileTangibleAssetSchema financed refinement', () => {
