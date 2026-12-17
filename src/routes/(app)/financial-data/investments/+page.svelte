@@ -40,4 +40,4 @@
   {$_('page.financialData.investments.description')}
 </p>
 
-<InvestmentsEditor />
+<InvestmentsEditor pastTransfers />

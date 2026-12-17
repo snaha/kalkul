@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { daysBetween } from '$lib/@snaha/kalkul-maths'
 import { getCurrentProfile } from '$lib/current-values'
 import { getNetWorth, hasAnyFinancialData } from '$lib/financial-totals'
+import { getRecordedPlanSamples } from '$lib/recorded-years'
 import { storedDataSchema } from '$lib/schemas'
 import { captureSnapshot, latestSnapshot, snapshotNetWorth } from '$lib/snapshots'
 import { toDateOnlyString } from '$lib/utils'
@@ -11,6 +12,9 @@ import { getDevPresets } from './presets'
 
 const TODAY = new Date(2026, 7, 12) // 2026-08-12
 const presets = getDevPresets(TODAY)
+// A recorded history keeps the dates and balances it was recorded with, so the
+// rules a history generated back from today has to follow do not apply to it.
+const generated = presets.filter((preset) => !preset.recorded)
 
 // Every country the profile picker offers. A preset carrying anything else
 // (a translation key, say) would silently fall back to the browser locale for
@@ -85,7 +89,7 @@ describe('dev presets', () => {
     // The dashboard draws a projected tail off the last snapshot. History
     // fabricated at some other rate would kink at the join — growth appearing
     // to change pace on the day the last snapshot happens to fall.
-    for (const preset of presets) {
+    for (const preset of generated) {
       const profile = preset.data.profile
       const snapshots = profile.snapshots ?? []
       const current = getNetWorth(profile)
@@ -122,7 +126,7 @@ describe('dev presets', () => {
     // record balances when they remember, after a raise, when a statement
     // lands. Long histories should also be sparse — a point every month for
     // years is nobody's habit, and it smears the chart into a band.
-    const longest = presets
+    const longest = generated
       .map((preset) => preset.data.profile.snapshots ?? [])
       .reduce((a, b) => (b.length > 1 && span(b) > span(a) ? b : a), [])
 
@@ -160,6 +164,33 @@ describe('dev presets', () => {
     expect(dips).toBe(true)
   })
 
+  test('covers a plan held against the history recorded since it started', () => {
+    // The plan chart fades the years behind it and draws the recorded figures
+    // over them, straight across a year nothing was recorded in.
+    const covered = presets.some((preset) =>
+      preset.data.portfolios.some((plan) => {
+        const years = getRecordedPlanSamples(preset.data.profile, plan).map((s) => s.year)
+        const recorded = new Set(years)
+        const skipped = years.some((year, i) => i > 0 && year - years[i - 1] > 1)
+        return recorded.size >= 3 && skipped
+      }),
+    )
+    expect(covered).toBe(true)
+  })
+
+  test('lets investments swing with the market in some history', () => {
+    // A broad index gives up a sixth of its value every few years, monthly
+    // contributions or not; a history whose investments only ever climb reads
+    // as a formula.
+    const swings = presets.some((preset) => {
+      const totals = (preset.data.profile.snapshots ?? []).map((snapshot) =>
+        (snapshot.investments ?? []).reduce((sum, i) => sum + (i.balance ?? 0), 0),
+      )
+      return totals.some((total, i) => i > 0 && total < totals[i - 1] * 0.88)
+    })
+    expect(swings).toBe(true)
+  })
+
   test('names are unique so the list keys stay stable', () => {
     expect(new Set(presets.map((p) => p.name)).size).toBe(presets.length)
   })
@@ -168,6 +199,7 @@ describe('dev presets', () => {
     for (const preset of presets) {
       const dates = (preset.data.profile.snapshots ?? []).map((s) => s.date)
       expect(dates).toEqual([...dates].sort())
+      if (preset.recorded) continue
       for (const date of dates) expect(date <= toDateOnlyString(TODAY)).toBe(true)
     }
   })

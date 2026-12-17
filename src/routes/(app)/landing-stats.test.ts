@@ -19,6 +19,8 @@ function year(
     liabilities: 0,
     investmentsByItem: [],
     costBasisByItem: [],
+    dividendsByItem: [],
+    dividendTaxByItem: [],
     tangibleAssetsByItem: [],
     liabilitiesByItem: [],
     totalIncome: 0,
