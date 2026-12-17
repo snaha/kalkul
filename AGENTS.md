@@ -201,8 +201,9 @@ When linking from a bare `<a>` tag (not the `Button` component), the `svelte/no-
 - Marking a PR ready for review does not ask for one either. Leaving draft can rerun checks that then fail, and the branch may still have conflicts, which the author may want to fix first.
 - The author asks by requesting a review from the reviewer on GitHub (`gh pr edit <n> --add-reviewer <login>`). From then on the PR is up for review.
 - The reviewer answers with one of two verdicts: **approve** or **request changes**. A review that only comments leaves the author without a verdict.
-- An approval may carry comments. Each is a suggestion the author is free to skip, unless the reviewer marks it as a condition of the approval; a condition has to be fixed before merging, without another round of review. Only simple changes can be conditions. Anything larger is a request for changes.
+- An approval may carry comments. Each is a suggestion the author is free to skip, unless the reviewer marks it as a condition of the approval; a condition has to be fixed, and the fix confirmed by the reviewer, before merging. Only simple changes can be conditions. Anything larger is a request for changes.
 - After fixing requested changes, the author re-requests the review, which tells the reviewer the PR is ready for the next round. Pushing the fixes alone does not.
+- The author merges the PR, once it is approved and the reviewer has confirmed the fix for every condition. In an emergency an admin of the GitHub organization may override this and merge.
 
 ### Common Tasks
 
