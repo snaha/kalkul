@@ -52,10 +52,10 @@
         compounding_frequency: a.compounding_frequency,
         value_over_time: a.value_over_time ?? 'appreciate',
         value_rate: a.value_rate,
-        property_tax_rate: a.property_tax_rate,
+        property_tax: a.property_tax,
         // Open the Value & tax section when the asset already has them set;
         // a stored 0 is the same as unset.
-        showAdvanced: (a.value_rate ?? 0) > 0 || (a.property_tax_rate ?? 0) > 0,
+        showAdvanced: (a.value_rate ?? 0) > 0 || (a.property_tax ?? 0) > 0,
         editing: false,
         derivedFrom: 'term',
       }
@@ -77,7 +77,7 @@
       remaining_term_unit: 'years',
       value_over_time: 'appreciate',
       value_rate: undefined,
-      property_tax_rate: undefined,
+      property_tax: undefined,
       showAdvanced: false,
       editing: true,
       derivedFrom: 'term',
@@ -285,11 +285,11 @@
                 <Label for="propertyTax-{asset.id}">{$_('page.plan.propertyTax')}</Label>
                 <SuffixedInput
                   id="propertyTax-{asset.id}"
-                  value={asset.property_tax_rate}
-                  suffix="%"
+                  value={asset.property_tax}
+                  suffix={currencyLabel}
                   formatNumber={appStore.formatNumber}
                   onValueChange={(v) => {
-                    asset.property_tax_rate = v
+                    asset.property_tax = v
                   }}
                 />
               </div>

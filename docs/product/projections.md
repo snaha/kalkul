@@ -177,7 +177,9 @@ chart's terms: real, deflated to the plan's first year.
     and sell of the investment included. The TER is charged each month the
     balance grows, the first year's months included.
   - "<transfer> tax": the estimated tax a transfer deducted.
-  - "<asset> property tax": the property tax of a taxed asset.
+  - "<asset> property tax": the property tax of a taxed asset. It is the
+    yearly amount entered as "Yearly property tax" (`property_tax`), paid as
+    entered: it does not follow inflation or the asset's value.
 - A row opens the dialog of its item, the same one its row in the left
   sidebar opens: Cash opens the cash balance, a fees row its investment, a
   tax row its transfer, and a property tax row, the loan behind a financed
@@ -760,6 +762,10 @@ rather than papering over it.
 - The Figma frames for the expense and transfer dialogs' alert (1612:39774,
   1612:42190, linked from #67) are gone from the file; those dialogs follow
   the cash and investment frames.
+- Property tax is paid a twelfth of the yearly amount each month the asset is
+  held. Whether it is due in one month instead (a fixed month, or 1 January),
+  and whether the year of a purchase or a sale pays a part, is not decided
+  (#491).
 
 ## Where this lives in the code
 

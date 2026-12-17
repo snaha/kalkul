@@ -168,7 +168,7 @@ describe('a projection stops at its first error', () => {
       name: 'House',
       value: 100_000,
       status: 'fully_owned',
-      property_tax_rate: 1.2,
+      property_tax: 1200,
     }
     expect(errorWith(250, { liabilities: [loan], tangible_assets: [house] })?.item).toEqual({
       id: 'house',
@@ -2524,13 +2524,13 @@ describe('projectPlan', () => {
         name: 'House',
         value: 1000,
         status: 'fully_owned',
-        property_tax_rate: 2,
+        property_tax: 20,
         sale: 'at_specific_date',
         sale_year: 2026,
       },
     ]
     const result = project(makePlan(), makeProfile({ cash_amount: 500, tangible_assets }))
-    // 2 % of the 1000 purchase price per held year.
+    // 20 per held year.
     expect(result[0].cash).toBeCloseTo(480, 6)
     expect(result[0].totalExpenses).toBeCloseTo(20, 6)
     // 2026 is the sale year — still held, still taxed, plus the 1000 proceeds.
@@ -2538,6 +2538,31 @@ describe('projectPlan', () => {
     // Sold: no more tax.
     expect(result[2].cash).toBeCloseTo(result[1].cash, 6)
     expect(result[2].totalExpenses).toBeCloseTo(0, 6)
+  })
+
+  it('charges the property tax as entered: it follows neither the value nor inflation', () => {
+    const house = (extra: Partial<ProfileTangibleAsset>): ProfileTangibleAsset[] => [
+      { id: 't1', name: 'House', value: 1000, status: 'fully_owned', property_tax: 20, ...extra },
+    ]
+    // The house gains 10 % a year; the tax stays 20.
+    const growing = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 500,
+        tangible_assets: house({ value_over_time: 'appreciate', value_rate: 10 }),
+      }),
+    )
+    expect(growing[2].tangibleAssets).toBeCloseTo(1331, 6)
+    expect(growing.slice(0, 3).map((y) => y.cash)).toEqual([480, 460, 440])
+    // With 10 % inflation the same 20 is paid each year: cash is 480, 460 and
+    // 440 in the money of each year, which the chart deflates to the first.
+    const inflating = project(
+      makePlan({ inflation_rate: 0.1 }),
+      makeProfile({ cash_amount: 500, tangible_assets: house({}) }),
+    )
+    expect(inflating[0].cash).toBeCloseTo(436.36, 2)
+    expect(inflating[1].cash).toBeCloseTo(380.17, 2)
+    expect(inflating[2].cash).toBeCloseTo(330.58, 2)
   })
 
   it('flags a tangible asset purchase the plan cannot afford', () => {
@@ -2595,7 +2620,7 @@ describe('projectPlan', () => {
         status: 'fully_owned',
         purchase: 'at_specific_date',
         purchase_year: 2026,
-        property_tax_rate: 1,
+        property_tax: 10,
       },
     ]
     const result = project(makePlan(), makeProfile({ cash_amount: 10, tangible_assets }))
@@ -4491,7 +4516,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
       name: 'House',
       value: 1000,
       status: 'fully_owned',
-      property_tax_rate: 2,
+      property_tax: 20,
       sale: 'at_specific_date',
       sale_year: 2026,
     }
@@ -4543,7 +4568,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
         expenses: [{ ...rent, amount: 24_000 }],
         investments: [{ id: 'inv1', name: 'ETF', balance: 0, apy: 0 }],
         tangible_assets: [
-          { id: 't1', name: 'House', value: 100_000, status: 'fully_owned', property_tax_rate: 2 },
+          { id: 't1', name: 'House', value: 100_000, status: 'fully_owned', property_tax: 2000 },
         ],
         liabilities: [{ ...loan, outstanding_balance: 6000, installment_amount: 500 }],
         transfers: [
@@ -4933,7 +4958,7 @@ describe("the plan's first year starts at its start month", () => {
       makeProfile({
         cash_amount: 10_000,
         tangible_assets: [
-          { id: 'h1', name: 'House', value: 120_000, status: 'fully_owned', property_tax_rate: 1 },
+          { id: 'h1', name: 'House', value: 120_000, status: 'fully_owned', property_tax: 1200 },
         ],
       }),
     )
