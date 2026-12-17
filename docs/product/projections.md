@@ -702,10 +702,10 @@ rather than papering over it.
     takes 1,030.40 out of it, and the tax is 30.40. The cost basis falls by
     the same share as the balance, 1,030.40 ÷ 24,399.79 of it, to 21,070.94.
 25. **A loan the plan cannot pay.** A plan from January 2025 holds 600 of
-    cash and owes 1,000 at 0%, repaid at 250 each December for four years.
-    December 2025 and 2026 are paid, leaving cash at 350 and then 100 and
-    the debt at 750 and then 500; December 2027 is not: "Cash can't cover
-    Loan in Dec 2027", and the chart ends at 2026 still owing 500. The same
+    cash and owes 1,000 at 0%, repaid at 250 each January for four years.
+    January 2025 and 2026 are paid, leaving cash at 350 and then 100 and
+    the debt at 750 and then 500; January 2027 is not: "Cash can't cover
+    Loan in Jan 2027", and the chart ends at 2026 still owing 500. The same
     1,000 with a planned pay-off in December 2026 and 400 of cash stops there,
     owing 1,000 at the end of 2025. A loan of 10,000 with nothing to pay for
     two years falls due whole in December 2026; with 5,000 of cash it stops
