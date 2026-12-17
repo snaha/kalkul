@@ -70,8 +70,9 @@
       // otherwise simple is the exact equivalent.
       interest_type: l.interest_type ?? (l.compounding_frequency ? 'compound' : 'simple'),
       compounding_frequency: l.compounding_frequency,
-      // Open the section when the liability already has the options set.
-      showAdvanced: l.interest_type !== undefined || l.compounding_frequency !== undefined,
+      // Open the section when the liability holds something other than the
+      // default, simple interest, which every saved liability stores.
+      showAdvanced: l.interest_type === 'compound' || l.compounding_frequency !== undefined,
       editing: false,
       derivedFrom: 'term',
     }),

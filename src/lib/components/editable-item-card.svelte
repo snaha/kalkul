@@ -44,9 +44,11 @@
   }: Props = $props()
 </script>
 
-<!-- Figma 897:67838. The whole header opens and closes the card; the chevrons
-     at its right are an icon, not a button of their own. An open card has the
-     "..." menu beside them and the Label field first. -->
+<!-- Figma 897:67838. The whole header opens and closes the card. The chevrons
+     at its right are an icon on a closed card; on an open one, where the
+     header is no longer one button, they are a button of their own that the
+     keyboard and screen readers skip. An open card has the "..." menu beside
+     them and the Label field first. -->
 {#snippet title()}
   <span class="flex min-w-0 flex-1 items-center gap-2">
     <span class="truncate text-base font-medium">{item.name}</span>

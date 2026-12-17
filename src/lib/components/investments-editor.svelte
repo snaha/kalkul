@@ -28,7 +28,7 @@
     start_year: number | undefined
     start_month: number | undefined
     start_age: number | undefined
-    // UI-only: whether the fee fields are revealed, toggled from the card menu.
+    // UI-only: whether the Fees section starts open.
     showAdvanced: boolean
     editing: boolean
   }

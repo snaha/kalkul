@@ -53,8 +53,9 @@
         value_over_time: a.value_over_time ?? 'appreciate',
         value_rate: a.value_rate,
         property_tax_rate: a.property_tax_rate,
-        // Open the Value & tax section when the asset already has them set.
-        showAdvanced: a.value_rate !== undefined || a.property_tax_rate !== undefined,
+        // Open the Value & tax section when the asset already has them set;
+        // a stored 0 is the same as unset.
+        showAdvanced: (a.value_rate ?? 0) > 0 || (a.property_tax_rate ?? 0) > 0,
         editing: false,
         derivedFrom: 'term',
       }

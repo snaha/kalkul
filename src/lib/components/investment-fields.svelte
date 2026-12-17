@@ -40,7 +40,7 @@
     amountLabel: string
     /** Copied from financial data: already held, so no start. */
     imported?: boolean
-    /** Whether the fee fields are revealed; in a projection it opens their section. */
+    /** Whether the Fees section starts open. */
     showAdvanced: boolean
     currencyLabel: string
     /** The plan's years; the Start selector shows only with it. */
