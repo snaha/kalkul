@@ -420,6 +420,61 @@ describe('getSavingsRate', () => {
   })
 })
 
+// docs/product/loans.md, worked example 19.
+describe('debt service of the loans.md household', () => {
+  const loan = { installment_frequency: 'monthly', remaining_term_unit: 'months' } as const
+  const JAN: Profile = {
+    ...EMPTY_PROFILE,
+    incomes: [income(8_000, 'monthly')],
+    expenses: [expense(5_000, 'monthly')],
+    tangible_assets: [
+      {
+        ...loan,
+        id: 'house',
+        name: 'House',
+        value: 401_000,
+        status: 'financed',
+        outstanding_balance: 391_949,
+        annual_rate: 4.5,
+        installment_amount: 2_013.45,
+        remaining_term: 350,
+      },
+      {
+        ...loan,
+        id: 'land',
+        name: 'Land',
+        value: 182_000,
+        status: 'financed',
+        outstanding_balance: 182_000,
+        annual_rate: 1.75,
+        installment_amount: 265.42,
+        remaining_term: 51,
+      },
+    ],
+    liabilities: [
+      {
+        ...loan,
+        id: 'family',
+        name: 'Family loan',
+        outstanding_balance: 32_800,
+        annual_rate: 0,
+        installment_amount: 400,
+        remaining_term: 82,
+      },
+    ],
+  }
+
+  test('counts every installment, of liabilities and financed assets alike', () => {
+    expect(getAnnualDebtServiceTotal(JAN)).toBe(32_146.44)
+  })
+
+  test('takes the installments off the savings rate', () => {
+    const rate = getSavingsRate(JAN)
+    expect(rate?.annualAmount).toBeCloseTo(3_853.56, 2)
+    expect(rate?.percent).toBeCloseTo(4.01, 2)
+  })
+})
+
 describe('getInvestableNetWorth', () => {
   test('is cash + investments - liabilities, excluding tangible assets', () => {
     expect(getInvestableNetWorth(POPULATED_PROFILE)).toBe(4_700 + 12_500 - 120_000)

@@ -103,6 +103,32 @@ describe('a loan being designed', () => {
   })
 })
 
+describe('interest type', () => {
+  // docs/product/loans.md, worked example 7.
+  const installmentAt = (interest: Partial<LoanPairFields>) => {
+    const loan = { ...mortgage, ...interest }
+    rederiveLoanPair(loan, 'term')
+    return loan.installment_amount
+  }
+
+  it('gives the same installment not set, simple, and compound at the installment cadence', () => {
+    expect(installmentAt({})).toBe(2012.91)
+    expect(installmentAt({ interest_type: 'simple' })).toBe(2012.91)
+    expect(installmentAt({ interest_type: 'compound', compounding_frequency: 'monthly' })).toBe(
+      2012.91,
+    )
+  })
+
+  it('changes the installment for a cadence other than the installments', () => {
+    expect(installmentAt({ interest_type: 'compound', compounding_frequency: 'daily' })).toBe(
+      2014.8,
+    )
+    expect(installmentAt({ interest_type: 'compound', compounding_frequency: 'yearly' })).toBe(
+      1992.1,
+    )
+  })
+})
+
 describe('a loan being recorded', () => {
   it('keeps both figures of a stored loan, whatever is edited', () => {
     const l = { ...mortgage }
