@@ -129,7 +129,7 @@
       "totalExpenseRatio": "Celkové roční náklady",
       "totalExpenseRatioDescription": "Roční náklady fondu. Každý rok se odečítají z APY investice — APY 7 % s TER 1 % se úročí na 6 %.",
       "entryFee": "Vstupní poplatek",
-      "entryFeeDescription": "Poplatek při vkladu prostředků do investice. Zdroj přijde o celou převáděnou částku; investice obdrží to, co zbylo.",
+      "entryFeeDescription": "Poplatek při vkladu prostředků do investice. Zdroj přijde o celou převáděnou částku; investice obdrží to, co zbylo. Pevný poplatek se u opakovaného převodu účtuje každý měsíc, kdy převod probíhá.",
       "exitFee": "Výstupní poplatek",
       "feePercentage": "Procento",
       "feeFixed": "Pevný",

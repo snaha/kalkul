@@ -87,8 +87,9 @@ export interface YearlyProjection {
   propertyTaxByItem: YearlyProjectionItem[]
   installmentsByItem: YearlyProjectionItem[]
   totalInstallments: number
-  // What each investment loses to fees in the year: the TER taken off
-  // its growth, plus the entry fee on what is paid in and the exit fee on what is taken out, planned buys and sells included.
+  // What each investment loses to fees in the year: the TER taken off its
+  // growth, plus the entry fee on what is paid in and the exit fee on what is
+  // taken out, planned buys and sells included.
   investmentFeesByItem: YearlyProjectionItem[]
   // The tax each of the plan's own transfers deducts in the year.
   transferTaxByItem: YearlyProjectionItem[]

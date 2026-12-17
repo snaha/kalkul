@@ -2672,7 +2672,7 @@ describe('projectPlan', () => {
     const investments: ProfileInvestment[] = [
       { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
     ]
-    const into = (amount: number, frequency: 'monthly' | 'yearly'): Transfer => ({
+    const into = (amount: number, frequency: 'weekly' | 'monthly' | 'yearly'): Transfer => ({
       id: 't1',
       name: 'Save',
       from_asset_id: 'cash',
@@ -2696,6 +2696,36 @@ describe('projectPlan', () => {
     const yearly = fund(into(1200, 'yearly'))
     expect(yearly[0].investments).toBeCloseTo(960, 6)
     expect(yearly[0].investmentFeesByItem).toEqual([{ id: 'i1', name: 'Fund', value: 240 }])
+    // A weekly 100 is spread the same way: 5,217.86 a year less 12 fees.
+    const weekly = fund(into(100, 'weekly'))
+    expect(weekly[0].investments).toBeCloseTo(4977.86, 2)
+    expect(weekly[0].investmentFeesByItem).toEqual([{ id: 'i1', name: 'Fund', value: 240 }])
+  })
+
+  it('adds a fixed entry fee and the source exit fee on top of an amount to deposit', () => {
+    // 1,000 to arrive with a fixed entry fee of 20: 1,020 has to come out of
+    // the source after its 2 % exit fee, so 1,020 / 0.98 = 1,040.82 leaves it.
+    const investments: ProfileInvestment[] = [
+      { id: 'i0', name: 'Source', balance: 5000, apy: 0, exit_fee: 2, exit_fee_type: 'percentage' },
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
+    ]
+    const transfers: Transfer[] = [
+      {
+        id: 't1',
+        name: 'Deposit',
+        from_asset_id: 'i0',
+        to_asset_id: 'i1',
+        amount: 1000,
+        amount_basis: 'deposit',
+        schedule: 'one_time',
+        transaction_year: 2025,
+        transaction_month: 1,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ investments, transfers }))
+    const worth = (id: string) => result[0].investmentsByItem.find((i) => i.id === id)?.value
+    expect(worth('i1')).toBeCloseTo(1000, 6)
+    expect(worth('i0')).toBeCloseTo(3959.18, 2)
   })
 
   it('adds a fixed entry fee on top of an amount to deposit', () => {

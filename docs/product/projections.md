@@ -333,7 +333,11 @@ of its months.
 
 - A transfer has three costs. The source's exit fee and the estimated tax
   come off what leaves the source; the destination's entry fee comes
-  off what is paid in. The tax is the rate times the gain share of what
+  off what is paid in. An entry fee is Fixed, the default and what a fee
+  stored without a type is, or Percentage, like an exit fee: a share of the
+  deposit, or an amount off it that takes at most the whole deposit. On a
+  recurring transfer a fixed fee is charged on the deposit of each month the
+  transfer runs in (see the open questions). The tax is the rate times the gain share of what
   leaves, before the exit fee (#483); the gain share comes from the source's
   cost basis, below. Cash has no fees and no gain.
 - A new transfer is an amount to withdraw, and so is one that stores no
@@ -744,8 +748,15 @@ rather than papering over it.
   amount over the months. A yearly 1,200 out of a fund with a fixed exit fee
   of 50 reads "1 transfer" with 600 of exit fees over a year, and into a fund
   with a fixed entry fee of 20 it pays 240 of entry fees, while the
-  carry-forward (`current-values.ts`) charges the fee once a year. Whether a
-  fixed fee is due per payment or per month is not decided.
+  carry-forward (`current-values.ts`) charges the fee once a year. A fixed
+  fee of a twelfth of a yearly amount or more takes all of it: a yearly 1,200
+  into a fund with a fixed entry fee of 150 deposits nothing, the fund stays
+  at 0, its fees read 1,200 and there is no error. Fixed is the default entry
+  fee type. Whether a fixed fee is due per payment or per month is not
+  decided.
+- A fixed fee, entry or exit, is never adjusted for inflation, even on a
+  transfer whose amount is. Whether it should follow inflation is not
+  decided.
 - The Figma frames for the expense and transfer dialogs' alert (1612:39774,
   1612:42190, linked from #67) are gone from the file; those dialogs follow
   the cash and investment frames.

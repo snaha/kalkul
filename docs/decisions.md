@@ -170,8 +170,10 @@ instead, and 40 / 60 split it between the two. The exit fee beside it was a
 plain Fixed or Percentage (#500).
 
 **Decision.** The entry fee has the same two types as the exit fee. Fixed, the
-default, takes an amount off the deposit of each month a transfer runs in;
-Percentage takes a share of it. No
+default, takes an amount off a deposit; Percentage takes a share of it. How
+often a fixed fee is due on a recurring transfer is not part of this decision:
+the engine charges it in each month the transfer runs, and the question is
+open in `docs/product/projections.md`. No
 entry fee is taken off the growth any more, which is the TER's job. Stored
 data with an old payment type is read as Percentage. Supersedes the three
 payment types.

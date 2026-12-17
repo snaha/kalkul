@@ -129,7 +129,7 @@
       "totalExpenseRatio": "Total expense ratio",
       "totalExpenseRatioDescription": "Annual fund cost. Subtracted from the investment's APY each year — so a 7 % APY with a 1 % TER compounds at 6 %.",
       "entryFee": "Entry fee",
-      "entryFeeDescription": "Fee charged when money is paid into the investment. The source loses the full transfer amount; the investment receives what's left.",
+      "entryFeeDescription": "Fee charged when money is paid into the investment. The source loses the full transfer amount; the investment receives what's left. A fixed fee on a recurring transfer is charged every month the transfer runs.",
       "exitFee": "Exit fee",
       "feePercentage": "Percentage",
       "feeFixed": "Fixed",
