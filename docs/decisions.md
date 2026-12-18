@@ -10,6 +10,37 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-18 A loan may repay other loans
+
+**Context.** Every change to a loan is modelled as a pay-off and a new loan,
+with no workflow ("A change to a loan is a pay-off and a new loan", decided
+the same day and recorded in #532): the user set a Pay-off month on the old
+loan, added a liability starting that month, and typed as its principal what
+the old loan would still owe. Nothing in the app shows that figure at a real
+rate, and once typed it did not follow: after an edit of the old loan cash
+paid or kept the difference without a word, and a pay-off removed left the new
+principal in cash. A refixed mortgage also became a standalone loan: no sale
+settled it, its balance came off the investable net worth and its
+installments left the FI outflows, so FI % moved in the year of the change.
+
+**Decision.** A liability a projection takes on may name the loans it repays.
+They are paid off in its start month and it borrows what they owe then, or an
+amount typed in its place: less is an extra repayment from cash, more stays in
+cash. One loan may repay several, and a repaying loan may be repaid in turn.
+What the new loan covers of a pay-off is not listed as an installment. A loan
+that repays the loan behind an asset stays secured by it. A loan that finds
+nothing owed is not taken out. Deleting a repaid loan asks whether the loans
+that repay it go too or stay as ordinary loans. This replaces "no workflow for
+changing it" in that decision; a change is still a pay-off and a new loan, and
+a loan still has no dated changes. The fee stays undecided.
+
+**Why.** A projection is for asking what happens if the next fixation is 6%
+and not 4%, and an amount typed once is wrong after every such edit, with no
+error. The month and the amount are facts the engine already has, since a
+loan's schedule depends on nothing but the loan. Naming the old loan also
+tells the engine what it could not know: that the pay-off was paid by
+borrowing, and that the new loan is still the house's.
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried

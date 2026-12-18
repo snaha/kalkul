@@ -1413,6 +1413,17 @@ describe('profileSchema: financial data has no planned timing', () => {
     })
     expect(result.error?.issues.map((i) => i.path)).toEqual([['tangible_assets', 0, 'pay_off']])
   })
+
+  it('rejects a loan that repays another: that happens in a month of a plan', () => {
+    const result = profileSchema.safeParse({
+      ...base,
+      liabilities: [{ ...yearlyLoan, repays_ids: ['other'], repays_keeps: 'installment' }],
+    })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['liabilities', 0, 'repays_ids']])
+    expect(profileLiabilitySchema.safeParse({ ...yearlyLoan, repays_ids: ['other'] }).success).toBe(
+      true,
+    )
+  })
 })
 
 describe("a planned pay-off of a financed asset's loan", () => {

@@ -143,30 +143,85 @@ debt pays nothing in, however the plan has edited it since.
 ### A change to a loan is a pay-off and a new loan
 
 A loan has one rate, one installment and one term. Nothing changes them from a
-date, and no dialog walks through a change. What a lender calls a new fixation,
-an extra repayment, a new installment or a refinancing is modelled the way the
-lender books it: the old loan is paid off and a new one is taken out.
+date. What a lender calls a new fixation, an extra repayment, a new installment
+or a refinancing is modelled the way the lender books it: the old loan is paid
+off and a new one is taken out. The new loan says which loan it repays, and the
+month and the amount follow from that (see "A loan may repay other loans").
 
-- The old loan gets a Pay-off date. A liability has one in "Pay-off &
-  interest"; the loan behind a financed asset has one in "Financing details",
-  and the asset is kept.
-- A new liability is added with a Start in the same month, for what is owed
-  after that month's installment, at the new rate, installment and term.
-- In that month the new loan's balance is paid into cash before the old loan
-  is paid off, so a plan needs no cash for the change itself. The month still
-  pays the old loan's last installment, and the new loan's first when it is
-  paid monthly or weekly.
-- An extra repayment is a new loan smaller than what is owed: cash pays the
-  difference.
 - A longer term with nothing else changed is not a new loan: the term is
   edited.
+- A loan may also be paid off from cash with no new loan. A liability has a
+  Pay-off date in "Pay-off & interest"; the loan behind a financed asset has
+  one in "Financing details", and the asset is kept.
 - A pay-off of a financed asset's loan settles it from cash in its month,
   after that month's installment; dated before the loan's first month, in that
   first month. A sale before it settles the loan from the proceeds instead.
   The asset's value, property tax and sale are untouched.
-- A pay-off counts as that year's installment: it is listed under Liability
-  installments and can be what the projection stops at (see "The projection
-  stops at its first error"). The new loan's balance is not income.
+- A pay-off from cash counts as that year's installment: it is listed under
+  Liability installments and can be what the projection stops at (see "The
+  projection stops at its first error").
+
+### A loan may repay other loans
+
+| UI label                   | Field                                 | Meaning                                                                                |
+| -------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------- |
+| Repays                     | `repays_ids`                          | The loans this one pays off in the month it starts: liabilities, and financed assets   |
+| Principal: What is owed    | `repays_principal` absent             | It borrows what those loans owe then; `outstanding_balance` is not read                |
+| Principal: Specific amount | `repays_principal: 'specific_amount'` | It borrows `outstanding_balance`                                                       |
+| Installment ⇄ Term         | `repays_keeps`                        | Which of the two stays as entered while the principal follows: `term` or `installment` |
+
+- Only a liability added in a projection repays others. Debt the plan was
+  created with never does, and financial data rejects the fields: the change
+  happens in a month of a plan.
+- Each loan named is paid off in the new loan's start month, after that
+  month's installment. It needs no Pay-off of its own: its dialog reads "Paid
+  off in January 2026 by New mortgage." in place of the Pay-off row. A Pay-off
+  or a sale dated earlier still comes first.
+- The new loan borrows what those loans owe then, so the amount is never
+  typed and follows every later edit: of the old loan's balance, rate or
+  installment, and of the new loan's start. Of Installment ⇄ Term, the side the
+  user edited last is kept and the other follows from the principal, the
+  installment in whole cents.
+- With "Specific amount" it borrows the amount typed. Less than what is owed
+  is an extra repayment: cash pays the rest. More is a top-up: the rest stays
+  in cash.
+- The principal is paid into cash before the old loans are paid off that same
+  month, so the change itself needs no cash. Cash is still checked for the
+  whole pay-off, so an extra repayment the plan cannot afford stops the
+  projection at the old loan.
+- What the new loan covers of a pay-off is not listed under Liability
+  installments and is not in the year's cash flow. Only what cash paid is:
+  that month's installment and the part an extra repayment left to cash. The
+  new loan's principal is not income.
+- The month of the change still pays the old loan's last installment, and the
+  new loan's first when it is paid monthly or weekly.
+- One loan may repay several, as a consolidation: it borrows what they owe
+  together, and a typed amount pays them in the order they are named.
+- A loan that repays others may be repaid in turn, so a mortgage refixed every
+  few years is a chain, and an edit of one fixation carries down it.
+- A loan is repaid by one loan: the first liability listed that names it. The
+  dialog does not offer a loan that another one already repays, nor one that
+  repays the loan being edited.
+- A loan that finds nothing owed in its start month is not taken out: it
+  borrows nothing and stays listed at 0. That is so when the loans it names
+  were sold with their asset or paid off earlier, start later than it does,
+  belong to a purchase the plan could not afford, are gone from the
+  projection, or name it back. Its dialog says so under Principal.
+- A loan that repays the loan behind an asset stays secured by that asset, and
+  so does the loan that repays it in turn: a sale of the asset settles it from
+  the proceeds, its balance does not come off the investable net worth
+  (`net-worth.md`) and its installments are FI outflows
+  (`financial-independence.md`), as the loan it repaid. A loan that repays
+  loans not all behind the same asset is a standalone loan.
+- Deleting the new loan needs no question: the loans it repaid run their term
+  again. Deleting a loan that others repay asks what becomes of them. "Delete
+  all" removes them too, and the loans that repay those. "Delete this one
+  only" keeps them: one that still repays another loan goes on following it,
+  and one left with nothing to repay becomes an ordinary loan of what it
+  borrowed, on the terms it ran on.
+- A Pay-off date and a new liability with a typed principal, with no Repays,
+  still work as two unrelated items. Nothing then keeps the amount or the
+  month right.
 
 ### The liabilities breakdown lists every loan
 
@@ -314,7 +369,17 @@ investment may be saved empty, to be fed by transfers, and cash may be 0.
 A loan paid yearly also shows Loan start when it is imported: under the Installment ⇄ Remaining
 term row of a liability, and in Financing details of a financed asset. Financing details ends with
 a Pay-off row, imported or not, like the liability's: "Auto — at term" or "On specific date" with a
-year and a month. A pay-off dated before the projection's start month cannot be saved.
+year and a month. A pay-off dated before the projection's start month cannot be saved. A loan that
+another loan repays shows that loan and its month in place of the row, and its section starts open.
+
+A liability added in the plan has a Repays row under its name once the projection has another loan:
+a select of the other liabilities and the financed assets, several of which may be picked. With a
+loan picked, the Principal row is a select, "What is owed" or "Specific amount", beside the amount,
+which cannot be edited while it follows; under it the dialog says what is owed, on which loans and
+in which month, or that nothing is owed and the loan is not taken out. Such a loan can be saved
+while nothing is owed. Deleting a liability or a financed asset that other loans repay opens a
+question in place of the confirmation: "Delete all", "Delete this one only" or "Cancel" (see "A loan
+may repay other loans").
 
 Balances and values are as of the projection's start. A field that is not
 shown keeps whatever the item stores. An imported item is not renamed in a
@@ -862,14 +927,50 @@ rather than papering over it.
     can't cover House in Jun 2026". Sold in December 2025, the house settles
     the loan from the proceeds and the pay-off never comes.
 30. **Refinancing.** The mortgage of example 29 gets a new installment in
-    January 2026: its pay-off is set to January 2026, and a liability of
-    43,500 at 400 a month is added with a start of January 2026. The plan
-    holds 400 of cash and a salary of 500 a month. January 2026 receives the
-    500 and the 43,500, pays the old loan's 500 and its remaining 43,500,
-    and the new loan's first 400, leaving nothing. Cash ends 2026 at 1,100
-    and the debt at 38,700. A new rate, or a longer term on new conditions,
-    is the same two edits; an extra repayment of 10,000 is a new loan of
-    33,500, with cash paying the other 10,000.
+    January 2026: a liability "New mortgage" is added that repays House, with
+    a start of January 2026 and an installment of 400. Its Principal reads
+    43,500 and its term 9.06 years; the house's Pay-off reads "Paid off in
+    January 2026 by New mortgage." The plan holds 400 of cash and a salary of
+    500 a month. January 2026 receives the 500 and the 43,500, pays the old
+    loan's 500 and its remaining 43,500, and the new loan's first 400, leaving
+    nothing. Cash ends 2026 at 1,100 and the debt at 38,700. 2026 lists 500
+    for House and 4,800 for New mortgage under Liability installments. Kept
+    at a term of 10 years instead, the installment reads 362.50.
+31. **A refinancing follows.** The start of example 30's new loan is moved to
+    January 2027 and nothing else: its Principal reads 37,500, and the debt
+    ends 2026 at 38,000 and 2027 at 32,700. The house's balance is corrected
+    to 60,000 instead: the Principal reads 53,500 and the debt ends 2026 at
+    48,700, with cash at 1,100 as before.
+32. **An extra repayment and a top-up.** Example 30 with Principal set to a
+    specific amount. 33,500 leaves 10,000 to cash: with 10,400 of cash the
+    plan runs, 2026 ends owing 28,700 and lists 10,500 for House; with 400 it
+    stops at "Cash can't cover House in Jan 2026". 50,000 pays off the 43,500
+    and leaves 6,500: cash ends 2026 at 7,600 and the debt at 45,200.
+33. **The year of a refinancing.** A household with 5,000 of cash, 300,000 in
+    an ETF that does not grow, a salary of 2,000 and expenses of 1,000 a
+    month, and the house and the new loan of example 30. 2026 ends with
+    17,700 of cash. The new mortgage stays the house's: the investable net
+    worth is 317,700 and the outflows 16,800 (12,000 of expenses and 4,800 of
+    installments), so FI % reads 75.6%, after 69.1% in 2025 on the old
+    installment (311,000 over 18,000). Sold in December 2027, the house
+    settles the 33,900 the new mortgage still owes from the proceeds.
+34. **A chain of fixations.** The mortgage at 5%. "Fixation 2" repays House
+    from January 2026 at 4% over 20 years: Principal 46,112.08, installment
+    279.43. "Fixation 3" repays Fixation 2 from January 2029: Principal
+    41,170.05. Fixation 2's rate is changed to 6%: its installment reads
+    330.36 and Fixation 3's Principal 42,066.92, with no other edit.
+35. **Two loans into one.** The house, a car loan of 12,000 at 200 a month,
+    5,000 of cash and a salary of 1,000. A liability repays House and Car loan
+    from January 2026 at 500 a month: its Principal reads 52,900 (43,500 and
+    9,400). 2026 ends owing 46,900 with 13,900 of cash, and lists 200 for Car
+    loan, 500 for House and 6,000 for the new loan. It is a standalone loan,
+    so all of it comes off the investable net worth: -33,000.
+36. **Nothing to repay, and a loan deleted.** The house of example 30 is sold
+    in December 2025: the sale settles its loan, nothing is owed in January
+    2026, and New mortgage is not taken out. With the house kept and then
+    deleted from the projection: "Delete all" removes New mortgage as well;
+    "Delete this one only" leaves it as an ordinary loan of 43,500 at 400 a
+    month from January 2026, whose principal is paid into cash.
 
 ## Open questions
 
@@ -934,19 +1035,27 @@ rather than papering over it.
   say) has no field. A one-time expense in the month of the change stands for
   it. Whether a loan gets a fee of its own is not decided.
 - A liability's own start and pay-off month are not read yet (#456): its
-  start is taken as January and its pay-off as December. So a liability is
-  refinanced as in example 30 only when it is the new loan and starts in a
-  January, and a liability cannot yet be the old loan: its December pay-off
-  comes a month before a January start. A financed asset's pay-off month is
-  read.
-- A pay-off, and so every refinancing, is listed under Liability installments
-  in the year's cash flow, while the new loan's balance is not listed as
-  income. FI % does not count a pay-off (`financial-independence.md`).
-- The new loan of a refinanced mortgage is a liability, not the asset's loan.
-  It comes off the investable net worth and its installments are not FI
-  outflows, where the mortgage's were the reverse, so FI % moves in the year
-  of the refinancing; and a later sale of the asset does not settle it.
-  Whether a new loan can stay secured by the asset is not decided.
+  start is taken as January and its pay-off as December. So a loan that
+  repays others pays them off in January of its start year, whatever month
+  its Start names, and its dialog shows January. A financed asset's pay-off
+  month is read.
+- A pay-off from cash, the part of one an extra repayment leaves to cash, and
+  the settlement of a loan by a sale are listed under Liability installments
+  in the year's cash flow. Only what a repaying loan covers is left out. FI %
+  does not count a pay-off (`financial-independence.md`).
+- A loan that repays a mortgage together with a standalone loan, or loans
+  behind two assets, is a standalone loan: no sale settles it, all of it comes
+  off the investable net worth and its installments are not FI outflows.
+  Whether it should stay secured in part is not decided.
+- A loan that two liabilities name is repaid by the first one listed, and the
+  other is not taken out. The dialog prevents it; an MCP tool can still write
+  it. Whether the second should be rejected instead is not decided.
+- A liability can be saved with neither an installment nor a term, and is
+  then never repaid. A loan that repays others can also be saved while
+  nothing is owed.
+- The runway of a projection year takes a loan that repaid a mortgage as a
+  liability: its installments are paid, but selling the asset in the drawdown
+  does not settle it (`runway.md`).
 - Loan start is optional. Without it a yearly loan's year runs from the last
   record on the dashboard and from the start month in a projection, so the
   two disagree by up to a year. Whether a yearly loan must have one is not
@@ -968,7 +1077,10 @@ rather than papering over it.
   clears Missing funds. Whether only Quick update and an edit of cash should
   clear it is not decided.
 - The Missing funds alert and Cash row on the dashboard, the Loan start field
-  and the Pay-off row of a financed asset have no Figma frame.
+  and the Pay-off row of a financed asset have no Figma frame. Neither have
+  the Repays row, the Principal row of a loan that repays others, the line a
+  repaid loan shows in place of its Pay-off row, and the question asked when a
+  repaid loan is deleted.
 
 ## Where this lives in the code
 
@@ -1003,6 +1115,13 @@ rather than papering over it.
   `error` it stopped at; `src/lib/missing-funds.ts` words it,
   `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
   `src/lib/projection-bars.ts` gives the chart its empty years.
+- `resolvePlanLoans` in `src/lib/plan-projection.ts` works out every loan of
+  a plan before the months run: which loan repays which, what each borrows
+  and when each is settled. `loanRepayment` and `planLoanLinks` give the
+  dialogs the same figures. `loansRepaying` and `removePlanItem` in
+  `src/lib/plan-items.ts` hold what deleting a repaid loan does;
+  `repays-field.svelte` and `repaid-loan-delete-dialog.svelte` under
+  `src/routes/(app)/plan/[id]/` are the Repays row and the question.
 - `simulateLiability` in `src/lib/plan-projection.ts` places a yearly
   installment on its anniversary and settles a pay-off; `takenOutAt` reads
   the Loan start. `anniversariesIn` and `cashRunsShort` in

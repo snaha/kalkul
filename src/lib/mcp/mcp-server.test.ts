@@ -185,6 +185,39 @@ describe('createKalkulMcpServer', () => {
     expect(appStore.profile.investments).toEqual([etf])
   })
 
+  it('remove_plan_item keeps the loans that repaid a removed loan, or removes them when told to', async () => {
+    const loan = {
+      id: 'old',
+      name: 'Old',
+      outstanding_balance: 1200,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 100,
+      remaining_term: 5,
+    }
+    const next = { ...loan, id: 'next', name: 'Next', outstanding_balance: 0, repays_ids: ['old'] }
+    const put = async () => {
+      for (const item of [loan, next])
+        await call('upsert_plan_item', { portfolio_id: 'p1', list: 'liabilities', item })
+    }
+    await put()
+    await call('remove_plan_item', { portfolio_id: 'p1', list: 'liabilities', id: 'old' })
+    // Both start with the plan, so Next borrowed the 1,100 left after the first installment.
+    expect(appStore.portfolios[0]?.liabilities).toEqual([
+      { ...loan, id: 'next', name: 'Next', outstanding_balance: 1100, installment_amount: 18.33 },
+    ])
+
+    await call('remove_plan_item', { portfolio_id: 'p1', list: 'liabilities', id: 'next' })
+    await put()
+    await call('remove_plan_item', {
+      portfolio_id: 'p1',
+      list: 'liabilities',
+      id: 'old',
+      repaying_loans: 'remove',
+    })
+    expect(appStore.portfolios[0]?.liabilities).toEqual([])
+  })
+
   it('get_projection returns yearly rows and no error for a plan that pays for itself', async () => {
     const run = json(await call('get_projection', { portfolio_id: 'p1' })) as {
       years: { year: number }[]

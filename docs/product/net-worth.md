@@ -14,7 +14,8 @@ Investable net worth is the part of net worth that can be invested or drawn
 on: cash plus investments minus loans not secured by an asset. It has one
 name, in the FI dialog, in a projection's right sidebar and in the code. A
 loan secured by an asset is the financing of a tangible asset, such as a
-mortgage. A standalone loan is any other liability.
+mortgage, and in a projection a loan that repaid it. A standalone loan is any
+other liability.
 
 ## Rules
 

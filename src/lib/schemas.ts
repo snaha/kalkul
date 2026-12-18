@@ -768,6 +768,9 @@ export const profileTangibleAssetSchema = z
     }
   })
 
+export const repaysPrincipalSchema = z.enum(['what_is_owed', 'specific_amount'])
+const repaysKeepsSchema = z.enum(['term', 'installment'])
+
 export const profileLiabilitySchema = z
   .object({
     id: z.string(),
@@ -793,6 +796,18 @@ export const profileLiabilitySchema = z
     // the user already carries; a loan a projection takes on starts at `start`.
     taken_out_year: z.number().int().optional(),
     taken_out_month: z.number().int().min(1).max(12).optional(),
+    // The loans this one repays: ids of liabilities of the same plan, and of
+    // financed tangible assets for the loan behind them. Each is paid off in
+    // this loan's start month (docs/product/projections.md, "A loan may repay
+    // other loans"). Planned, so only a loan a projection takes on carries
+    // it; `profileSchema` rejects it in financial data.
+    repays_ids: z.array(z.string()).optional(),
+    // What this loan borrows while it repays others: what they owe then
+    // (absent), with `outstanding_balance` not read, or `outstanding_balance`.
+    repays_principal: repaysPrincipalSchema.optional(),
+    // Which of the term and the installment stays as stored while the
+    // principal follows what is owed; the other follows. The term when absent.
+    repays_keeps: repaysKeepsSchema.optional(),
     // Advanced options. Defaults preserve the existing behaviour when omitted:
     // compound interest at the installment frequency.
     interest_type: interestTypeSchema.optional(),
@@ -1161,6 +1176,18 @@ export const profileSchema = profileFieldsSchema.superRefine((profile, ctx) => {
         })
     })
   }
+  ;(profile.liabilities ?? []).forEach((liability, index) => {
+    // Repaying another loan happens in a month of a plan.
+    for (const field of ['repays_ids', 'repays_principal', 'repays_keeps'] as const)
+      if (liability[field] !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['liabilities', index, field],
+          message: get(_)('validation.no_planned_timing_in_financial_data'),
+        })
+        break
+      }
+  })
   ;(profile.tangible_assets ?? []).forEach((asset, index) => {
     // A pay-off of the financing is planned timing the list's own start and
     // end fields (purchase, sale) do not cover.
@@ -1233,5 +1260,6 @@ export type ChangeOverTime = z.infer<typeof changeOverTimeSchema>
 export type TangibleAssetStatus = z.infer<typeof tangibleAssetStatusSchema>
 export type RemainingTermUnit = z.infer<typeof remainingTermUnitSchema>
 export type LiabilityPayOff = z.infer<typeof liabilityPayOffSchema>
+export type RepaysPrincipal = z.infer<typeof repaysPrincipalSchema>
 export type PlanStartType = z.infer<typeof planStartTypeSchema>
 export type PlanEndType = z.infer<typeof planEndTypeSchema>
