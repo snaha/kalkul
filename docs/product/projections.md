@@ -801,7 +801,9 @@ rather than papering over it.
   `src/lib/components/form-section.svelte` are the notice and the sections.
 - A plan's items are written through `src/lib/plan-items.ts`: a dialog saves
   an item with `saveEditedPlanItem`, which applies only the fields it changed
-  onto the item as stored now; `upsertPlanItem` writes a whole item (the MCP
+  onto the item as stored now, taking fields that belong together (a loan's
+  terms, a timing and its year, month and age) as one group;
+  `upsertPlanItem` writes a whole item (the MCP
   tool) and `removePlanItem` drops one. They are read off the `Portfolio`.
 - `profileSchema` and `repairStoredData` in `src/lib/schemas.ts` enforce and
   repair the no-planned-timing rule.
