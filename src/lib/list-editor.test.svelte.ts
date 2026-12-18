@@ -4,11 +4,23 @@
 // switches this file to web transforms so the client runtime (real effects)
 // is exercised.
 import { flushSync } from 'svelte'
+import { init } from 'svelte-i18n'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
+import type { ProfileLiability } from '$lib/schemas'
+import { appStore } from '$lib/stores/app.svelte'
+
 import { type ListEditor, createListEditor } from './list-editor.svelte'
+
+vi.mock('$lib/analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$lib/analytics')>()),
+  track: vi.fn(),
+}))
+
+// The schema's conditional-requirement messages are translations.
+init({ fallbackLocale: 'en', initialLocale: 'en' })
 
 interface StoredThing {
   id: string
@@ -36,12 +48,16 @@ function setup(options?: {
   cleanup: () => void
 } {
   const persisted: StoredThing[][] = []
+  // What a save hands over is what the store holds afterwards, unless the
+  // write is rejected.
+  let stored = options?.initial ?? []
+  const persist = options?.persist ?? ((items: StoredThing[]) => persisted.push(items))
   let editor!: ListEditor<ThingUI>
   // $effect.root provides the effect context the factory's autosave $effect
   // needs outside a component.
   const cleanup = $effect.root(() => {
     editor = createListEditor<StoredThing, ThingUI>({
-      load: () => options?.initial ?? [],
+      load: () => stored,
       toUI: (s) => ({
         id: s.id,
         name: s.name,
@@ -57,7 +73,10 @@ function setup(options?: {
       copyName: (name) => `${name} copy`,
       hasValue: (i) => (i.value ?? 0) > 0,
       toStored: (i, stored) => ({ ...stored, id: i.id, name: i.name, value: i.value ?? 0 }),
-      persist: options?.persist ?? ((items) => persisted.push(items)),
+      persist: (items) => {
+        persist(items)
+        stored = items
+      },
       // Nothing changes elsewhere in these tests; see setupShared for that.
       onChange: () => () => {},
       seedBlank: options?.seedBlank,
@@ -378,7 +397,13 @@ describe('createListEditor', () => {
  * tool): like appStore, the fake store tells subscribers about every change,
  * the editor's own saves included.
  */
-function setupShared(initial: StoredThing[]) {
+function setupShared(
+  initial: StoredThing[],
+  options?: {
+    /** What the store keeps of a save, when that is not exactly what it was handed. */
+    storeAs?: (items: StoredThing[]) => StoredThing[]
+  },
+) {
   let stored = initial
   let listeners: (() => void)[] = []
   const notify = () => listeners.forEach((listener) => listener())
@@ -399,7 +424,7 @@ function setupShared(initial: StoredThing[]) {
       toStored: (i, original) => ({ ...original, id: i.id, name: i.name, value: i.value ?? 0 }),
       persist: (items) => {
         persisted.push(items)
-        stored = items
+        stored = options?.storeAs?.(items) ?? items
         notify()
       },
       onChange: (listener) => {
@@ -505,5 +530,184 @@ describe('createListEditor with changes made elsewhere', () => {
     cleanup()
     changeElsewhere([two])
     expect(editor.items.map((i) => i.id)).toEqual(['a'])
+  })
+
+  describe('when the store keeps something other than what was saved', () => {
+    /**
+     * Like appStore carrying the balances an edit left alone forward to today:
+     * the first save moves the second item's value, later ones keep it.
+     */
+    function carryingStore() {
+      let carried = false
+      return (items: StoredThing[]): StoredThing[] => {
+        if (carried) return items
+        carried = true
+        return items.map((item) => (item.id === 'b' ? { ...item, value: 25 } : item))
+      }
+    }
+
+    it('shows what the store kept, and saves nothing more for it', () => {
+      const { editor, persisted, cleanup } = setupShared([one, two], { storeAs: carryingStore() })
+      editor.items[0].value = 12
+      flushSync()
+      vi.advanceTimersByTime(300)
+      flushSync()
+      expect(editor.items.map((i) => [i.id, i.value])).toEqual([
+        ['a', 12],
+        ['b', 25],
+      ])
+      vi.advanceTimersByTime(300)
+      editor.flushSave()
+      expect(persisted).toHaveLength(1)
+      cleanup()
+    })
+
+    it('does not put the old value back with its next save', () => {
+      const { editor, persisted, cleanup } = setupShared([one, two], { storeAs: carryingStore() })
+      editor.items[0].value = 12
+      flushSync()
+      vi.advanceTimersByTime(300)
+      flushSync()
+      editor.items[0].name = 'Renamed'
+      flushSync()
+      vi.advanceTimersByTime(300)
+      expect(persisted.at(-1)).toEqual([
+        { id: 'a', name: 'Renamed', value: 12 },
+        { id: 'b', name: 'Second', value: 25 },
+      ])
+      cleanup()
+    })
+
+    it('carries a field no card renders through its next save', () => {
+      const { editor, persisted, cleanup } = setupShared([one], {
+        storeAs: (items) => items.map((item) => ({ ...item, note: 'added by the store' })),
+      })
+      editor.items[0].value = 12
+      flushSync()
+      vi.advanceTimersByTime(300)
+      flushSync()
+      editor.items[0].value = 13
+      flushSync()
+      vi.advanceTimersByTime(300)
+      expect(persisted.at(-1)).toEqual([
+        { id: 'a', name: 'Existing', value: 13, note: 'added by the store' },
+      ])
+      cleanup()
+    })
+
+    it('leaves the rest of the form as the user has it', () => {
+      const { editor, cleanup } = setupShared([one, two], { storeAs: carryingStore() })
+      // An open card, and a draft that is not stored yet.
+      editor.add()
+      editor.items[2].name = ''
+      editor.items[1].editing = true
+      editor.items[0].value = 12
+      flushSync()
+      vi.advanceTimersByTime(300)
+      flushSync()
+      expect(editor.items).toEqual([
+        { id: 'a', name: 'Existing', value: 12, editing: false },
+        { id: 'b', name: 'Second', value: 25, editing: true },
+        { id: 'new-3', name: '', value: undefined, editing: true },
+      ])
+      cleanup()
+    })
+  })
+})
+
+describe('createListEditor over appStore', () => {
+  type LiabilityUI = ProfileLiability & { editing: boolean }
+
+  const loan = (id: string, balance: number): ProfileLiability => ({
+    id,
+    name: id,
+    outstanding_balance: balance,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: balance / 100,
+    remaining_term: 100,
+    remaining_term_unit: 'months',
+    interest_type: 'simple',
+  })
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date(2026, 11, 18, 12, 0, 0))
+    appStore.clear()
+  })
+
+  afterEach(() => {
+    appStore.clear()
+  })
+
+  it('does not write a balance back over the one its earlier save carried forward', () => {
+    const loans = [loan('a', 200_000), loan('b', 100_000)]
+    appStore.importBackup(
+      JSON.stringify({
+        profile: {
+          name: 'Jane Doe',
+          email: '',
+          liabilities: loans,
+          // Recorded three months ago: two installments have fallen due since.
+          snapshots: [
+            {
+              date: '2026-09-18',
+              cash_amount: 0,
+              investments: [],
+              tangible_assets: [],
+              liabilities: loans.map((l) => ({
+                id: l.id,
+                outstanding_balance: l.outstanding_balance,
+                remaining_term: l.remaining_term,
+                remaining_term_unit: l.remaining_term_unit,
+              })),
+              incomes: [],
+              expenses: [],
+            },
+          ],
+        },
+        portfolios: [],
+      }),
+    )
+
+    let editor!: ListEditor<LiabilityUI>
+    const cleanup = $effect.root(() => {
+      editor = createListEditor<ProfileLiability, LiabilityUI>({
+        load: () => appStore.profile.liabilities ?? [],
+        toUI: (l) => ({ ...l, editing: false }),
+        makeBlank: (index) => ({ ...loan(`new-${index}`, 0), editing: true }),
+        copyName: (name) => `${name} copy`,
+        hasValue: (l) => l.outstanding_balance > 0,
+        toStored: ({ editing: _editing, ...l }) => l,
+        onChange: (listener) => appStore.onDataChange(listener),
+        persist: (liabilities) => appStore.updateProfile({ liabilities }),
+      })
+    })
+    flushSync()
+    const stored = () =>
+      (appStore.profile.liabilities ?? []).map((l) => [
+        l.name,
+        l.outstanding_balance,
+        l.remaining_term,
+      ])
+
+    // Stating one balance records today's figures, so the other loan is
+    // carried to today: two installments off the balance and off the term.
+    editor.items[0].outstanding_balance = 190_000
+    flushSync()
+    vi.advanceTimersByTime(300)
+    flushSync()
+    expect(stored()).toEqual([
+      ['a', 190_000, 98],
+      ['b', 98_000, 98],
+    ])
+
+    editor.items[0].name = 'renamed'
+    flushSync()
+    vi.advanceTimersByTime(300)
+    expect(stored()).toEqual([
+      ['renamed', 190_000, 98],
+      ['b', 98_000, 98],
+    ])
+    cleanup()
   })
 })

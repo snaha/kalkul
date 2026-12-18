@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { changedFields } from '$lib/changed-fields'
+
 export interface ListEditorItem {
   id: string
   name: string
@@ -45,6 +47,8 @@ export interface ListEditorConfig<TStored extends { id: string }, TUI extends Li
    * change it did not save itself (another tab, an MCP tool, a dialog), so
    * its next save does not write its old copy back over that change. An edit
    * still waiting to be saved wins instead: the editor keeps it and saves it.
+   * After its own save it takes only what the store kept differently from
+   * what it was handed (see `takeStored`).
    */
   onChange: (listener: () => void) => () => void
 }
@@ -108,9 +112,11 @@ export function createListEditor<TStored extends { id: string }, TUI extends Lis
     )
     try {
       saving = true
-      config.persist(persisted.map((item) => config.toStored(item, originals[item.id])))
+      const sent = persisted.map((item) => config.toStored(item, originals[item.id]))
+      config.persist(sent)
       storedIds = persisted.map((item) => item.id)
       errors = {}
+      takeStored(persisted, sent)
       return true
     } catch (e) {
       if (e instanceof z.ZodError) {
@@ -135,9 +141,39 @@ export function createListEditor<TStored extends { id: string }, TUI extends Lis
     }
   }
 
+  /**
+   * Takes what the store kept of the editor's own save, where that is not what
+   * the save handed it. Saving a balance makes appStore carry every balance the
+   * edit left alone forward to today (`withBalancesCarriedForward`), and the
+   * form still holds those as they were loaded: left there, the next save
+   * would hand the old figures back, and with today's figures already
+   * recorded the store would take them as the user's word.
+   *
+   * Field by field, and only the fields the store changed: the save runs in
+   * one go, so each item is still exactly what was sent, and everything else
+   * on it (what the user is typing, which card is open, a draft) stays as it
+   * is. A full `reload` here would rebuild the item under the user's cursor.
+   */
+  function takeStored(saved: TUI[], sent: TStored[]): void {
+    const kept = Object.fromEntries((config.load() ?? []).map((item) => [item.id, item]))
+    saved.forEach((item, index) => {
+      const now = kept[item.id]
+      if (now === undefined) return
+      originals[item.id] = now
+      const changed = changedFields(config.toUI(sent[index]), config.toUI(now))
+      if (Object.keys(changed).length === 0) return
+      Object.assign(item, changed)
+      // The form now matches the store: nothing to save for it.
+      reloading = true
+    })
+  }
+
   /** The editor's own save is running: the change it causes is not news. */
   let saving = false
-  /** Set by `reload`, so the autosave effect does not save what was just loaded. */
+  /**
+   * Set by `reload` and `takeStored`, so the autosave effect does not save what
+   * was just loaded.
+   */
   let reloading = false
 
   /**
