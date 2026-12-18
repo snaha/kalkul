@@ -171,9 +171,10 @@ describe('numberDraft', () => {
     expect(numberDraft(1234, ',')).toBe('1234')
   })
 
-  it('parses back to the same number', () => {
-    expect(parseNumberInput(numberDraft(12.125, ','), ',')).toBe(12.125)
-    expect(parseNumberInput(numberDraft(1234.567, ','), ',')).toBe(1234.567)
-    expect(parseNumberInput(numberDraft(1234.567, '.'), '.')).toBe(1234.567)
+  it('reads back as the same number', () => {
+    expect(evaluateNumberInput(numberDraft(12.125, ','), ',')).toBe(12.125)
+    expect(evaluateNumberInput(numberDraft(1234.567, ','), ',')).toBe(1234.567)
+    expect(evaluateNumberInput(numberDraft(1234.567, '.'), '.')).toBe(1234.567)
+    expect(evaluateNumberInput(numberDraft(-12.125, ','), ',')).toBe(-12.125)
   })
 })
