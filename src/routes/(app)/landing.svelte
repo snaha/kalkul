@@ -5,6 +5,7 @@
   import { buildCurrentProjectionPlan } from '$lib/current-projection'
   import { getDefaultPlanDates } from '$lib/plan-defaults'
   import { projectPlan } from '$lib/plan-projection'
+  import { pluginStore } from '$lib/plugins/plugins.svelte'
   import { projectionBars } from '$lib/projection-bars'
   import { appStore } from '$lib/stores/app.svelte'
 
@@ -126,6 +127,11 @@
         {$_('page.landing.hero.lede')}
       </p>
       <LandingCta hint={$_('page.landing.hero.hint')} />
+      {#each pluginStore.active as plugin (plugin.id)}
+        {#if plugin.landingHint}
+          <plugin.landingHint />
+        {/if}
+      {/each}
 
       <LandingHeroChart
         data={currentBars}
