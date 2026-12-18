@@ -155,6 +155,31 @@ Liabilities), with no tabs and no search.
 - On the Current projection nothing can be edited: the items open nothing and
   every add offers to start a plan instead.
 - Both sections start open and their groups closed.
+- Hovering an item shows on the chart when it is active: the bars of its
+  active years keep their colours, every other bar is desaturated and faded.
+  It is a mouse's hover: a tap or keyboard focus highlights nothing, and
+  opening the item's dialog drops the highlight. It works the same on the
+  Current projection.
+  - A cash flow is active in the years the projection lists it in: from start
+    to end for a recurring one, whatever its frequency, and the single year
+    of a one-time one. The chart is yearly, so a flow that starts or ends
+    within a year highlights that year.
+  - An investment, a tangible asset or a loan is active in the years it is
+    worth or owes something: at the end of the year or of the one before, so
+    the year of a sale or of a last installment counts, and a loan also in
+    the years it is paid in. What the plan opens with counts in its first
+    year, by the rule the projection opens its balances with: held from the
+    plan's first month, so not one it buys or takes on later, and not one sold
+    before it starts.
+  - Hovering one of those also greys the other categories, and of its own
+    category keeps only its share of each year's bar: its value at the end of
+    the year over the category's, at the end of the segment nearer the
+    baseline. A year it ends at 0 has no coloured part. A financed tangible
+    asset keeps the loan behind it as well, as its part of the liabilities.
+  - Cash is there every year: its segment keeps its colour in all of them,
+    the other categories go grey and no bar fades.
+  - A projection that stops at an error has no years after the stop, so the
+    highlight ends there.
 
 ### The right sidebar shows one year in three sections
 
@@ -735,6 +760,19 @@ rather than papering over it.
     and ends 2026 with 50,000 of cash. Worth 30,000, it stops in June 2026:
     "Cash can't cover House in Jun 2026".
 
+26. **Hovering an item shows its years.** On a plan from 2025 to 2030, a
+    salary that ends in December 2027 highlights 2025 to 2027 and a one-time
+    expense in June 2028 highlights 2028. A boat bought in January 2026 and
+    sold in June 2028 highlights 2026 to 2028, with nothing coloured in 2028,
+    which it ends at 0. Bonds with a balance of 5,000 and a planned start in
+    January 2028 are worth 0, 0, 0, 5,000, 5,000, 5,000 and highlight 2028 to
+    2030, not 2025. Savings of 5,000 held from the start and moved to cash in
+    March 2025 highlight 2025 only, and so does a car bought in 2020 and sold
+    in May 2025. An ETF of 3,000 beside bonds of 1,000 keeps three quarters of
+    the investments segment in every year. A house with 48,000 owed on it,
+    beside a loan with 24,000 owed, keeps two thirds of the liabilities
+    segment.
+
 ## Open questions
 
 - The Figma frame for the right sidebar's Fees and taxes group also has an
@@ -812,7 +850,11 @@ rather than papering over it.
 - `financedAmount` and `seededDownPayment` in `src/lib/tangible-asset-form.ts`
   hold the down-payment rule; the plan asset dialog is their only caller.
 - The left sidebar is `src/routes/(app)/plan/[id]/plan-items-panel.svelte`,
-  fed by `itemSections` in the page beside it.
+  fed by `itemSections` in the page beside it. `activeYearsOfItem` and
+  `holdingShareOfItem` in `src/lib/plan-item-years.ts` work out the hover's
+  years and shares, `openingHoldingIds` in `src/lib/plan-projection.ts` what
+  the plan opens with, and `src/lib/components/stacked-bar-chart.svelte` draws
+  them.
 - The right sidebar is `src/routes/(app)/plan/[id]/plan-details-panel.svelte`;
   the badge's change is `yearChange` in `src/lib/year-change.ts`.
 - `transferLegs` in `src/lib/plan-projection.ts` works out what a transfer
