@@ -559,10 +559,11 @@ function simulateLiability(
   toAt: number,
   /**
    * The month a yearly installment counts its years from, which may be before
-   * the plan: an installment falls every twelve months after it. Unset, the
-   * loan pays in every twelfth month it runs, as debt without a start date.
+   * the plan: an installment falls every twelve months after it. The month
+   * before `firstAt` pays in every twelfth month the loan runs, as debt
+   * without a start date does (`takenOutAt`).
    */
-  anniversaryOf: number = firstAt - 1,
+  anniversaryOf: number,
 ): LiabilitySchedule {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const installmentPeriodInterestRate = installmentPeriodRate(liability)

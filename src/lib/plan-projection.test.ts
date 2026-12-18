@@ -5970,6 +5970,42 @@ describe('a yearly installment falls on the loan anniversary', () => {
     })
   })
 
+  it('counts from the month the plan takes the loan on, not yet its own start month (#456)', () => {
+    const spend = (year: number, month: number): Expense => ({
+      id: 'car',
+      name: 'Car',
+      amount: 1000,
+      schedule: 'one_time',
+      transaction_year: year,
+      transaction_month: month,
+      change_over_time: 'none',
+    })
+    // A start in June 2026 is taken on in January 2026, and paid each January.
+    const later = stopping(
+      {
+        ...plan,
+        liabilities: [
+          { ...yearlyLoan, start: 'at_specific_date', start_year: 2026, start_month: 6 },
+        ],
+        expenses: [spend(2026, 3)],
+      },
+      makeProfile(),
+    )
+    expect(later.error).toMatchObject({ year: 2027, month: 1, item: { id: 'loan' } })
+    // A start in the plan's first year is taken on in the plan's first month.
+    const sameYear = stopping(
+      {
+        ...makePlan({ start_date: '2025-03-01', end_date: '2030-01-01' }),
+        liabilities: [
+          { ...yearlyLoan, start: 'at_specific_date', start_year: 2025, start_month: 6 },
+        ],
+        expenses: [spend(2025, 4)],
+      },
+      makeProfile(),
+    )
+    expect(sameYear.error).toMatchObject({ year: 2026, month: 3, item: { id: 'loan' } })
+  })
+
   it('charges a whole year of interest at the first anniversary', () => {
     // 10,000 at 6% simple, 2,000 a year: January 2027 pays 600 of interest
     // and 1,400 of principal.

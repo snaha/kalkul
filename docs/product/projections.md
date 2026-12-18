@@ -113,21 +113,28 @@ debt pays nothing in, however the plan has edited it since.
 | UI label   | Field                               | Meaning                                                             |
 | ---------- | ----------------------------------- | ------------------------------------------------------------------- |
 | Loan start | `taken_out_year`, `taken_out_month` | The month a loan the user already carries was taken out             |
-| Start      | `start` and its year, month or age  | The month a projection takes a loan on                              |
+| Start      | `start` and its year, month or age  | When a projection takes a loan on: January of that year (#456)      |
 | Purchase   | `purchase` and its year, month, age | The month a projection buys a financed asset, and takes on its loan |
 
 - A loan paid yearly pays one installment a year, in the month it was taken
   out, from the year after. It pays nothing in the month it is taken out.
-- A loan a projection takes on counts from its start month, and the loan of an
-  asset added in a projection from the purchase month. One that starts or is
-  bought before the projection, and an asset added with no purchase date,
-  counts from the projection's start month. A Loan start stored on either is
-  not read.
+- A loan a projection takes on counts from the month the projection takes it
+  on, and the loan of an asset added in a projection from the purchase month.
+  One that starts or is bought before the projection, and an asset added with
+  no purchase date, counts from the projection's start month. A Loan start
+  stored on either is not read. An asset the projection was created with
+  counts from the purchase as well once the projection gives it a purchase
+  date.
+- A liability's start month is not read yet (#456). A projection takes a
+  liability on in January of its start year, or in the projection's start
+  month when it starts in that year or before, and its yearly installment
+  falls in that month.
 - Debt the user already carries, standalone or behind an asset already owned,
   counts from its Loan start. The field shows on the loan's card in financial
   data, and in the projection's dialog for an imported loan, while the
-  installment frequency is Yearly. It is stored for a yearly loan only, and
-  only once both the year and the month are picked.
+  installment frequency is Yearly. The forms store it for a yearly loan only,
+  and only once both the year and the month are picked. One stored on a loan
+  paid monthly or weekly is not read.
 - Without a Loan start, such a loan pays in every twelfth month from the
   projection's start month, and on the dashboard after every whole year since
   the balances were last recorded.
@@ -136,8 +143,9 @@ debt pays nothing in, however the plan has edited it since.
 - The dashboard carries a loan forward on the same dates: an installment is
   paid on the first day of the Loan start month. One due on the day the
   balances were recorded is taken as already paid, and one due today as paid.
-  A projection opens with the installments due before its first day; one due
-  on that day is paid in its first month.
+  The Current projection opens with the installments due before its first
+  day paid; one due on that day is paid in its first month. A saved
+  projection opens with the balances as last recorded.
 - Monthly and weekly installments do not read the Loan start: they fall every
   month a loan runs, from its first.
 
@@ -552,7 +560,8 @@ between its balances and the first month it pays, and none is counted twice.
   when it starts "immediately" or on an earlier date that year.
 - A one-time item dated before the start month does not happen.
 - A loan runs from the start month: its installments fall on their cadence
-  from there, and the rest of its term follows on.
+  from there, a yearly one on its anniversary, and the rest of its term
+  follows on.
 - Property tax is paid a twelfth a month, so the first year pays for its
   months only.
 - Balances grow from the start month.
@@ -627,7 +636,8 @@ rather than papering over it.
 
 7. **Every loan is in the breakdown.** A plan starting in January holds a standalone loan of
    1,000 paid off at 250 a year, and a house financed with 3,000,000
-   outstanding paid off at 300,000 a year, both at 0% interest. Its first year
+   outstanding paid off at 300,000 a year, both at 0% interest, both from
+   financial data with no Loan start. Its first year
    lists "Loan" at 750 and "House" at 2,700,000, the house's row marked as tied
    to the house; they add up to the liabilities total of 2,700,750. From the
    fourth year "Loan" stays listed at 0.
@@ -764,7 +774,8 @@ rather than papering over it.
     takes 1,030.40 out of it, and the tax is 30.40. The cost basis falls by
     the same share as the balance, 1,030.40 ÷ 24,399.79 of it, to 21,070.94.
 25. **A loan the plan cannot pay.** A plan from January 2025 holds 600 of
-    cash and owes 1,000 at 0%, repaid at 250 each December for four years.
+    cash and owes 1,000 at 0%, debt from financial data with no Loan start,
+    repaid at 250 each December for four years.
     December 2025 and 2026 are paid, leaving cash at 350 and then 100 and
     the debt at 750 and then 500; December 2027 is not: "Cash can't cover
     Loan in Dec 2027", and the chart ends at 2026 still owing 500. The same
@@ -870,6 +881,11 @@ rather than papering over it.
 - Balances recorded on the first day of a yearly loan's Loan start month are
   taken as already paid, but the Current projection opened that same day
   starts that day and pays the installment in its first month.
+- A Loan start later than today can be picked, in a later month of this
+  year, and stored through the MCP tools in any year. The first installment
+  is then a year after it: a loan recorded on 1 March 2026 with a Loan start
+  of November 2026 pays nothing until November 2027. Whether the field
+  refuses a month after today is not decided.
 - The Loan start field has no Figma frame.
 
 ## Where this lives in the code
