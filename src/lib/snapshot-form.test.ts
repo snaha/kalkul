@@ -668,6 +668,16 @@ describe('a snapshot saved as the newest', () => {
     expect(recordedOn(saved, '2026-06-01')?.incomes?.[0].amount).toBe(5_000)
   })
 
+  test('an edit of the newest row records its cash flows and leaves an unknown figure unknown', () => {
+    const unknown: Snapshot = { ...JUN, cash_amount: undefined }
+    const history: Profile = { ...raised, snapshots: [JAN, unknown] }
+    const saved = saveEdit(history, unknown, '2026-06-01')
+    expect(recordedOn(saved, '2026-06-01')?.cash_amount).toBe(undefined)
+    expect(recordedOn(saved, '2026-06-01')?.incomes?.[0].amount).toBe(5_000)
+    expect(saved.cash_amount).toBe(20_000)
+    expect(saved.incomes?.[0].amount).toBe(5_000)
+  })
+
   test('an edit of an older row that types only cash leaves its cash flows as recorded', () => {
     const saved = saveEdit(raised, JAN, '2026-01-01', { cash: 1 })
     expect(recordedOn(saved, '2026-01-01')?.incomes).toEqual(JAN.incomes)
