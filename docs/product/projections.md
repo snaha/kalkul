@@ -528,23 +528,32 @@ day. It says the same thing in the same words.
 
 - Carried forward to today, a loan is paid on its schedule whether or not cash
   could pay it: what is owed falls by every installment that fell due.
-- When the income, expenses, installments and transfers since the balances
-  were last recorded take cash below zero, cash has no figure. The Cash row of
-  the net worth card reads "Missing funds" in red, and an alert above the
-  cards reads "Missing funds: Cash can't cover your expenses and installments
-  since <date>. It is not shown until you update your balances.", with the
-  Quick update button. The alert takes the place of the "Last updated" notice
-  and cannot be dismissed.
+- When the expenses and installments since the balances were last recorded
+  take cash below zero, after the income and the transfers into cash of the
+  same days, cash has no figure. The Cash row of the net worth card reads
+  "Missing funds" in red, and an alert above the dashboard's cards reads
+  "Missing funds: Cash can't cover your expenses and installments since
+  <date>. It is not shown until you update your balances.", with the Quick
+  update button. On the dashboard the alert takes the place of the "Last
+  updated" notice and cannot be dismissed. The History page keeps the notice.
+- A transfer out of cash never makes cash short: it is cut to what cash
+  holds, where a projection would stop at it.
 - Every other figure counts cash as 0: net worth, total assets, FI %, runway,
-  the History chart's last point and the cash Quick update suggests.
+  the History chart's last point, and the cash that Quick update and the
+  History page's Add snapshot dialog suggest.
 - Cash short by less than half a unit of currency is not short.
-- Recording the balances clears it: Quick update, an edit of cash, or any
-  other edit of a balance in financial data, which records every balance as
-  carried to today and so records cash as 0. A Quick update that leaves cash
-  untouched clears it as well: the snapshot holds cash as unknown and the
-  profile's cash becomes 0 (`snapshots.md`).
-- The Current projection opens with cash at 0 and stops at the first month it
-  cannot pay, as any projection does.
+- Recording the balances clears it: Quick update, a new cash figure in
+  financial data, or any other edit of a balance there, which records every
+  balance as carried to today and so records cash as 0. A Quick update that
+  leaves cash untouched clears it as well: the snapshot holds cash as unknown
+  and the profile's cash becomes 0 (`snapshots.md`).
+- Every flow runs at today's amount over the whole stretch since the record.
+  A changed income, expense or transfer therefore changes what was paid, and
+  can clear Missing funds or cause it with nothing recorded.
+- The Current projection opens with cash at 0 when cash is short on its first
+  day, the first of next month, and stops at the first month it cannot pay,
+  as any projection does. Cash can still have a figure on the dashboard
+  then.
 
 ### Inflation counts months
 
@@ -828,10 +837,31 @@ rather than papering over it.
   clears Missing funds. A Quick update that leaves cash untouched sets the
   profile's cash to 0 the same way. Whether only a cash figure the user gives
   should clear it is not decided.
-- A loan paid off since the balances were recorded keeps charging cash its
-  installments up to today (#374). Missing funds can therefore show where the
-  loan's schedule took less than cash held: 5,000 of cash and one last
-  installment of 1,000, recorded two years ago, reads Missing funds.
+- Cash is charged a loan's installments as a yearly rate over the days since
+  the record, while the debt falls on the installment dates, and a loan paid
+  off since the record keeps charging cash up to today (#374, #529). Missing
+  funds can therefore show where the loan's schedule took less than cash
+  held. 5,000 of cash and one last installment of 1,000, recorded two years
+  ago, reads Missing funds. 500 of cash and 1,000 a month owed reads Missing
+  funds 16 days on, before any installment fell due. Example 26 turns short
+  on 10 October, with 1,000 off the loan.
+- Recording clears Missing funds only until what is paid takes cash below
+  zero again. With nothing coming in that is the next day: example 26 after a
+  Quick update on 5 December that leaves cash untouched is short again on 6
+  December, and with 300 given as cash from 10 December. A profile with
+  expenses, no income and no cash figure is short the day after every record,
+  whatever it holds in investments. The alert cannot be dismissed. Whether it
+  should show for cash that was never entered, or again so soon after a
+  record, is not decided.
+- A transfer out of cash is cut to what cash holds on the dashboard and stops
+  a projection. Whether the dashboard should say Missing funds for it is not
+  decided.
+- Cash recorded below zero, an overdraft, reads Missing funds the next day
+  with nothing paid, and counts as 0 from then on. How an overdraft is
+  recorded is not decided.
+- The History page keeps the "Last updated" notice while cash is short, and
+  its chart's last point counts cash as 0 without saying so. Whether History
+  shows the Missing funds alert is not decided.
 - The Missing funds alert and Cash row on the dashboard have no Figma frame.
 
 ## Where this lives in the code
