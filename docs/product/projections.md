@@ -14,17 +14,18 @@ The dependency is one-way: projections read financial data, they never write it.
 
 ## Vocabulary
 
-| Term in this doc   | UI label                     | Code                                                            |
-| ------------------ | ---------------------------- | --------------------------------------------------------------- |
-| Financial data     | Financial data, Quick update | `Profile`, written through `updateProfile`                      |
-| Projection         | Projection, plan             | `Portfolio`                                                     |
-| Base               | not shown                    | `Portfolio.base`, the financial data the plan was created from  |
-| Outdated           | "Financial data has changed" | `isPlanOutdated`                                                |
-| Current projection | Current projection           | `buildCurrentProjectionPlan`, built fresh on every read         |
-| Down payment       | Down payment                 | `down_payment` on a tangible asset added in a projection        |
-| Imported           | "Local override"             | an item whose id is in its list in `base`, `isImportedPlanItem` |
-| Birth month        | Date of birth, in Settings   | `Profile.birth_date`, a month and a year                        |
-| Cost basis         | not shown                    | `costBasisNominal` in the projection run, `costBasisByItem`     |
+| Term in this doc   | UI label                     | Code                                                                                          |
+| ------------------ | ---------------------------- | --------------------------------------------------------------------------------------------- |
+| Financial data     | Financial data, Quick update | `Profile`, written through `updateProfile`                                                    |
+| Projection         | Projection, plan             | `Portfolio`                                                                                   |
+| Base               | not shown                    | `Portfolio.base`, the financial data the plan was created from                                |
+| Outdated           | "Financial data has changed" | `isPlanOutdated`                                                                              |
+| Current projection | Current projection           | `buildCurrentProjectionPlan`, built fresh on every read                                       |
+| Down payment       | Down payment                 | `down_payment` on a tangible asset added in a projection                                      |
+| Pay-off            | Pay-off                      | `pay_off`, `pay_off_year`, `pay_off_month` on a liability or a financed asset in a projection |
+| Imported           | "Local override"             | an item whose id is in its list in `base`, `isImportedPlanItem`                               |
+| Birth month        | Date of birth, in Settings   | `Profile.birth_date`, a month and a year                                                      |
+| Cost basis         | not shown                    | `costBasisNominal` in the projection run, `costBasisByItem`                                   |
 
 ## Rules
 
@@ -129,7 +130,8 @@ lender books it: the old loan is paid off and a new one is taken out.
   edited.
 - A pay-off of a financed asset's loan settles it from cash in its month,
   after that month's installment; dated before the loan's first month, in that
-  first month. A sale before it settles the loan from the proceeds instead.
+  first month. A sale in that month or before it settles the loan from the
+  proceeds instead.
   The asset's value, property tax and sale are untouched.
 - A pay-off counts as that year's installment: it is listed under Liability
   installments and can be what the projection stops at (see "The projection
@@ -856,7 +858,15 @@ rather than papering over it.
   read.
 - A pay-off, and so every refinancing, is listed under Liability installments
   in the year's cash flow, while the new loan's balance is not listed as
-  income. FI % does not count a pay-off (`financial-independence.md`).
+  income. FI % does not count a pay-off as an outflow
+  (`financial-independence.md`), but it still moves in that year: the cash
+  that paid it is gone and the loan's installments no longer count.
+- A pay-off between two installments charges no interest for the part of the
+  period that has passed, as a sale that settles the loan does not. A monthly
+  loan loses nothing by it. A yearly one skips the year's interest: 50,000 at
+  12%, repaid at 6,000 each December, costs 50,000 to pay off in November and
+  56,000 in December. Whether a pay-off charges interest up to its month is
+  not decided.
 - The new loan of a refinanced mortgage is a liability, not the asset's loan.
   It comes off the investable net worth and its installments are not FI
   outflows, where the mortgage's were the reverse, so FI % moves in the year

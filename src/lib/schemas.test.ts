@@ -1404,6 +1404,22 @@ describe("a planned pay-off of a financed asset's loan", () => {
     const result = profileTangibleAssetSchema.safeParse({ ...house, pay_off: 'at_specific_date' })
     expect(result.error?.issues.map((i) => i.path)).toEqual([['pay_off_year'], ['pay_off_month']])
   })
+
+  it('rejects a month that is not a month, and a year that is not whole', () => {
+    const paths = (year: number, month: number) =>
+      profileTangibleAssetSchema
+        .safeParse({
+          ...house,
+          pay_off: 'at_specific_date',
+          pay_off_year: year,
+          pay_off_month: month,
+        })
+        .error?.issues.map((i) => i.path)
+    expect(paths(2030, 0)).toEqual([['pay_off_month']])
+    expect(paths(2030, 13)).toEqual([['pay_off_month']])
+    expect(paths(2030, 6.5)).toEqual([['pay_off_month']])
+    expect(paths(2030.5, 6)).toEqual([['pay_off_year']])
+  })
 })
 
 describe('repairStoredData: planned timing on financial data', () => {

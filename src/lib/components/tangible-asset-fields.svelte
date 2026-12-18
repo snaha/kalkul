@@ -401,8 +401,7 @@
     <FormSection
       icon={HandCoins}
       title={$_('page.plan.financingDetails')}
-      open={(!item.installment_amount && !item.remaining_term) ||
-        (item.pay_off !== undefined && item.pay_off !== 'at_term')}
+      open={(!item.installment_amount && !item.remaining_term) || item.pay_off !== 'at_term'}
     >
       {@render financingRows()}
     </FormSection>

@@ -677,8 +677,8 @@ export const profileTangibleAssetSchema = z
     // standalone liability. Planned, so only a projection carries it;
     // `profileSchema` rejects it in financial data.
     pay_off: liabilityPayOffSchema.optional(),
-    pay_off_year: z.number().optional(),
-    pay_off_month: z.number().optional(),
+    pay_off_year: z.number().int().optional(),
+    pay_off_month: z.number().int().min(1).max(12).optional(),
     // Planned timing. An absent purchase means the asset is already owned from
     // the plan's first year; an absent sale means it is kept for the whole
     // plan. A future purchase is paid out of cash (the down payment only when
