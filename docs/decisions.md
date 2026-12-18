@@ -32,12 +32,10 @@ gets a Pay-off date for this, as a liability has, and the asset is kept when
 it is paid off. How a fee for extending or refinancing is entered is not
 decided; a one-time expense stands for it.
 
-**Why.** Paying off and borrowing again is what a lender books in each of
-these cases, and both halves exist already, so there is nothing new to learn
-and nothing new to keep consistent between the dialogs, the engine and the
-dashboard. A list of dated changes has to answer, change by change, what
-follows from it (the term, the installment, the end month), and each answer
-was a rule only that list needed.
+**Why.** Scope. For the MVP the team wanted these cases covered without a
+workflow of its own for each, and one model covers all of them: a rate
+change, an extra repayment, a new installment and a refinancing on new terms
+are each a loan paid off and a loan taken out.
 
 **Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
 new entry that names this one.
@@ -61,11 +59,9 @@ stands. Without it such a loan keeps the earlier dates: the twelfth month
 from a projection's start, and a year after the last record on the
 dashboard. Monthly and weekly installments do not change.
 
-**Why.** It is when the money leaves the account, and the only date that
-matches a statement; 1 January is right for almost no loan. A loan the user
-already carries has to say when that is, because nothing else stored on it
-does. The dashboard and a projection then pay the same installment on the
-same day, so the Current projection opens where the dashboard stands.
+**Why.** The dashboard and a projection have to pay a yearly installment at
+the same time, and they did not. Of the dates both can use, the team chose
+the loan's anniversary.
 
 **Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
 new entry that names this one.
@@ -88,11 +84,9 @@ the "Last updated" notice and cannot be dismissed. Every other figure counts
 cash as 0, as before. A projection that cannot pay for a loan stops, as
 decided on 2026-12-04; the dashboard uses the same words for the same thing.
 
-**Why.** A 0 reads as a balance the user has; here it is a balance Kalkul
-could not work out, and the user is the one who knows what happened (a debt
-paid from savings, an income not recorded). Saying so asks for the one thing
-that fixes it, an update of the balances. The loan is paid down regardless
-because a missed installment is not something Kalkul can assume.
+**Why.** Consistency with a projection. A projection that cannot pay for a
+loan stops and says so (2026-12-04). The dashboard shows one day and cannot
+stop, so it shows the same error in place of a cash figure.
 
 **Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
 new entry that names this one.
