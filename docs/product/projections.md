@@ -920,6 +920,10 @@ rather than papering over it.
   held. Whether it is due in one month instead (a fixed month, or 1 January),
   and whether the year of a purchase or a sale pays a part, is not decided
   (#491).
+- The loan rules decided on 2026-12-18 (a change to a loan is a pay-off and a
+  new loan, a yearly installment on the loan's anniversary, Missing funds on
+  the dashboard) are decided for the MVP and may be revoked later
+  (`docs/decisions.md`).
 - A fee for extending or refinancing a loan (1% of a refinanced mortgage,
   say) has no field. A one-time expense in the month of the change stands for
   it. Whether a loan gets a fee of its own is not decided.
