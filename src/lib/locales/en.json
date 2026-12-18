@@ -756,7 +756,16 @@
       "other": "Other"
     },
     "currency": "Currency",
-    "notImplemented": "Not implemented yet"
+    "notImplemented": "Not implemented yet",
+    "unreadableData": {
+      "title": "Your saved data can't be read",
+      "description": "Kalkul found data saved in this browser that it cannot open. It may have been saved by a different version of Kalkul, or it may be damaged.",
+      "discardWarning": "Download it to keep a copy before you discard it. Discarding deletes it from this browser for good.",
+      "downloaded": "A copy has been downloaded. You can now start over.",
+      "download": "Download data",
+      "discard": "Discard data",
+      "startOver": "Start over"
+    }
   },
   "theme": {
     "light": "Light",

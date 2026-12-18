@@ -524,6 +524,105 @@ describe('appStore.updateProfile persistence', () => {
   })
 })
 
+describe('appStore with stored data it cannot read', () => {
+  // Valid JSON in a shape the schema rejects, as an older or newer app version
+  // would have written it.
+  const UNREADABLE = JSON.stringify({ lastUpdated: 1, clients: [{ name: 'Jane' }] })
+
+  beforeEach(() => {
+    stubLocalStorage()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    backing.set(storageKeys.DATA, UNREADABLE)
+    appStore.load()
+  })
+
+  afterEach(() => {
+    appStore.clear()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the unreadable text and opens empty', () => {
+    expect(appStore.unreadableData).toBe(UNREADABLE)
+    expect(appStore.hasData).toBe(false)
+  })
+
+  it('reports text that is not JSON at all', () => {
+    backing.set(storageKeys.DATA, '{"profile":')
+    appStore.load()
+
+    expect(appStore.unreadableData).toBe('{"profile":')
+  })
+
+  it('does not overwrite it while the user has not decided', () => {
+    appStore.updateProfile({ name: 'John' })
+    appStore.addPortfolio(
+      createPlan(appStore.profile, {
+        name: 'Plan',
+        start_date: '2026-01-01',
+        end_date: '2060-01-01',
+        inflation_rate: 2,
+      }),
+    )
+
+    expect(backing.get(storageKeys.DATA)).toBe(UNREADABLE)
+  })
+
+  it('removes it once discarded, and saves again', () => {
+    appStore.discardUnreadableData()
+
+    expect(appStore.unreadableData).toBeUndefined()
+    expect(backing.has(storageKeys.DATA)).toBe(false)
+
+    appStore.updateProfile({ name: 'John' })
+    const stored: StoredData = JSON.parse(backing.get(storageKeys.DATA) ?? '{}')
+    expect(stored.profile.name).toBe('John')
+  })
+
+  it('is replaced by an imported backup', () => {
+    appStore.importBackup(JSON.stringify({ profile: { name: 'John', email: '' }, portfolios: [] }))
+
+    expect(appStore.unreadableData).toBeUndefined()
+    const stored: StoredData = JSON.parse(backing.get(storageKeys.DATA) ?? '{}')
+    expect(stored.profile.name).toBe('John')
+  })
+
+  it('is forgotten once readable data loads', () => {
+    backing.set(
+      storageKeys.DATA,
+      JSON.stringify({ lastUpdated: 5, profile: { name: 'John', email: '' }, portfolios: [] }),
+    )
+    appStore.load()
+
+    expect(appStore.unreadableData).toBeUndefined()
+    expect(appStore.profile.name).toBe('John')
+  })
+
+  it('is forgotten once another tab saves over it', () => {
+    const tab = new EventTarget()
+    vi.stubGlobal('window', tab)
+    const stopSync = appStore.startSync()
+    const saved = { lastUpdated: 42, profile: { name: 'John', email: '' }, portfolios: [] }
+    tab.dispatchEvent(
+      Object.assign(new Event('storage'), {
+        key: storageKeys.DATA,
+        newValue: JSON.stringify(saved),
+      }),
+    )
+    stopSync()
+
+    expect(appStore.unreadableData).toBeUndefined()
+    expect(appStore.profile.name).toBe('John')
+  })
+
+  it('is not reported when nothing is stored', () => {
+    backing.delete(storageKeys.DATA)
+    appStore.load()
+
+    expect(appStore.unreadableData).toBeUndefined()
+  })
+})
+
 describe('appStore.addPortfolio analytics', () => {
   beforeEach(() => {
     stubLocalStorage()

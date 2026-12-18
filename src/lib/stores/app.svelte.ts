@@ -192,14 +192,22 @@ function parseStoredData(json: string): StoredData {
   return storedDataSchema.parse(repairStoredData(JSON.parse(json)))
 }
 
-function loadData(): StoredData {
+/**
+ * Reads the stored data. `unreadable` is the stored text when there is some
+ * but it is not JSON or fails the schema (written by another app version, or
+ * damaged); the data is then the empty default.
+ */
+function loadData(): { data: StoredData; unreadable: string | undefined } {
+  const empty = { lastUpdated: 0, profile: { ...DEFAULT_PROFILE }, portfolios: [] }
+  let raw: string | undefined
   try {
-    const raw = localStorage.getItem(storageKeys.DATA)
-    if (raw) return parseStoredData(raw)
+    raw = localStorage.getItem(storageKeys.DATA) ?? undefined
+    if (raw) return { data: parseStoredData(raw), unreadable: undefined }
   } catch (e) {
     console.error('Failed to load data from localStorage', e)
+    return { data: empty, unreadable: raw }
   }
-  return { lastUpdated: 0, profile: { ...DEFAULT_PROFILE }, portfolios: [] }
+  return { data: empty, unreadable: undefined }
 }
 
 /**
@@ -220,6 +228,10 @@ function withAppStore() {
   let portfolios = $state<PortfolioStore[]>([])
   let loading = $state(true)
   let lastUpdated = $state(0)
+  // Stored text this tab could not read. Saves are held back while it is set,
+  // so the only copy of the user's data is not overwritten before they have
+  // downloaded or discarded it.
+  let unreadableData = $state<string | undefined>(undefined)
   let dataListeners: ((change: DataChange) => void)[] = []
 
   function emitChange(source: DataChange['source']): void {
@@ -228,7 +240,8 @@ function withAppStore() {
   }
 
   function loadFromStorage(): void {
-    const data = loadData()
+    const { data, unreadable } = loadData()
+    unreadableData = unreadable
     // Data saved before snapshots existed gets its baseline from the last
     // write. Derived on every load rather than written back, so opening the
     // app never mutates stored data on its own.
@@ -260,7 +273,7 @@ function withAppStore() {
   }
 
   function persist(): void {
-    if (demo) return
+    if (demo || unreadableData !== undefined) return
     const now = Date.now()
     const stored: StoredData = {
       lastUpdated: now,
@@ -380,8 +393,26 @@ function withAppStore() {
     get hasData() {
       return !loading && !!profile.name
     },
+    /**
+     * The stored text this tab could not read, kept until the user downloads
+     * or discards it; undefined when the data loaded or none was stored.
+     */
+    get unreadableData() {
+      return unreadableData
+    },
+    /** Deletes the data this tab could not read and lets saves through again. */
+    discardUnreadableData() {
+      unreadableData = undefined
+      try {
+        localStorage.removeItem(storageKeys.DATA)
+      } catch (e) {
+        console.error('Failed to clear data from localStorage', e)
+        storageErrorStore.setError()
+      }
+    },
     clear() {
       demo = false
+      unreadableData = undefined
       reset()
       try {
         localStorage.removeItem(storageKeys.DATA)
@@ -507,6 +538,7 @@ function withAppStore() {
         if (demo || event.key !== storageKeys.DATA) return
         // Another tab removed the data.
         if (!event.newValue) {
+          unreadableData = undefined
           reset()
           emitChange('other-tab')
           return
@@ -519,6 +551,8 @@ function withAppStore() {
           profile = enrichProfile(data.profile)
           portfolios = enrichAll(data.portfolios)
           lastUpdated = data.lastUpdated
+          // The other tab has already replaced what this one could not read.
+          unreadableData = undefined
           emitChange('other-tab')
         } catch {
           // Ignore malformed data from other tabs
@@ -561,6 +595,8 @@ function withAppStore() {
       profile = enrichProfile(withSeededSnapshot(validated.profile, new Date()))
       portfolios = enrichAll(validated.portfolios)
       loading = false
+      // Importing is a deliberate replacement of the stored data, readable or not.
+      unreadableData = undefined
       persist()
     },
 
