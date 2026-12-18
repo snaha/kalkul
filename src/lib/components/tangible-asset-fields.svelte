@@ -410,12 +410,15 @@
       </p>
     </div>
 
-    <!-- Open while the loan has neither a term nor an installment: Save
-         waits for one of them. -->
+    <!-- Open while the loan has neither a term nor an installment (Save
+         waits for one of them), and when it holds a pay-off date or a loan
+         start. -->
     <FormSection
       icon={HandCoins}
       title={$_('page.plan.financingDetails')}
-      open={!item.installment_amount && !item.remaining_term}
+      open={(!item.installment_amount && !item.remaining_term) ||
+        (item.pay_off !== undefined && item.pay_off !== 'at_term') ||
+        item.taken_out_year !== undefined}
     >
       {@render financingRows()}
     </FormSection>
