@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
+import { projectPlan } from '$lib/plan-projection'
 import type { Profile } from '$lib/schemas'
 
 import { CURRENT_PROJECTION_ID, buildCurrentProjectionPlan } from './current-projection'
@@ -41,6 +42,38 @@ describe('buildCurrentProjectionPlan', () => {
     expect(plan.start_date).toBe('2026-07-01')
     expect(plan.cash_amount).toBe(479)
     expect(plan.base.cash_amount).toBe(479)
+  })
+
+  test("leaves a yearly installment due in its first month to that month's payments", () => {
+    // Taken out in July 2021, recorded on 10 June 2026 and opened on 20 June:
+    // the projection starts on 1 July and pays the installment itself.
+    const recorded: Profile = {
+      ...profile,
+      cash_amount: 5_000,
+      liabilities: [
+        {
+          id: 'l1',
+          name: 'Family loan',
+          outstanding_balance: 1_000,
+          installment_frequency: 'yearly',
+          annual_rate: 0,
+          installment_amount: 250,
+          remaining_term: 4,
+          taken_out_year: 2021,
+          taken_out_month: 7,
+        },
+      ],
+      snapshots: [{ date: '2026-06-10', cash_amount: 5_000 }],
+    }
+    const plan = buildCurrentProjectionPlan(recorded, TODAY)
+    expect(plan.liabilities[0].outstanding_balance).toBe(1_000)
+    // Cash is charged the installment as a yearly rate: 21 days of 250 a year.
+    expect(plan.cash_amount).toBe(4_986)
+    // Without inflation, so the year's figures read as paid.
+    const { years, error } = projectPlan({ ...plan, inflation_rate: 0 }, recorded)
+    expect(error).toBeUndefined()
+    expect(years[0].liabilities).toBe(750)
+    expect(years[0].cash).toBe(4_736)
   })
 
   test('runs 20 years ahead', () => {

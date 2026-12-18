@@ -655,6 +655,8 @@
         "annualRate": "Annual percentage rate",
         "installmentAmount": "Installment amount",
         "remainingTerm": "Remaining term",
+        "loanStart": "Loan start",
+        "loanStartDescription": "A yearly installment is paid in this month every year.",
         "defaultName": "Liability {index}"
       },
       "investments": {
@@ -832,6 +834,7 @@
     "end_before_plan": "Ends before the projection starts ({start})",
     "required_when_financed": "Required when asset is financed",
     "required_when_pay_off_at_specific_date": "Required when pay-off is at a specific date",
+    "required_with_loan_start": "A loan start needs both a year and a month",
     "required_when_compound": "Required when interest type is compound",
     "required_for_one_time_transfer": "Required for a one-time transfer",
     "required_for_recurring_transfer": "Required for a recurring transfer",
