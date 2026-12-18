@@ -615,6 +615,20 @@ describe('appStore with stored data it cannot read', () => {
     expect(appStore.profile.name).toBe('John')
   })
 
+  it('follows another tab that saves data this tab cannot read either', () => {
+    const tab = new EventTarget()
+    vi.stubGlobal('window', tab)
+    const stopSync = appStore.startSync()
+    const newer = JSON.stringify({ lastUpdated: 42, clients: [{ name: 'Jane Doe' }] })
+    tab.dispatchEvent(
+      Object.assign(new Event('storage'), { key: storageKeys.DATA, newValue: newer }),
+    )
+    stopSync()
+
+    // What the user downloads, and then discards, is what storage holds now.
+    expect(appStore.unreadableData).toBe(newer)
+  })
+
   it('is not reported when nothing is stored', () => {
     backing.delete(storageKeys.DATA)
     appStore.load()

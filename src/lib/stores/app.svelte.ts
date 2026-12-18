@@ -555,7 +555,10 @@ function withAppStore() {
           unreadableData = undefined
           emitChange('other-tab')
         } catch {
-          // Ignore malformed data from other tabs
+          // Data this tab cannot read. While it already holds some, it follows
+          // the newer text, so what the user downloads, and then discards, is
+          // what storage holds now. Otherwise it is ignored.
+          if (unreadableData !== undefined) unreadableData = event.newValue
         }
       }
 

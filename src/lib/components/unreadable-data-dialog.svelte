@@ -11,11 +11,17 @@
   // Mounted once in the root layout. The stored data could not be read, and
   // nothing is saved until the user downloads it or discards it, so the
   // dialog cannot be closed any other way.
-  let downloaded = $state(false)
 
-  function discard(): void {
-    appStore.discardUnreadableData()
-    downloaded = false
+  // The text last downloaded. Compared with what is held now, so a copy that
+  // another tab has since replaced counts as not downloaded.
+  let downloadedText = $state<string | undefined>(undefined)
+  const downloaded = $derived(
+    appStore.unreadableData !== undefined && downloadedText === appStore.unreadableData,
+  )
+
+  function download(): void {
+    downloadUnreadableData()
+    downloadedText = appStore.unreadableData
   }
 </script>
 
@@ -36,16 +42,13 @@
         : $_('common.unreadableData.discardWarning')}
     </p>
     <Dialog.Footer>
-      <Button variant={downloaded ? 'default' : 'outline'} onclick={discard}>
+      <Button
+        variant={downloaded ? 'default' : 'outline'}
+        onclick={() => appStore.discardUnreadableData()}
+      >
         {downloaded ? $_('common.unreadableData.startOver') : $_('common.unreadableData.discard')}
       </Button>
-      <Button
-        variant={downloaded ? 'outline' : 'default'}
-        onclick={() => {
-          downloadUnreadableData()
-          downloaded = true
-        }}
-      >
+      <Button variant={downloaded ? 'outline' : 'default'} onclick={download}>
         <Download class="size-4" />
         {$_('common.unreadableData.download')}
       </Button>

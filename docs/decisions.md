@@ -22,7 +22,9 @@ records; that is more machinery than a pre-production app needs.
 while it holds it. A dialog that cannot be closed any other way offers two
 actions: download the text exactly as stored, or discard it, which deletes it
 from the browser and lets the app start over. Importing a backup, or another
-tab saving readable data, replaces it like any other data. Nothing is copied
+tab saving readable data, replaces it like any other data. When another tab
+saves text this one cannot read either, it holds that newer text instead, so
+the download and the discard act on what storage holds. Nothing is copied
 to another key and nothing is salvaged.
 
 **Why.** The user is the one who knows whether the data matters. Blocking
