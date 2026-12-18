@@ -6,6 +6,7 @@
     decimalSeparatorOf,
     evaluateNumberInput,
     formatNumberInput,
+    numberDraft,
   } from '$lib/parse-number-input'
   import { cn } from '$lib/utils'
 
@@ -60,7 +61,7 @@
   function handleFocus() {
     focused = true
     // Start editing from the raw number so the user sees exactly what they can edit.
-    draft = value === undefined ? '' : String(value)
+    draft = value === undefined ? '' : numberDraft(value, decimalSep)
   }
 
   function handleBlur() {

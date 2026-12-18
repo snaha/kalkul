@@ -4,6 +4,7 @@ import {
   decimalSeparatorOf,
   evaluateNumberInput,
   formatNumberInput,
+  numberDraft,
   parseNumberInput,
 } from './parse-number-input'
 import { formatNumber } from './utils'
@@ -160,5 +161,20 @@ describe('evaluateNumberInput', () => {
     expect(en('1/0')).toBeUndefined()
     expect(en('+')).toBeUndefined()
     expect(en('5+abc')).toBeUndefined()
+  })
+})
+
+describe('numberDraft', () => {
+  it('writes the number with the given decimal separator', () => {
+    expect(numberDraft(1234.5, '.')).toBe('1234.5')
+    expect(numberDraft(1234.5, ',')).toBe('1234,5')
+    expect(numberDraft(1234, ',')).toBe('1234')
+  })
+
+  it('reads back as the same number', () => {
+    expect(evaluateNumberInput(numberDraft(12.125, ','), ',')).toBe(12.125)
+    expect(evaluateNumberInput(numberDraft(1234.567, ','), ',')).toBe(1234.567)
+    expect(evaluateNumberInput(numberDraft(1234.567, '.'), '.')).toBe(1234.567)
+    expect(evaluateNumberInput(numberDraft(-12.125, ','), ',')).toBe(-12.125)
   })
 })

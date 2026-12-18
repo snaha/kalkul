@@ -28,11 +28,13 @@ The dependency is one-way: projections read financial data, they never write it.
 
 ## Rules
 
-### Financial data is edited in exactly two places
+### Financial data is edited in exactly three places
 
 The Financial data pages (`src/routes/(app)/financial-data/`, plus the
-onboarding editors that share their components) and Quick update
-(`confirmBalances`). Nothing under `src/routes/(app)/plan/` and no
+onboarding editors that share their components), Quick update
+(`confirmBalances`), and the History page (`saveSnapshot`, `deleteSnapshot`),
+where saving the latest snapshot sets the profile's balances and cash flows.
+Nothing under `src/routes/(app)/plan/` and no
 projection-side MCP tool may call `updateProfile`, `confirmBalances` or
 `saveSnapshot`. An ESLint rule in `eslint.config.mjs` rejects profile writes
 under the plan routes.
@@ -225,17 +227,17 @@ current year, clamped to the plan's range, and the year moves with the slider,
 the previous and next buttons, or a click on a bar. Every amount is in the
 chart's terms: real, deflated to the plan's first year.
 
-| UI label               | Field / code                                                     | Meaning                                                                                                                  |
-| ---------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Net worth              | `netWorth`                                                       | As in `net-worth.md`                                                                                                     |
-| Cash flow              | `cashFlow`                                                       | Income less what the year costs                                                                                          |
-| Income                 | `totalIncome`, `incomesByItem`                                   | The incomes that fire in the year                                                                                        |
-| Expenses               | `expensesByItem`                                                 | The expenses that fire in the year                                                                                       |
-| Liability installments | `installmentsByItem`, `totalInstallments`                        | The installments paid on each loan in the year                                                                           |
-| Fees and taxes         | `investmentFeesByItem`, `transferTaxByItem`, `propertyTaxByItem` | Investment fees, transfer tax and property tax paid in the year                                                          |
-| Transfers              | `transfersByItem`                                                | What left the source of each of the plan's transfers                                                                     |
-| FIRE portfolio         | `portfolioValue`                                                 | The portfolio value of `net-worth.md`                                                                                    |
-| Runway                 | `runwayYears`                                                    | Portfolio value over the year's outflows: expenses, property tax and installments; fees and transfer tax are not counted |
+| UI label               | Field / code                                                     | Meaning                                                               |
+| ---------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Net worth              | `netWorth`                                                       | As in `net-worth.md`                                                  |
+| Cash flow              | `cashFlow`                                                       | Income less what the year costs                                       |
+| Income                 | `totalIncome`, `incomesByItem`                                   | The incomes that fire in the year                                     |
+| Expenses               | `expensesByItem`                                                 | The expenses that fire in the year                                    |
+| Liability installments | `installmentsByItem`, `totalInstallments`                        | The installments paid on each loan in the year                        |
+| Fees and taxes         | `investmentFeesByItem`, `transferTaxByItem`, `propertyTaxByItem` | Investment fees, transfer tax and property tax paid in the year       |
+| Transfers              | `transfersByItem`                                                | What left the source of each of the plan's transfers                  |
+| Investable net worth   | `investableNetWorth`                                             | The investable net worth of `net-worth.md`                            |
+| Runway                 | `runwayYears`                                                    | The dashboard's drawdown on the year's closing balances (`runway.md`) |
 
 - Net worth lists cash, investments, tangible assets and liabilities, the last
   three opening to one row per item. The rows add up to the headline.
@@ -268,10 +270,13 @@ chart's terms: real, deflated to the plan's first year.
 - Transfers shows what left each source: the amount to withdraw, or the
   amount to deposit with its fees and tax on top. The planned buy and sell of an asset are
   not transfers the user entered and are not listed.
-- FIRE portfolio is the portfolio value, the figure the dashboard's financial
-  independence is measured on, with the year's FI % and runway under it. The
-  runway is capped at "100+ years" like the dashboard's, and both read as a
-  dash in a year without outflows.
+- Investable net worth is the figure the dashboard's financial independence
+  is measured on, with the year's FI % and runway under it. Both are the
+  dashboard's own calculations on the year's closing balances and the flows
+  still running as it closes (`financial-independence.md`, `runway.md`), with
+  the withdrawal rate and the runway settings saved on the dashboard. The
+  runway is capped at "100+ years" like the dashboard's; FI % reads as a dash
+  without outflows and the runway when there is nothing to pay.
 - Each headline carries a badge with its change against the year before as a
   percent of that year's magnitude, and the amount of the change in a tooltip
   ("+12,000 EUR vs 2029"), on hover or tap. There is no badge in the plan's
@@ -583,8 +588,9 @@ between its balances and the first month it pays, and none is counted twice.
 - Balances grow from the start month.
 - A one-time date, or an end date, in the first year before the start month
   is rejected in the dialogs, since it would never happen.
-- FI % and runway are measured on a year's outflows, so the first year's
-  outflows are scaled to twelve months: × 12 / the months in the year.
+- FI % and runway are measured on the yearly rate of the flows still running
+  as the year closes (`financial-independence.md`, `runway.md`), so a first
+  year of a few months needs no scaling of its own.
 
 ### Today's cash that cannot cover what was paid
 
@@ -730,10 +736,10 @@ rather than papering over it.
 
 13. **FI % and runway in a first year of two months.** A plan that starts in
     November opens with 120,000 of cash and pays rent of 1,000 a month, with
-    no inflation. The first year pays 2,000 and ends with a portfolio value
-    of 118,000. Its outflows count as 2,000 × 12 / 2 = 12,000 a year: runway
-    118,000 / 12,000 = 9.8 years, and at the default 4% FI % is 118,000 /
-    300,000 = 39%. The next year pays 12,000 and ends at 106,000: runway 8.8
+    no inflation. The first year pays 2,000 and ends with an investable net
+    worth of 118,000. The rent still runs in December, at 12,000 a year:
+    runway 118,000 / 12,000 = 9.8 years, and at the default 4% FI % is
+    118,000 / 300,000 = 39%. The next year pays 12,000 and ends at 106,000: runway 8.8
     years, FI % 35%.
 
 14. **The Current projection on 26 November.** Cash was last recorded on 20
@@ -934,8 +940,13 @@ rather than papering over it.
   comes a month before a January start. A financed asset's pay-off month is
   read.
 - A pay-off, and so every refinancing, is listed under Liability installments
-  and counted in the year's cash flow, FI % and runway, while the new loan's
-  balance is in none of them (#459).
+  in the year's cash flow, while the new loan's balance is not listed as
+  income. FI % does not count a pay-off (`financial-independence.md`).
+- The new loan of a refinanced mortgage is a liability, not the asset's loan.
+  It comes off the investable net worth and its installments are not FI
+  outflows, where the mortgage's were the reverse, so FI % moves in the year
+  of the refinancing; and a later sale of the asset does not settle it.
+  Whether a new loan can stay secured by the asset is not decided.
 - Loan start is optional. Without it a yearly loan's year runs from the last
   record on the dashboard and from the start month in a projection, so the
   two disagree by up to a year. Whether a yearly loan must have one is not
