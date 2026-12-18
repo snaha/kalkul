@@ -13,25 +13,28 @@
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Label } from '$lib/components/ui/label'
   import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
-  import { type PlanRange } from '$lib/plan-range'
+  import { type PlanRange, planYearOptions, timingWithinPlan } from '$lib/plan-range'
   import type {
     CashFlowEnd,
     CashFlowStart,
     CompoundingFrequency,
     Frequency,
     InterestType,
+    LiabilityPayOff,
     RemainingTermUnit,
     TangibleAssetStatus,
     ValueOverTime,
   } from '$lib/schemas'
   import {
     getFrequencyItems,
+    getLiabilityPayOffItems,
     getPaymentMethodItems,
     getRemainingTermUnitItems,
     getTangibleAssetStatusItems,
     getValueOverTimeItems,
   } from '$lib/select-options'
   import { financedAmount } from '$lib/tangible-asset-form'
+  import { monthToOption, optionToMonth, yearItemsIncluding } from '$lib/utils'
 
   /** The editable shape; the caller owns the surrounding state. */
   export interface TangibleAssetFieldsItem {
@@ -48,6 +51,10 @@
     // Installment amount ⇄ Term derivation compounds the way the engine will.
     interest_type?: InterestType
     compounding_frequency?: CompoundingFrequency
+    // A planned pay-off of the loan while the asset is kept.
+    pay_off: LiabilityPayOff
+    pay_off_year: number | undefined
+    pay_off_month: number | undefined
     purchase: CashFlowStart
     purchase_year: number | undefined
     purchase_month: number | undefined
@@ -103,6 +110,12 @@
   let valueOverTimeItems = $derived(getValueOverTimeItems($_))
 
   let remainingTermUnitItems = $derived(getRemainingTermUnitItems($_))
+
+  let payOffItems = $derived(getLiabilityPayOffItems($_))
+
+  let payOffYearItems = $derived(
+    yearItemsIncluding(range ? planYearOptions(range) : [], item.pay_off_year),
+  )
 
   // The projection's loan is the price less the down payment. The balance owed
   // follows the two as they are typed, and the installment ⇄ term pair with
@@ -198,6 +211,59 @@
       </div>
     </div>
   </div>
+
+  {#if range}
+    <!-- No Figma frame: the liability dialog's Pay-off row (1366/1383), for
+         paying the loan off while the asset is kept, as when it is refinanced. -->
+    <div class="flex items-end gap-2">
+      <div class="flex flex-1 flex-col gap-2">
+        <Label for="{idPrefix}-payOff">{$_('page.plan.payOff')}</Label>
+        <SelectField
+          id="{idPrefix}-payOff"
+          value={item.pay_off}
+          items={payOffItems}
+          onValueChange={(v) => {
+            if (v) item.pay_off = v
+          }}
+        />
+      </div>
+      {#if item.pay_off === 'at_specific_date'}
+        <div class="flex flex-1 items-center gap-2">
+          <SelectField
+            class="max-w-24"
+            placeholder={$_('page.setup.aboutYou.selectYear')}
+            aria-label={$_('page.setup.aboutYou.selectYear')}
+            value={item.pay_off_year !== undefined ? String(item.pay_off_year) : ''}
+            items={payOffYearItems}
+            onValueChange={(v) => {
+              if (v) item.pay_off_year = Number(v)
+            }}
+          />
+          <SelectField
+            placeholder={$_('page.setup.aboutYou.selectMonth')}
+            aria-label={$_('page.setup.aboutYou.selectMonth')}
+            value={item.pay_off_month !== undefined ? monthToOption(item.pay_off_month) : ''}
+            items={months}
+            onValueChange={(v) => {
+              if (v) item.pay_off_month = optionToMonth(v)
+            }}
+          />
+          <HelpTooltip text={$_('page.plan.assetPayOffDescription')} />
+        </div>
+      {:else}
+        <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
+          {$_('page.plan.assetPayOffDescription')}
+        </p>
+      {/if}
+    </div>
+    {#if item.pay_off === 'at_specific_date' && !timingWithinPlan(range, 'end', 'at_specific_date', item.pay_off_year, undefined, item.pay_off_month)}
+      <p class="text-xs text-destructive">
+        {$_('validation.end_before_plan', {
+          values: { start: `${months[range.startMonth - 1].label} ${range.startYear}` },
+        })}
+      </p>
+    {/if}
+  {/if}
 {/snippet}
 
 {#snippet saleSelector()}
@@ -330,12 +396,12 @@
       </p>
     </div>
 
-    <!-- Open while the loan has neither a term nor an installment: Save
-         waits for one of them. -->
+    <!-- Open while the loan has neither a term nor an installment (Save
+         waits for one of them), and when it holds a pay-off date. -->
     <FormSection
       icon={HandCoins}
       title={$_('page.plan.financingDetails')}
-      open={!item.installment_amount && !item.remaining_term}
+      open={(!item.installment_amount && !item.remaining_term) || item.pay_off !== 'at_term'}
     >
       {@render financingRows()}
     </FormSection>

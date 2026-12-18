@@ -176,6 +176,7 @@
       "principalDescription": "The original amount borrowed or owed.",
       "payOff": "Pay-off",
       "payOffDescription": "Pays off the full balance of this liability from your cash balance.",
+      "assetPayOffDescription": "Pays off the full balance of this loan from your cash balance. You keep the asset.",
       "payOffAtTerm": "Auto — at term",
       "payOffAtSpecificDate": "On specific date",
       "initialAmount": "Initial amount",
