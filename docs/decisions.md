@@ -10,6 +10,45 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-10 Carried-forward installments fall on fixed dates
+
+**Context.** Carrying balances forward from the last record to today counted
+the whole installment periods that fit in the days between, a period being
+365.25 / 12 days for a monthly loan. Every record restarted the count, so the
+part of a period already passed was lost. Cash of 100,000 and a loan of
+120,000 at 0% paid 1,000 a month, confirmed in Quick update on the 1st of
+every month, read 93,000 and 113,000 a year later where twelve installments
+were due (88,000 and 108,000); confirmed every 29 days, it paid none (#529).
+
+**Decision.** Installments fall on fixed dates: a monthly loan on the 1st of
+each month, a yearly loan on 1 January, a weekly loan on every Monday.
+Carrying forward pays one installment for each due date after the record's
+date and on or before today, on the loan's existing schedule, and cash pays
+exactly what the loans paid. The Current projection's opening balances leave
+the installment due on its start to its first month. Income, expenses,
+growth and transfers are still carried by the day. The rule is in
+`docs/product/projections.md`.
+
+**Why.** Three options were weighed. Fixed dates need no new field, never
+lose an installment however often the balances are recorded, and match the
+projection, which already works in whole months. A due day stored on each
+loan would be exact, but needs a new field and a Figma frame for it; it is
+the upgrade path if yearly loans turn out to matter. Carrying the part of a
+period as a hidden figure on each record was rejected: the user could
+neither see it nor correct it. The cost accepted: a loan due on the 20th
+shows as paid up to three weeks early, and a yearly loan due in July shows as
+paid in January.
+
+**Not decided here.** A projection pays a yearly loan in every twelfth month
+from the month it runs from, not on 1 January, so the dashboard and a
+projection can place the same yearly installment in different months. #532
+moves it to 1 January ("A yearly loan installment falls on 1 January"), and
+an engine PR implements it.
+
+**Supersedes.** "A loan therefore costs cash in whole installments: nothing
+for a part-elapsed period" in the 2026-11-19 entry, and the open question in
+`projections.md` on each record restarting the count of whole periods.
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried
@@ -525,6 +564,30 @@ cash and investments alone.
 
 **Supersedes.** The open question in `financial-independence.md` on whether a
 mortgage counts against the portfolio value.
+
+## 2026-11-19 Today's cash pays exactly what each loan's schedule paid
+
+**Context.** #374: the figures carried forward from the last snapshot to
+today computed the two sides of a loan separately. The debt came down by the
+whole installments that fell due, with the last scheduled one settling the
+rest; cash was charged the installment as a yearly rate. A final balloon
+cleared the debt without leaving cash, so net worth rose by it, and a loan
+paid off partway kept costing cash to the end of the window.
+
+**Decision.** Cash pays the sum of the payments each loan's schedule made
+since the snapshot, the final balloon included, for standalone loans and
+financed assets alike. Income and expenses still accrue as a rate. A loan
+therefore costs cash in whole installments: nothing for a part-elapsed
+period. The rule is in `docs/product/projections.md`, beside the Current
+projection's opening balances.
+
+**Not decided here.** When cash cannot cover the payments it stops at 0 and
+the loans are still paid down in full; a plan in the same position carries
+the shortfall and repays it from the next inflows. #532 keeps that ("The
+dashboard does not keep a loan payment cash could not cover"), which settles
+the second half of #374.
+
+**Supersedes.** Nothing written; the engine charged debt service as a rate.
 
 ## 2026-11-16 An investment has no Exit field
 

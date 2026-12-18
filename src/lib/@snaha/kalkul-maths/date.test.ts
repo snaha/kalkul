@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { addDays, daysBetween, formatDate } from './date'
+import { addDays, daysBetween, dueDatesBetween, formatDate } from './date'
 
 describe('#formatDate', () => {
   it('formats a date to yyyy-MM-dd', () => {
@@ -67,5 +67,36 @@ describe('#addDays', () => {
 
   it('round-trips with daysBetween', () => {
     expect(daysBetween('2026-01-01', addDays('2026-01-01', 182))).toBe(182)
+  })
+})
+
+describe('#dueDatesBetween', () => {
+  it('counts the 1st of each month after the start, the end included', () => {
+    expect(dueDatesBetween('2025-12-01', '2026-06-01', 'monthly')).toBe(6)
+    expect(dueDatesBetween('2025-12-01', '2026-06-15', 'monthly')).toBe(6)
+  })
+
+  it('is zero when no 1st falls inside the range', () => {
+    expect(dueDatesBetween('2026-03-02', '2026-03-31', 'monthly')).toBe(0)
+  })
+
+  it('counts 1 January for a yearly cadence', () => {
+    expect(dueDatesBetween('2025-12-31', '2026-01-01', 'yearly')).toBe(1)
+    expect(dueDatesBetween('2025-01-01', '2026-12-31', 'yearly')).toBe(1)
+  })
+
+  it('counts Mondays for a weekly cadence', () => {
+    expect(dueDatesBetween('2026-03-02', '2026-03-29', 'weekly')).toBe(3)
+    expect(dueDatesBetween('2026-03-01', '2026-03-02', 'weekly')).toBe(1)
+  })
+
+  it('counts a Monday right after a daylight-saving change', () => {
+    // Europe/Prague springs forward on Sunday 2026-03-29.
+    expect(dueDatesBetween('2026-03-29', '2026-03-30', 'weekly')).toBe(1)
+  })
+
+  it('is zero when the range does not run forward', () => {
+    expect(dueDatesBetween('2026-06-01', '2026-06-01', 'monthly')).toBe(0)
+    expect(dueDatesBetween('2026-07-01', '2026-06-01', 'monthly')).toBe(0)
   })
 })
