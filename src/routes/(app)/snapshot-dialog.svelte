@@ -12,13 +12,15 @@
   import { Separator } from '$lib/components/ui/separator'
   import type { Snapshot } from '$lib/schemas'
   import { getFrequencyShortLabel } from '$lib/select-options'
-  import type { SnapshotField, SnapshotSectionId } from '$lib/snapshot-form'
+  import type { FieldFrequency, SnapshotField, SnapshotSectionId } from '$lib/snapshot-form'
   import {
     buildSnapshotSections,
     editEstimateDate,
+    frequencyOf,
     openingDate,
     snapshotFromFields,
     snapshotWithEdits,
+    withTypedFrequencies,
   } from '$lib/snapshot-form'
   import { appStore } from '$lib/stores/app.svelte'
 
@@ -58,6 +60,10 @@
   // Only what the user typed, keyed by field key. A field with no entry — or
   // one cleared back to empty — falls back to its seeded value.
   let edits = $state<Record<string, number | undefined>>({})
+  // How often each typed cash flow repeated when it was typed. The date
+  // decides which frequency a field shows, and a typed amount outlives a
+  // re-date, so the amount keeps the unit it was typed in.
+  let typedFrequencies = $state<Record<string, FieldFrequency | undefined>>({})
   // The figures re-seeded for the date the user picked, when `seedOn` allows.
   let reseeded = $state<Snapshot | undefined>(undefined)
 
@@ -72,17 +78,27 @@
   // An edit saves only what was typed, so its untyped fields open at what the
   // saved snapshot will hold, wherever the date has been moved to.
   const sections = $derived(
-    buildSnapshotSections(
-      appStore.profile.toJSON(),
-      figures,
-      heldOn,
-      mode === 'edit' ? editEstimateDate(source.date, heldOn, takenDates, originalDate) : heldOn,
+    withTypedFrequencies(
+      buildSnapshotSections(
+        appStore.profile.toJSON(),
+        figures,
+        heldOn,
+        originalDate,
+        mode === 'edit' ? editEstimateDate(source.date, heldOn, takenDates, originalDate) : heldOn,
+      ),
+      typedFrequencies,
     ),
   )
+
+  function setEdit(field: SnapshotField, value: number | undefined): void {
+    edits[field.key] = value
+    typedFrequencies[field.key] = value === undefined ? undefined : frequencyOf(field)
+  }
 
   function reset(): void {
     date = openingDate(source.date, takenDates, originalDate)
     edits = {}
+    typedFrequencies = {}
     reseeded = undefined
   }
 
@@ -169,8 +185,10 @@
   function confirm(): void {
     if (dateError || !date) return
     // An edit corrects a recorded snapshot: only the figures the user typed are
-    // written, so seeded estimates for items it never recorded stay out. A new
-    // snapshot (Add, Duplicate) records every field.
+    // written, so seeded estimates for items it never recorded stay out. The
+    // cash flows of a row saved as the newest are the exception, since they are
+    // written onto the profile. A new snapshot (Add, Duplicate) records every
+    // field.
     onConfirm(
       mode === 'edit'
         ? { ...snapshotWithEdits(source, sections, edits), date }
@@ -233,7 +251,7 @@
               suffix={currency}
               aria-label={$_('page.history.dialog.cashLabel')}
               formatNumber={appStore.formatNumber}
-              onValueChange={(value) => (edits[field.key] = value)}
+              onValueChange={(value) => setEdit(field, value)}
             />
           {:else if section.fields.length === 0}
             <p class="text-sm text-muted-foreground">
@@ -253,7 +271,7 @@
                       suffix={suffixFor(field)}
                       aria-label={labelFor(field)}
                       formatNumber={appStore.formatNumber}
-                      onValueChange={(value) => (edits[field.key] = value)}
+                      onValueChange={(value) => setEdit(field, value)}
                     />
                   </div>
                 {/each}
