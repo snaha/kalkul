@@ -176,6 +176,7 @@
       "principalDescription": "Původní vypůjčená nebo dlužná částka.",
       "payOff": "Splacení",
       "payOffDescription": "Splatí celý zůstatek tohoto závazku z vaší hotovosti.",
+      "assetPayOffDescription": "Splatí celý zůstatek tohoto úvěru z vaší hotovosti. Majetek vám zůstane.",
       "payOffAtTerm": "Automaticky — na konci období",
       "payOffAtSpecificDate": "Ke konkrétnímu datu",
       "initialAmount": "Počáteční částka",

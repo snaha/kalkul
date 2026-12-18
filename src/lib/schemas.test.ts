@@ -1353,6 +1353,57 @@ describe('profileSchema: financial data has no planned timing', () => {
       ['tangible_assets', 0, 'down_payment'],
     ])
   })
+
+  const mortgaged = {
+    id: 't',
+    name: 'House',
+    value: 420000,
+    status: 'financed',
+    outstanding_balance: 235000,
+    installment_frequency: 'yearly',
+    annual_rate: 5,
+    installment_amount: 20000,
+    remaining_term: 20,
+  }
+
+  it("rejects a planned pay-off of a financed asset's loan", () => {
+    const result = profileSchema.safeParse({
+      ...base,
+      tangible_assets: [
+        { ...mortgaged, pay_off: 'at_specific_date', pay_off_year: 2030, pay_off_month: 1 },
+      ],
+    })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['tangible_assets', 0, 'pay_off']])
+  })
+})
+
+describe("a planned pay-off of a financed asset's loan", () => {
+  const house = {
+    id: 't',
+    name: 'House',
+    value: 420000,
+    status: 'financed',
+    outstanding_balance: 235000,
+    installment_frequency: 'monthly',
+    annual_rate: 5,
+    installment_amount: 1500,
+    remaining_term: 20,
+  }
+
+  it('is accepted on the asset of a projection, with its year and month', () => {
+    const result = profileTangibleAssetSchema.safeParse({
+      ...house,
+      pay_off: 'at_specific_date',
+      pay_off_year: 2030,
+      pay_off_month: 1,
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('needs its year and its month', () => {
+    const result = profileTangibleAssetSchema.safeParse({ ...house, pay_off: 'at_specific_date' })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['pay_off_year'], ['pay_off_month']])
+  })
 })
 
 describe('repairStoredData: planned timing on financial data', () => {
