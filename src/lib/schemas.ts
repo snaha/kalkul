@@ -637,6 +637,40 @@ export const compoundingFrequencySchema = z.enum(['daily', 'monthly', 'yearly'])
 // term; 'at_specific_date' pays whatever is left in that year.
 export const liabilityPayOffSchema = z.enum(['at_term', 'at_specific_date'])
 
+/**
+ * The month a loan was taken out, as two fields. It is a date of the contract,
+ * not planned timing, so financial data holds it: a yearly installment falls
+ * in this month every year (docs/product/projections.md). A year without a
+ * month, or a month without a year, names no month.
+ */
+function refineTakenOut(
+  ctx: z.RefinementCtx,
+  year: number | undefined,
+  month: number | undefined,
+): void {
+  if ((year === undefined) === (month === undefined)) return
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: [year === undefined ? 'taken_out_year' : 'taken_out_month'],
+    message: get(_)('validation.required_with_loan_start'),
+  })
+}
+
+/** A pay-off at a specific date names its year and its month. */
+function refinePayOff(
+  ctx: z.RefinementCtx,
+  payOff: z.infer<typeof liabilityPayOffSchema> | undefined,
+  year: number | undefined,
+  month: number | undefined,
+): void {
+  if (payOff !== 'at_specific_date') return
+  const message = () => get(_)('validation.required_when_pay_off_at_specific_date')
+  if (year === undefined)
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pay_off_year'], message: message() })
+  if (month === undefined)
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pay_off_month'], message: message() })
+}
+
 export const profileTangibleAssetSchema = z
   .object({
     id: z.string(),
@@ -658,6 +692,15 @@ export const profileTangibleAssetSchema = z
     // compound interest at the installment frequency.
     interest_type: interestTypeSchema.optional(),
     compounding_frequency: compoundingFrequencySchema.optional(),
+    // The month the financing was taken out (see `refineTakenOut`).
+    taken_out_year: z.number().int().optional(),
+    taken_out_month: z.number().int().min(1).max(12).optional(),
+    // A planned pay-off of the financing while the asset is kept, as on a
+    // standalone liability. Planned, so only a projection carries it;
+    // `profileSchema` rejects it in financial data.
+    pay_off: liabilityPayOffSchema.optional(),
+    pay_off_year: z.number().optional(),
+    pay_off_month: z.number().optional(),
     // Planned timing. An absent purchase means the asset is already owned from
     // the plan's first year; an absent sale means it is kept for the whole
     // plan. A future purchase is paid out of cash (the down payment only when
@@ -689,6 +732,8 @@ export const profileTangibleAssetSchema = z
       obj.purchase_age,
     )
     refineTimingEdge(ctx, 'end', 'sale', obj.sale, obj.sale_year, obj.sale_month, obj.sale_age)
+    refineTakenOut(ctx, obj.taken_out_year, obj.taken_out_month)
+    refinePayOff(ctx, obj.pay_off, obj.pay_off_year, obj.pay_off_month)
     if (obj.status === 'financed') {
       if (obj.outstanding_balance === undefined)
         ctx.addIssue({
@@ -744,6 +789,10 @@ export const profileLiabilitySchema = z
     pay_off: liabilityPayOffSchema.optional(),
     pay_off_year: z.number().optional(),
     pay_off_month: z.number().optional(),
+    // The month the loan was taken out (see `refineTakenOut`). Read for debt
+    // the user already carries; a loan a projection takes on starts at `start`.
+    taken_out_year: z.number().int().optional(),
+    taken_out_month: z.number().int().min(1).max(12).optional(),
     // Advanced options. Defaults preserve the existing behaviour when omitted:
     // compound interest at the installment frequency.
     interest_type: interestTypeSchema.optional(),
@@ -759,13 +808,8 @@ export const profileLiabilitySchema = z
       obj.start_month,
       obj.start_age,
     )
-    if (obj.pay_off === 'at_specific_date') {
-      const message = () => get(_)('validation.required_when_pay_off_at_specific_date')
-      if (obj.pay_off_year === undefined)
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pay_off_year'], message: message() })
-      if (obj.pay_off_month === undefined)
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pay_off_month'], message: message() })
-    }
+    refinePayOff(ctx, obj.pay_off, obj.pay_off_year, obj.pay_off_month)
+    refineTakenOut(ctx, obj.taken_out_year, obj.taken_out_month)
     // Compound interest needs a cadence; without one the engine would silently
     // fall back to compounding at the installment frequency.
     if (obj.interest_type === 'compound' && obj.compounding_frequency === undefined) {
@@ -1117,6 +1161,17 @@ export const profileSchema = profileFieldsSchema.superRefine((profile, ctx) => {
     })
   }
   ;(profile.tangible_assets ?? []).forEach((asset, index) => {
+    // A pay-off of the financing is planned timing the list's own start and
+    // end fields (purchase, sale) do not cover.
+    for (const field of ['pay_off', 'pay_off_year', 'pay_off_month'] as const)
+      if (asset[field] !== undefined && asset[field] !== 'at_term') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['tangible_assets', index, field],
+          message: get(_)('validation.no_planned_timing_in_financial_data'),
+        })
+        break
+      }
     if (asset.down_payment !== undefined)
       ctx.addIssue({
         code: 'custom',

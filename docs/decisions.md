@@ -10,6 +10,83 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-18 A change to a loan is a pay-off and a new loan
+
+**Context.** Loans change over their life: a mortgage fixed at 5% for three
+years moves to 3%, 20% of what is owed is repaid after five years, the
+installment is raised or lowered, a 20-year mortgage is refinanced to 30. A
+loan in Kalkul has one rate, one installment and one term. A list of dated
+changes on the loan (a new rate, an extra repayment, a new installment), and
+Extend and Refinance actions, had been drafted and built for a projection
+(#532, #534; neither merged). The team went through the cases on a mortgage
+and a two-year term loan and chose not to add them.
+
+**Decision.** A loan has no dated changes and no workflow for changing it.
+A new rate, an extra repayment, a new installment and a refinancing are all
+modelled the same way: the old loan is paid off in a month, and a new loan is
+taken out that month for what is still owed, on the new conditions. An extra
+repayment is a new loan smaller than what was owed. Extending a loan with
+nothing else changed is editing its term. The loan behind a financed asset
+gets a Pay-off date for this, as a liability has, and the asset is kept when
+it is paid off. How a fee for extending or refinancing is entered is not
+decided; a one-time expense stands for it.
+
+**Why.** Paying off and borrowing again is what a lender books in each of
+these cases, and both halves exist already, so there is nothing new to learn
+and nothing new to keep consistent between the dialogs, the engine and the
+dashboard. A list of dated changes has to answer, change by change, what
+follows from it (the term, the installment, the end month), and each answer
+was a rule only that list needed.
+
+## 2026-12-18 A yearly installment falls on the loan's anniversary
+
+**Context.** A projection paid a yearly installment in every twelfth month a
+loan ran, so a loan taken on in January paid that December. The dashboard
+counted whole years from the day the balances were last recorded, so every
+Quick update restarted the year. Moving both to 1 January had been drafted
+(#532, #533; neither merged). The team decided on the date a lender uses.
+
+**Decision.** A yearly installment falls on the anniversary of the loan, in a
+projection and on the dashboard alike. A loan a projection takes on counts
+from its start month, the loan of an asset it buys from the purchase month,
+and its first installment is a year later. Debt the user already carries
+counts from a Loan start, a year and a month on the loan in financial data,
+asked for while the installment frequency is Yearly. It is a date of the
+contract, not planned timing, so "Financial data carries no planned timing"
+stands. Without it such a loan keeps the earlier dates: the twelfth month
+from a projection's start, and a year after the last record on the
+dashboard. Monthly and weekly installments do not change.
+
+**Why.** It is when the money leaves the account, and the only date that
+matches a statement; 1 January is right for almost no loan. A loan the user
+already carries has to say when that is, because nothing else stored on it
+does. The dashboard and a projection then pay the same installment on the
+same day, so the Current projection opens where the dashboard stands.
+
+## 2026-12-18 The dashboard says "Missing funds" when cash cannot cover what was paid
+
+**Context.** The dashboard carries the balances forward from the last record
+to today. When the expenses and installments of those days came to more than
+cash held, cash was shown as 0, with no sign that anything was wrong, while
+each loan was still paid down on its schedule. Keeping that had been drafted
+(#532, not merged). The team took the case of 100,000 owed at 1,000 a month,
+expenses of 1,000 a month, no income and 2,500 of cash, opened three months
+later.
+
+**Decision.** The loan follows its schedule: 97,000 is owed. Cash has no
+figure. The Cash row of the net worth card reads "Missing funds", and an
+alert above the cards says cash cannot cover the expenses and installments
+since the last record, with the Quick update button; it takes the place of
+the "Last updated" notice and cannot be dismissed. Every other figure counts
+cash as 0, as before. A projection that cannot pay for a loan stops, as
+decided on 2026-12-04; the dashboard uses the same words for the same thing.
+
+**Why.** A 0 reads as a balance the user has; here it is a balance Kalkul
+could not work out, and the user is the one who knows what happened (a debt
+paid from savings, an income not recorded). Saying so asks for the one thing
+that fixes it, an update of the balances. The loan is paid down regardless
+because a missed installment is not something Kalkul can assume.
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried
