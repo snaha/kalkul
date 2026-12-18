@@ -11,6 +11,7 @@
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import LoanStartField from '$lib/components/loan-start-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
@@ -48,6 +49,8 @@
         remaining_term:
           a.remaining_term !== undefined && a.remaining_term > 0 ? a.remaining_term : undefined,
         remaining_term_unit: a.remaining_term_unit ?? 'years',
+        taken_out_year: a.taken_out_year,
+        taken_out_month: a.taken_out_month,
         interest_type: a.interest_type,
         compounding_frequency: a.compounding_frequency,
         value_over_time: a.value_over_time ?? 'appreciate',
@@ -250,6 +253,15 @@
                   </div>
                 </div>
               </div>
+              {#if asset.installment_frequency === 'yearly'}
+                <LoanStartField
+                  idPrefix={asset.id}
+                  year={asset.taken_out_year}
+                  month={asset.taken_out_month}
+                  onYearChange={(v) => (asset.taken_out_year = v)}
+                  onMonthChange={(v) => (asset.taken_out_month = v)}
+                />
+              {/if}
             </FormSection>
           {/if}
 

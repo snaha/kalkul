@@ -26,7 +26,7 @@
   import { appStore } from '$lib/stores/app.svelte'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
   import { seededDownPayment, tangibleAssetComplete } from '$lib/tangible-asset-form'
-  import { getMonthOptions } from '$lib/utils'
+  import { getMonthOptions, storedLoanStart } from '$lib/utils'
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
   import LocalOverrideNotice from './local-override-notice.svelte'
@@ -110,6 +110,9 @@
     // must not switch the loan to another cadence.
     interest_type: InterestType
     compounding_frequency: CompoundingFrequency | undefined
+    // Financed tangible asset already owned: the month the loan was taken out.
+    taken_out_year: number | undefined
+    taken_out_month: number | undefined
   }
 
   let currencyLabel = $derived(appStore.profile.currencyOrDefault)
@@ -167,6 +170,8 @@
       remaining_term_unit: 'years',
       interest_type: 'compound',
       compounding_frequency: undefined,
+      taken_out_year: undefined,
+      taken_out_month: undefined,
     }
   }
 
@@ -208,6 +213,8 @@
       f.remaining_term_unit = a.remaining_term_unit ?? 'years'
       f.interest_type = a.interest_type ?? 'compound'
       f.compounding_frequency = a.compounding_frequency
+      f.taken_out_year = a.taken_out_year
+      f.taken_out_month = a.taken_out_month
       f.purchase = a.purchase ?? 'immediately'
       f.purchase_year = a.purchase_year
       f.purchase_month = a.purchase_month
@@ -313,6 +320,13 @@
       interest_type:
         f.status === 'financed' && f.interest_type !== 'compound' ? f.interest_type : undefined,
       compounding_frequency: f.status === 'financed' ? f.compounding_frequency : undefined,
+      // Only an asset already owned says when its loan was taken out; one the
+      // plan buys counts from the purchase.
+      ...storedLoanStart({
+        ...f,
+        installment_frequency:
+          imported && f.status === 'financed' ? f.installment_frequency : undefined,
+      }),
     }
   }
 

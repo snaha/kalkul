@@ -9,6 +9,7 @@ import type {
   TangibleAssetStatus,
   ValueOverTime,
 } from '$lib/schemas'
+import { storedLoanStart } from '$lib/utils'
 
 const atLeastZero = (a: number, b: number): number =>
   Decimal.max(new Decimal(a).minus(b), 0).toNumber()
@@ -67,6 +68,9 @@ export interface TangibleAssetUI {
   installment_amount: number | undefined
   remaining_term: number | undefined
   remaining_term_unit: RemainingTermUnit
+  // The month the financing was taken out, asked for when it is paid yearly.
+  taken_out_year?: number
+  taken_out_month?: number
   // Read-only here (set in the plan dialog), carried so the Installment
   // amount ⇄ Term derivation compounds the way the engine will.
   interest_type?: InterestType
@@ -104,6 +108,10 @@ export function toStoredTangibleAsset(
     installment_amount: a.status === 'financed' ? (a.installment_amount ?? 0) : undefined,
     remaining_term: a.status === 'financed' ? (a.remaining_term ?? 0) : undefined,
     remaining_term_unit: a.remaining_term_unit,
+    ...storedLoanStart({
+      ...a,
+      installment_frequency: a.status === 'financed' ? a.installment_frequency : undefined,
+    }),
     // Interest settings live in the plan dialog; drop them with the loan so
     // both writers agree on what a non-financed asset stores.
     interest_type: a.status === 'financed' ? prev?.interest_type : undefined,

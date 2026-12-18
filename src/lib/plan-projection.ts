@@ -557,6 +557,13 @@ function simulateLiability(
   /** The plan's first and last month. */
   fromAt: number,
   toAt: number,
+  /**
+   * The month a yearly installment counts its years from, which may be before
+   * the plan: an installment falls every twelve months after it. The month
+   * before `firstAt` pays in every twelfth month the loan runs, as debt
+   * without a start date does (`takenOutAt`).
+   */
+  anniversaryOf: number,
 ): LiabilitySchedule {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const installmentPeriodInterestRate = installmentPeriodRate(liability)
@@ -579,9 +586,12 @@ function simulateLiability(
     let paid = DECIMAL_0
     if (live) {
       // Installments fall on their cadence from the month the loan runs from:
-      // monthly every month, weekly 52 a year spread over the months, yearly
-      // in every twelfth month (December for a loan running from January).
-      const due = Math.floor(((at - firstAt + 1) * periodsPerYear) / 12)
+      // monthly every month, weekly 52 a year spread over the months. A yearly
+      // one falls on the loan's anniversary.
+      const due =
+        liability.installment_frequency === 'yearly'
+          ? periodsPaid + (at > anniversaryOf && (at - anniversaryOf) % 12 === 0 ? 1 : 0)
+          : Math.floor(((at - firstAt + 1) * periodsPerYear) / 12)
       for (; periodsPaid < due; periodsPaid++) {
         if (periodsRemaining <= 0 || balance.lessThanOrEqualTo(0)) continue
         const interest = balance.mul(installmentPeriodInterestRate)
@@ -644,7 +654,20 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
     remaining_term_unit: asset.remaining_term_unit,
     interest_type: asset.interest_type,
     compounding_frequency: asset.compounding_frequency,
+    taken_out_year: asset.taken_out_year,
+    taken_out_month: asset.taken_out_month,
   }
+}
+
+/**
+ * The month a loan the user already carries was taken out, when financial data
+ * says: the anniversary its yearly installments fall on. Without it the loan
+ * is taken to have paid its last one just before `runsFrom`.
+ */
+function takenOutAt(liability: ProfileLiability, runsFrom: number): number {
+  return liability.taken_out_year !== undefined && liability.taken_out_month !== undefined
+    ? monthIndex(liability.taken_out_year, liability.taken_out_month)
+    : runsFrom - 1
 }
 
 export function investmentToTemporal(investment: ProfileInvestment): CashFlowTemporal {
@@ -1464,15 +1487,28 @@ function runPlanProjection(
   // pay-off settles in December.
   const loanStartsAt = (year: number | undefined) =>
     year === undefined || year <= startYear ? planStartsAt : monthIndex(year, 1)
+  const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
     const firstAt = loanStartsAt(liabilityStartYear(liability, birth))
     const payOffYear = liabilityPayOffYear(liability)
     const settleAt = payOffYear === undefined ? undefined : monthIndex(payOffYear, 12)
+    // A loan the plan takes on counts its years from the month it starts; debt
+    // the plan was created with, from the month it was taken out.
+    const anniversaryOf = currentDebtIds.has(liability.id)
+      ? takenOutAt(liability, firstAt)
+      : firstAt
     return {
       liability,
       firstAt,
       settleAt,
-      schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
+      schedule: simulateLiability(
+        liability,
+        firstAt,
+        settleAt,
+        planStartsAt,
+        planEndsAt,
+        anniversaryOf,
+      ),
     }
   })
   // The month each loan the plan takes on pays its principal into cash (#322):
@@ -1483,7 +1519,6 @@ function runPlanProjection(
   // never goes live, so nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
   const runwaySettings = runwaySettingsOf(profile)
-  const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const borrowedByMonth = new Map<number, Decimal>()
   for (const { liability, firstAt, settleAt } of standaloneLoans) {
     if (currentDebtIds.has(liability.id)) continue
@@ -1493,14 +1528,27 @@ function runPlanProjection(
   }
   // A financed asset's loan only runs while the asset is owned: from the month
   // it is bought, and its sale settles whatever is left.
+  const ownedAssetIds = new Set(plan.base.tangible_assets.map((a) => a.id))
   const financedLoans = tangibleAssetLiabilities.map(({ asset, liability }) => {
     const window = assetWindows.get(asset.id) ?? emptyWindow
     const firstAt = Math.max(window.startsAt, planStartsAt)
     const settleAt = Number.isFinite(window.exitsAt) ? window.exitsAt : undefined
+    // Only an asset the plan was created with says when its loan was taken
+    // out, as for a liability. One added in the plan counts its years from the
+    // purchase, which is the plan's first month when it is bought before it.
+    const alreadyOwned = ownedAssetIds.has(asset.id) && !window.fundsFromCash
+    const anniversaryOf = alreadyOwned ? takenOutAt(liability, firstAt) : firstAt
     return {
       assetId: asset.id,
       liability,
-      schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
+      schedule: simulateLiability(
+        liability,
+        firstAt,
+        settleAt,
+        planStartsAt,
+        planEndsAt,
+        anniversaryOf,
+      ),
     }
   })
 
