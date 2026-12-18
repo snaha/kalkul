@@ -210,24 +210,36 @@ export function buildSnapshotSections(
   ]
 }
 
+/** How often a cash-flow field repeats: its frequency and the count of periods. */
+export type FieldFrequency = Required<Pick<SnapshotField, 'frequency'>> &
+  Pick<SnapshotField, 'repeatEvery'>
+
+/** How often `field` repeats, when it is a cash flow. */
+export function frequencyOf(field: SnapshotField): FieldFrequency | undefined {
+  return field.frequency && { frequency: field.frequency, repeatEvery: field.repeatEvery }
+}
+
 /**
  * `sections` with each typed cash flow at the frequency it was typed under.
  *
- * A cash-flow field's frequency follows the date: the profile's on a row saved
- * as the newest, the recorded one on any other. A typed amount survives a
- * re-date, and it was typed as so much a month or a year, so `typed` holds the
- * frequency each typed field showed, keyed by field key, and the field keeps
- * it. Otherwise 3,100 typed a month would be saved as 3,100 a year.
+ * How often a cash-flow field repeats follows the date: the profile's
+ * frequency and count of periods on a row saved as the newest, the recorded
+ * ones on any other. A typed amount survives a re-date, and it was typed as
+ * so much a month, every 2 months or a year, so `typed` holds what each typed
+ * field showed (`frequencyOf`), keyed by field key, and the field keeps it.
+ * Otherwise 3,100 typed a month would be saved as 3,100 a year.
  */
 export function withTypedFrequencies(
   sections: SnapshotSection[],
-  typed: Record<string, Frequency | undefined>,
+  typed: Record<string, FieldFrequency | undefined>,
 ): SnapshotSection[] {
   return sections.map((section) => ({
     ...section,
     fields: section.fields.map((field) => {
-      const frequency = field.frequency && typed[field.key]
-      return frequency ? { ...field, frequency } : field
+      const pinned = field.frequency && typed[field.key]
+      return pinned
+        ? { ...field, frequency: pinned.frequency, repeatEvery: pinned.repeatEvery }
+        : field
     }),
   }))
 }

@@ -6,12 +6,12 @@ dialog reads and writes them. The rest of the concept has not moved here yet.
 
 ## Vocabulary
 
-| UI label                          | Field                                              | Meaning                                                    |
-| --------------------------------- | -------------------------------------------------- | ---------------------------------------------------------- |
-| Income, expense in the dialog     | `incomes`, `expenses: [{ id, amount, frequency }]` | The cash flow's amount and frequency recorded for the date |
-| Newest row                        | `latestSnapshot(profile.snapshots)`                | The snapshot with the latest date                          |
-| Saved as the newest               | `savedAsNewest` in `buildSnapshotSections`         | No other snapshot is dated on or after the row's date      |
-| Income, expense in Financial data | `profile.incomes`, `profile.expenses`              | The cash flows running now                                 |
+| UI label                          | Field                                                            | Meaning                                                                |
+| --------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Income, expense in the dialog     | `incomes`, `expenses: [{ id, amount, frequency, repeat_every }]` | The cash flow's amount and how often it repeats, recorded for the date |
+| Newest row                        | `latestSnapshot(profile.snapshots)`                              | The snapshot with the latest date                                      |
+| Saved as the newest               | `savedAsNewest` in `buildSnapshotSections`                       | No other snapshot is dated on or after the row's date                  |
+| Income, expense in Financial data | `profile.incomes`, `profile.expenses`                            | The cash flows running now                                             |
 
 ## Rules
 
@@ -26,8 +26,9 @@ dialog reads and writes them. The rest of the concept has not moved here yet.
   nothing for opens at zero when the row is edited, also after a re-date. In a
   new or duplicated row it opens at the app's estimate for the date: the
   nearest earlier snapshot's figure, or zero when that recorded none either.
-- A typed amount keeps the frequency its field showed when it was typed. Moving
-  the date afterwards changes the frequency of the untouched fields only.
+- A typed amount keeps the frequency its field showed when it was typed, and
+  the count of periods with it ("every 2 months"). Moving the date afterwards
+  changes the frequency of the untouched fields only.
 - Saving a row as the newest records its cash flows on it and writes them onto
   the profile, even when no field was changed. Since untouched fields hold the
   profile's figures, a raise entered since the last snapshot stays. This is the

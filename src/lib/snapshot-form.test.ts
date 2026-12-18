@@ -8,6 +8,7 @@ import { parseDateOnly } from '$lib/utils'
 import {
   buildSnapshotSections,
   editEstimateDate,
+  frequencyOf,
   openingDate,
   seedSnapshotOn,
   snapshotFromFields,
@@ -669,7 +670,7 @@ describe('a snapshot saved as the newest', () => {
     })
 
     test('a typed field keeps the frequency it was typed under', () => {
-      const typed = { 'incomes:i1': 'monthly' as const }
+      const typed = { 'incomes:i1': { frequency: 'monthly' as const } }
       expect(salaryField(JAN, '2026-08-01', typed).frequency).toBe('monthly')
     })
 
@@ -679,7 +680,7 @@ describe('a snapshot saved as the newest', () => {
         JAN,
         '2026-08-01',
         { 'incomes:i1': 3_100 },
-        { 'incomes:i1': 'monthly' },
+        { 'incomes:i1': { frequency: 'monthly' } },
       )
       const entry = { id: 'i1', amount: 3_100, frequency: 'monthly' }
       expect(recordedOn(saved, '2026-08-01')?.incomes).toEqual([entry])
@@ -692,11 +693,52 @@ describe('a snapshot saved as the newest', () => {
         JUN,
         '2025-12-01',
         { 'incomes:i1': 61_000 },
-        { 'incomes:i1': 'yearly' },
+        { 'incomes:i1': { frequency: 'yearly' } },
       )
       const entry = { id: 'i1', amount: 61_000, frequency: 'yearly' }
       expect(recordedOn(saved, '2025-12-01')?.incomes).toEqual([entry])
       expect(saved.incomes).toEqual(yearly.incomes)
+    })
+
+    // The profile's salary now arrives every 2 months; January recorded it monthly.
+    const everyOther: Profile = {
+      ...raised,
+      incomes: [{ ...PROFILE.incomes![0], amount: 10_000, repeat_every: 2 }],
+    }
+
+    test('an older row moved past the newest saves the amount with its count of periods', () => {
+      const saved = saveEdit(
+        everyOther,
+        JAN,
+        '2026-08-01',
+        { 'incomes:i1': 3_100 },
+        { 'incomes:i1': { frequency: 'monthly' } },
+      )
+      const entry = { id: 'i1', amount: 3_100, frequency: 'monthly' }
+      expect(recordedOn(saved, '2026-08-01')?.incomes).toEqual([entry])
+      expect(saved.incomes?.[0]).toEqual({ ...PROFILE.incomes![0], amount: 3_100 })
+    })
+
+    test('the newest row moved behind another saves the amount with its count of periods', () => {
+      const typed = frequencyOf(
+        fieldsOf(buildSnapshotSections(everyOther, JUN, '2026-06-01', JUN.date), 'incomes')[0],
+      )
+      expect(typed).toEqual({ frequency: 'monthly', repeatEvery: 2 })
+      const saved = saveEdit(
+        everyOther,
+        JUN,
+        '2025-12-01',
+        { 'incomes:i1': 10_500 },
+        { 'incomes:i1': typed },
+      )
+      const entry = { id: 'i1', amount: 10_500, frequency: 'monthly', repeat_every: 2 }
+      expect(recordedOn(saved, '2025-12-01')?.incomes).toEqual([entry])
+      expect(saved.incomes).toEqual(everyOther.incomes)
+    })
+
+    test('a field that is not a cash flow has no frequency to keep', () => {
+      const cash = fieldsOf(buildSnapshotSections(everyOther, JUN, '2026-06-01'), 'cash')[0]
+      expect(frequencyOf(cash)).toBe(undefined)
     })
   })
 

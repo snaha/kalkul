@@ -10,12 +10,13 @@
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { Separator } from '$lib/components/ui/separator'
-  import type { Frequency, Snapshot } from '$lib/schemas'
+  import type { Snapshot } from '$lib/schemas'
   import { getFrequencyShortLabel } from '$lib/select-options'
-  import type { SnapshotField, SnapshotSectionId } from '$lib/snapshot-form'
+  import type { FieldFrequency, SnapshotField, SnapshotSectionId } from '$lib/snapshot-form'
   import {
     buildSnapshotSections,
     editEstimateDate,
+    frequencyOf,
     openingDate,
     snapshotFromFields,
     snapshotWithEdits,
@@ -59,10 +60,10 @@
   // Only what the user typed, keyed by field key. A field with no entry — or
   // one cleared back to empty — falls back to its seeded value.
   let edits = $state<Record<string, number | undefined>>({})
-  // The frequency each typed cash flow showed when it was typed. The date
+  // How often each typed cash flow repeated when it was typed. The date
   // decides which frequency a field shows, and a typed amount outlives a
   // re-date, so the amount keeps the unit it was typed in.
-  let typedFrequencies = $state<Record<string, Frequency | undefined>>({})
+  let typedFrequencies = $state<Record<string, FieldFrequency | undefined>>({})
   // The figures re-seeded for the date the user picked, when `seedOn` allows.
   let reseeded = $state<Snapshot | undefined>(undefined)
 
@@ -91,7 +92,7 @@
 
   function setEdit(field: SnapshotField, value: number | undefined): void {
     edits[field.key] = value
-    typedFrequencies[field.key] = value === undefined ? undefined : field.frequency
+    typedFrequencies[field.key] = value === undefined ? undefined : frequencyOf(field)
   }
 
   function reset(): void {
