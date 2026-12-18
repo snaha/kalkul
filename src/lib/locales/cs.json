@@ -326,6 +326,9 @@
           "quickUpdate": "Rychlá aktualizace",
           "dismiss": "Zavřít"
         },
+        "missingFunds": {
+          "text": "Hotovost nepokryje vaše výdaje a splátky od {date}. Nezobrazí se, dokud neaktualizujete své zůstatky."
+        },
         "netWorthCard": {
           "title": "Čisté jmění",
           "help": "Celková hodnota vašeho majetku po odečtení závazků",

@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest'
 
-import { getCurrentProfile, percentChange, withBalancesCarriedForward } from './current-values'
+import {
+  cashRunsShort,
+  getCurrentProfile,
+  percentChange,
+  withBalancesCarriedForward,
+} from './current-values'
 import { remainingInstallmentPeriods } from './plan-projection'
 import type { Profile, ProfileLiability, Transfer } from './schemas'
 
@@ -207,6 +212,58 @@ describe('getCurrentProfile', () => {
 
   test('keeps the snapshot list intact so history still resolves', () => {
     expect(getCurrentProfile(PROFILE, TODAY).snapshots).toEqual(PROFILE.snapshots)
+  })
+})
+
+describe('cash that cannot cover what was paid', () => {
+  // docs/product/projections.md: 100,000 owed at 1,000 a month, expenses of
+  // 1,000 a month, no income and 2,500 of cash, recorded on 1 September.
+  const tight: Profile = {
+    name: 'Bob',
+    email: 'b@example.com',
+    cash_amount: 2_500,
+    expenses: PROFILE.expenses?.map((e) => ({ ...e, amount: 1_000 })),
+    liabilities: [
+      {
+        id: 'l1',
+        name: 'Loan',
+        outstanding_balance: 100_000,
+        installment_frequency: 'monthly',
+        annual_rate: 0,
+        installment_amount: 1_000,
+        remaining_term: 100,
+        remaining_term_unit: 'months',
+      },
+    ],
+    snapshots: [{ date: '2026-09-01', cash_amount: 2_500 }],
+  }
+  const threeMonthsOn = new Date(2026, 11, 5)
+
+  test('says so, and the loan is still paid down on its schedule', () => {
+    expect(cashRunsShort(tight, threeMonthsOn)).toBe(true)
+    const current = getCurrentProfile(tight, threeMonthsOn)
+    expect(current.liabilities?.[0].outstanding_balance).toBe(97_000)
+    // Counted as nothing wherever a figure needs it.
+    expect(current.cash_amount).toBe(0)
+  })
+
+  test('is not said while cash covers it', () => {
+    // One month in: 30 days of 24,000 a year out of 2,500.
+    expect(cashRunsShort(tight, new Date(2026, 9, 1))).toBe(false)
+    expect(getCurrentProfile(tight, new Date(2026, 9, 1)).cash_amount).toBe(529)
+    expect(cashRunsShort({ ...tight, cash_amount: 10_000 }, threeMonthsOn)).toBe(false)
+  })
+
+  test('is not said for cash that ends at exactly nothing', () => {
+    const exact: Profile = { ...tight, liabilities: [], cash_amount: 1_000 }
+    // 1,000 a month for 365.25 / 12 days.
+    expect(getCurrentProfile(exact, new Date(2026, 9, 1)).cash_amount).toBe(14)
+    expect(cashRunsShort({ ...exact, cash_amount: 986 }, new Date(2026, 9, 1))).toBe(false)
+  })
+
+  test('is not said when nothing has elapsed or nothing was recorded', () => {
+    expect(cashRunsShort(tight, new Date(2026, 8, 1))).toBe(false)
+    expect(cashRunsShort({ ...tight, snapshots: [] }, threeMonthsOn)).toBe(false)
   })
 })
 

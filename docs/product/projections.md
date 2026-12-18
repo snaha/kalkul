@@ -521,6 +521,31 @@ between its balances and the first month it pays, and none is counted twice.
   as the year closes (`financial-independence.md`, `runway.md`), so a first
   year of a few months needs no scaling of its own.
 
+### Today's cash that cannot cover what was paid
+
+The dashboard does not stop the way a projection does, since it shows one
+day. It says the same thing in the same words.
+
+- Carried forward to today, a loan is paid on its schedule whether or not cash
+  could pay it: what is owed falls by every installment that fell due.
+- When the income, expenses, installments and transfers since the balances
+  were last recorded take cash below zero, cash has no figure. The Cash row of
+  the net worth card reads "Missing funds" in red, and an alert above the
+  cards reads "Missing funds: Cash can't cover your expenses and installments
+  since <date>. It is not shown until you update your balances.", with the
+  Quick update button. The alert takes the place of the "Last updated" notice
+  and cannot be dismissed.
+- Every other figure counts cash as 0: net worth, total assets, FI %, runway,
+  the History chart's last point and the cash Quick update suggests.
+- Cash short by less than half a unit of currency is not short.
+- Recording the balances clears it: Quick update, an edit of cash, or any
+  other edit of a balance in financial data, which records every balance as
+  carried to today and so records cash as 0. A Quick update that leaves cash
+  untouched clears it as well: the snapshot holds cash as unknown and the
+  profile's cash becomes 0 (`snapshots.md`).
+- The Current projection opens with cash at 0 and stops at the first month it
+  cannot pay, as any projection does.
+
 ### Inflation counts months
 
 A projection's today's money is the money of its start month. Prices rise by
@@ -734,6 +759,12 @@ rather than papering over it.
     in June 2026 by a plan with no cash, settles the loan from the proceeds
     and ends 2026 with 50,000 of cash. Worth 30,000, it stops in June 2026:
     "Cash can't cover House in Jun 2026".
+26. **Missing funds on the dashboard.** 100,000 is owed at 0%, repaid at 1,000
+    a month; expenses are 1,000 a month, there is no income, and 2,500 of
+    cash was recorded on 1 September 2026. On 1 October cash reads 529. On 5
+    December three installments have fallen due: the loan reads 97,000, and
+    cash has no figure. The Cash row and the alert read "Missing funds", and
+    net worth counts cash as 0.
 
 ## Open questions
 
@@ -790,6 +821,18 @@ rather than papering over it.
   held. Whether it is due in one month instead (a fixed month, or 1 January),
   and whether the year of a purchase or a sale pays a part, is not decided
   (#491).
+- Missing funds on the dashboard was decided on 2026-12-18 for the MVP and may
+  be revoked later (`docs/decisions.md`).
+- An edit of another balance in financial data (an investment's, a loan's)
+  while cash is short records cash as 0, a figure the user never stated, and
+  clears Missing funds. A Quick update that leaves cash untouched sets the
+  profile's cash to 0 the same way. Whether only a cash figure the user gives
+  should clear it is not decided.
+- A loan paid off since the balances were recorded keeps charging cash its
+  installments up to today (#374). Missing funds can therefore show where the
+  loan's schedule took less than cash held: 5,000 of cash and one last
+  installment of 1,000, recorded two years ago, reads Missing funds.
+- The Missing funds alert and Cash row on the dashboard have no Figma frame.
 
 ## Where this lives in the code
 
@@ -824,6 +867,10 @@ rather than papering over it.
   `error` it stopped at; `src/lib/missing-funds.ts` words it,
   `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
   `src/lib/projection-bars.ts` gives the chart its empty years.
+- `cashRunsShort` in `src/lib/current-values.ts` says when today's cash ran
+  short. The dashboard's alert is
+  `src/routes/(app)/missing-funds-alert.svelte`, and the Cash row is in
+  `src/routes/(app)/net-worth-card.svelte`.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.
