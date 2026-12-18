@@ -91,6 +91,11 @@
     formatNumber: (n: number) => string
     /** Formats the financed remainder in the down-payment hint. */
     formatCurrency: (n: number) => string
+    /**
+     * Shown in place of the Pay-off row when another loan of the projection
+     * repays this asset's loan and so sets its pay-off.
+     */
+    repaidBy?: string
   }
 
   let {
@@ -103,6 +108,7 @@
     birthDateSet = true,
     formatNumber,
     formatCurrency,
+    repaidBy,
   }: Props = $props()
 
   let paymentMethodItems = $derived(getPaymentMethodItems($_))
@@ -226,7 +232,13 @@
     />
   {/if}
 
-  {#if range}
+  {#if range && repaidBy}
+    <!-- No Figma frame: the loan that repays this one sets its pay-off. -->
+    <div class="flex flex-col gap-2">
+      <Label>{$_('page.plan.payOff')}</Label>
+      <p class="flex min-h-8 items-center text-sm">{repaidBy}</p>
+    </div>
+  {:else if range}
     <!-- No Figma frame: the liability dialog's Pay-off row (1366/1383), for
          paying the loan off while the asset is kept, as when it is refinanced. -->
     <div class="flex items-end gap-2">
@@ -412,13 +424,14 @@
 
     <!-- Open while the loan has neither a term nor an installment (Save
          waits for one of them), and when it holds a pay-off date or a loan
-         start. -->
+         start, or another loan repays it. -->
     <FormSection
       icon={HandCoins}
       title={$_('page.plan.financingDetails')}
       open={(!item.installment_amount && !item.remaining_term) ||
         (item.pay_off !== undefined && item.pay_off !== 'at_term') ||
-        item.taken_out_year !== undefined}
+        item.taken_out_year !== undefined ||
+        repaidBy !== undefined}
     >
       {@render financingRows()}
     </FormSection>

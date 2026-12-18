@@ -43,6 +43,9 @@ four are one calculation.
   1,000,000 of cash and an expense of 1,000 a month starting in January 2027,
   the dashboard reads FI 333 % while the projection's 2025 and 2026 read a
   dash.
+- In a projection, a loan that repaid a secured loan is secured by the same
+  asset (`projections.md`, "A loan may repay other loans"): its installments
+  are outflows while it is owed, and its balance is not subtracted.
 - The withdrawal rate is above 0 and at most 100. The schema rejects anything
   else and the dialog disables Apply.
 - The rate is a flat optional field on the profile, the shape the runway

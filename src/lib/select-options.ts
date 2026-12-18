@@ -6,6 +6,7 @@ import {
   type InterestType,
   type LiabilityPayOff,
   type RemainingTermUnit,
+  type RepaysPrincipal,
   type TangibleAssetStatus,
   type ValueOverTime,
   compoundingFrequencySchema,
@@ -14,6 +15,7 @@ import {
   interestTypeSchema,
   liabilityPayOffSchema,
   remainingTermUnitSchema,
+  repaysPrincipalSchema,
   tangibleAssetStatusSchema,
   valueOverTimeSchema,
 } from '$lib/schemas'
@@ -49,6 +51,14 @@ export function getLiabilityPayOffItems($_: Translator): SelectFieldItem<Liabili
     at_specific_date: $_('page.plan.payOffAtSpecificDate'),
   } satisfies Record<LiabilityPayOff, string>
   return liabilityPayOffSchema.options.map((value) => ({ value, label: labels[value] }))
+}
+
+export function getRepaysPrincipalItems($_: Translator): SelectFieldItem<RepaysPrincipal>[] {
+  const labels = {
+    what_is_owed: $_('page.plan.repaysPrincipalOwed'),
+    specific_amount: $_('page.plan.repaysPrincipalSpecific'),
+  } satisfies Record<RepaysPrincipal, string>
+  return repaysPrincipalSchema.options.map((value) => ({ value, label: labels[value] }))
 }
 
 /** "m" for monthly, "3m" for every 3 months: the unit after "EUR/". */

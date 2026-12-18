@@ -14,7 +14,13 @@
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
-  import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
+  import {
+    isImportedPlanItem,
+    loansRepaying,
+    removePlanItem,
+    saveEditedPlanItem,
+  } from '$lib/plan-items'
+  import { loanRepayment, planLoanLinks } from '$lib/plan-projection'
   import { planRangeOf, planYearOptions, timingWithinPlan } from '$lib/plan-range'
   import type {
     CashFlowStart,
@@ -24,6 +30,7 @@
     LiabilityPayOff,
     ProfileLiability,
     RemainingTermUnit,
+    RepaysPrincipal,
   } from '$lib/schemas'
   import { timingComplete } from '$lib/schemas'
   import {
@@ -32,6 +39,7 @@
     getInterestTypeItems,
     getLiabilityPayOffItems,
     getRemainingTermUnitItems,
+    getRepaysPrincipalItems,
   } from '$lib/select-options'
   import { appStore } from '$lib/stores/app.svelte'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
@@ -45,6 +53,8 @@
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
   import LocalOverrideNotice from './local-override-notice.svelte'
+  import RepaidLoanDeleteDialog from './repaid-loan-delete-dialog.svelte'
+  import RepaysField from './repays-field.svelte'
 
   interface Props {
     open: boolean
@@ -84,6 +94,9 @@
     taken_out_month: number | undefined
     interest_type: InterestType
     compounding_frequency: CompoundingFrequency | undefined
+    // A loan the plan takes on only: the loans it pays off when it starts.
+    repays_ids: string[]
+    repays_principal: RepaysPrincipal
   }
 
   function blankForm(): FormState {
@@ -110,6 +123,8 @@
       taken_out_month: undefined,
       interest_type: 'simple',
       compounding_frequency: undefined,
+      repays_ids: [],
+      repays_principal: 'what_is_owed',
     }
   }
 
@@ -138,6 +153,8 @@
     // compound, otherwise simple is the exact equivalent.
     f.interest_type = src.interest_type ?? (src.compounding_frequency ? 'compound' : 'simple')
     f.compounding_frequency = src.compounding_frequency
+    f.repays_ids = src.repays_ids ?? []
+    f.repays_principal = src.repays_principal ?? 'what_is_owed'
     return f
   }
 
@@ -169,6 +186,21 @@
       ...(imported ? storedLoanStart(f) : {}),
       interest_type: f.interest_type,
       compounding_frequency: f.interest_type === 'compound' ? f.compounding_frequency : undefined,
+      // While the principal follows what is owed, the side of Installment ⇄
+      // Term the user last edited is the one the loan keeps.
+      ...(!imported && f.repays_ids.length > 0
+        ? {
+            repays_ids: f.repays_ids,
+            repays_principal:
+              f.repays_principal === 'specific_amount' ? f.repays_principal : undefined,
+            repays_keeps:
+              f.repays_principal === 'specific_amount'
+                ? undefined
+                : derivedFrom === 'amount'
+                  ? ('installment' as const)
+                  : ('term' as const),
+          }
+        : { repays_ids: undefined, repays_principal: undefined, repays_keeps: undefined }),
     }
   }
 
@@ -177,7 +209,7 @@
   $effect(() => {
     if (open && !wasOpen) {
       form = seedForm(initial)
-      derivedFrom = 'term'
+      derivedFrom = initial?.repays_keeps === 'installment' ? 'amount' : 'term'
     }
     wasOpen = open
   })
@@ -219,8 +251,55 @@
     rederiveFromAnchor()
   }
 
+  // The loans this one may repay: every other loan of the plan, a financed
+  // asset standing for the loan behind it. One that another loan already
+  // repays, or that repays this one, cannot be picked.
+  let repaysItems = $derived.by(() => {
+    const taken = (id: string) =>
+      plan.liabilities.some((l) => l.id !== form.id && l.repays_ids?.includes(id))
+    const repaysThis = (id: string, seen: string[] = []): boolean => {
+      if (seen.includes(id)) return false
+      const ids = plan.liabilities.find((l) => l.id === id)?.repays_ids ?? []
+      return ids.includes(form.id) || ids.some((next) => repaysThis(next, [...seen, id]))
+    }
+    return [
+      ...plan.liabilities
+        .filter((l) => l.id !== form.id)
+        .map((l) => ({ value: l.id, label: l.name, disabled: taken(l.id) || repaysThis(l.id) })),
+      ...plan.tangible_assets
+        .filter((a) => a.status === 'financed')
+        .map((a) => ({ value: a.id, label: a.name, disabled: taken(a.id) })),
+    ]
+  })
+  let repaysPrincipalItems = $derived(getRepaysPrincipalItems($_))
+  const repays = $derived(!imported && form.repays_ids.length > 0)
+  const follows = $derived(repays && form.repays_principal === 'what_is_owed')
+  // What the loans it repays owe in the month it starts, as the projection
+  // will work it out once this is saved.
+  const repayment = $derived(
+    repays
+      ? loanRepayment(projectLiability(form), plan.toJSON(), appStore.profile.toJSON())
+      : undefined,
+  )
+  const monthLabel = (at: { year: number; month: number }) =>
+    `${months[at.month - 1].label} ${at.year}`
+  $effect(() => {
+    if (!follows || repayment === undefined) return
+    if ((form.outstanding_balance ?? 0) === repayment.principal) return
+    form.outstanding_balance = repayment.principal > 0 ? repayment.principal : undefined
+    rederiveFromAnchor()
+  })
+
+  // The loan that repays this one, and so sets its pay-off.
+  const repaidBy = $derived(
+    initial === undefined
+      ? undefined
+      : planLoanLinks(plan.toJSON(), appStore.profile.toJSON()).repaidBy.get(initial.id),
+  )
+
   const canSave = $derived(
-    (form.outstanding_balance ?? 0) > 0 &&
+    // A principal that follows may read nothing owed yet, while the dates are set up.
+    (follows || (form.outstanding_balance ?? 0) > 0) &&
       timingComplete(form.start, form.start_year, form.start_month, form.start_age) &&
       timingWithinPlan(range, 'start', form.start, form.start_year, form.start_age) &&
       (form.pay_off !== 'at_specific_date' ||
@@ -241,61 +320,87 @@
     close()
   }
 
+  // Deleting a loan another loan repays asks what becomes of that loan.
+  let repaying = $derived(loansRepaying(plan, form.id))
+  let deleteChoiceOpen = $state(false)
+
   function remove(): void {
+    if (repaying.length > 0) {
+      deleteChoiceOpen = true
+      return
+    }
     if (!window.confirm($_('page.plan.deleteLiabilityConfirm'))) return
     removePlanItem(listKey, form.id, plan)
+    close()
+  }
+
+  function removeRepaid(then: 'remove' | 'keep'): void {
+    removePlanItem(listKey, form.id, plan, { then, profile: appStore.profile.toJSON() })
+    deleteChoiceOpen = false
     close()
   }
 </script>
 
 {#snippet advancedRows()}
   <!-- Pay-off -->
-  <div class="flex items-end gap-2">
-    <div class="flex flex-1 flex-col gap-2">
-      <Label for="{uid}-payOff">{$_('page.plan.payOff')}</Label>
-      <SelectField
-        id="{uid}-payOff"
-        value={form.pay_off}
-        items={payOffItems}
-        onValueChange={(v) => {
-          if (v) form.pay_off = v
-        }}
-      />
+  {#if repaidBy}
+    <!-- No Figma frame: the loan that repays this one sets its pay-off. -->
+    <div class="flex flex-col gap-2">
+      <Label>{$_('page.plan.payOff')}</Label>
+      <p class="flex min-h-8 items-center text-sm">
+        {$_('page.plan.repaidBy', {
+          values: { month: monthLabel(repaidBy), name: repaidBy.name },
+        })}
+      </p>
     </div>
-    {#if form.pay_off === 'at_specific_date'}
-      <div class="flex flex-1 items-center gap-2">
+  {:else}
+    <div class="flex items-end gap-2">
+      <div class="flex flex-1 flex-col gap-2">
+        <Label for="{uid}-payOff">{$_('page.plan.payOff')}</Label>
         <SelectField
-          class="max-w-24"
-          placeholder={$_('page.setup.aboutYou.selectYear')}
-          aria-label={$_('page.setup.aboutYou.selectYear')}
-          value={form.pay_off_year !== undefined ? String(form.pay_off_year) : ''}
-          items={yearItems}
+          id="{uid}-payOff"
+          value={form.pay_off}
+          items={payOffItems}
           onValueChange={(v) => {
-            if (v) form.pay_off_year = Number(v)
+            if (v) form.pay_off = v
           }}
         />
-        <SelectField
-          placeholder={$_('page.setup.aboutYou.selectMonth')}
-          aria-label={$_('page.setup.aboutYou.selectMonth')}
-          value={form.pay_off_month !== undefined ? monthToOption(form.pay_off_month) : ''}
-          items={months}
-          onValueChange={(v) => {
-            if (v) form.pay_off_month = optionToMonth(v)
-          }}
-        />
-        <HelpTooltip text={$_('page.plan.payOffDescription')} />
       </div>
-      {#if !timingWithinPlan(range, 'end', 'at_specific_date', form.pay_off_year, undefined)}
-        <p class="text-xs text-destructive">
-          {$_('validation.end_before_plan', { values: { start: String(range.startYear) } })}
+      {#if form.pay_off === 'at_specific_date'}
+        <div class="flex flex-1 items-center gap-2">
+          <SelectField
+            class="max-w-24"
+            placeholder={$_('page.setup.aboutYou.selectYear')}
+            aria-label={$_('page.setup.aboutYou.selectYear')}
+            value={form.pay_off_year !== undefined ? String(form.pay_off_year) : ''}
+            items={yearItems}
+            onValueChange={(v) => {
+              if (v) form.pay_off_year = Number(v)
+            }}
+          />
+          <SelectField
+            placeholder={$_('page.setup.aboutYou.selectMonth')}
+            aria-label={$_('page.setup.aboutYou.selectMonth')}
+            value={form.pay_off_month !== undefined ? monthToOption(form.pay_off_month) : ''}
+            items={months}
+            onValueChange={(v) => {
+              if (v) form.pay_off_month = optionToMonth(v)
+            }}
+          />
+          <HelpTooltip text={$_('page.plan.payOffDescription')} />
+        </div>
+        {#if !timingWithinPlan(range, 'end', 'at_specific_date', form.pay_off_year, undefined)}
+          <p class="text-xs text-destructive">
+            {$_('validation.end_before_plan', { values: { start: String(range.startYear) } })}
+          </p>
+        {/if}
+      {:else}
+        <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
+          {$_('page.plan.payOffDescription')}
         </p>
       {/if}
-    {:else}
-      <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
-        {$_('page.plan.payOffDescription')}
-      </p>
-    {/if}
-  </div>
+    </div>
+  {/if}
 
   <!-- Interest type | Compounding frequency -->
   <div class="flex items-end gap-2">
@@ -380,25 +485,82 @@
       />
     </div>
 
+    {#if repaysItems.length > 0}
+      <RepaysField id="{uid}-repays" bind:value={form.repays_ids} items={repaysItems} />
+    {/if}
+
     <!-- Principal -->
-    <div class="flex items-end gap-2">
-      <div class="flex flex-1 flex-col gap-2">
-        <Label for="{uid}-principal">{$_('page.plan.principal')}</Label>
-        <SuffixedInput
-          id="{uid}-principal"
-          value={form.outstanding_balance}
-          suffix={currencyLabel}
-          formatNumber={appStore.formatNumber}
-          onValueChange={(v) => {
-            form.outstanding_balance = v
-            onLoanInputChange()
-          }}
-        />
+    {#if repays}
+      <!-- No Figma frame: what is owed on the loans it repays, or a typed
+           amount: less leaves cash to pay the rest, more is left in cash. -->
+      <div class="flex flex-col gap-2">
+        <div class="flex items-end gap-2">
+          <div class="flex flex-1 flex-col gap-2">
+            <Label for="{uid}-principalKind">{$_('page.plan.principal')}</Label>
+            <SelectField
+              id="{uid}-principalKind"
+              value={form.repays_principal}
+              items={repaysPrincipalItems}
+              onValueChange={(v) => {
+                if (v) form.repays_principal = v
+              }}
+            />
+          </div>
+          <div class="flex flex-1 flex-col gap-2">
+            <SuffixedInput
+              id="{uid}-principal"
+              aria-label={$_('page.plan.principal')}
+              value={form.outstanding_balance}
+              suffix={currencyLabel}
+              disabled={follows}
+              formatNumber={appStore.formatNumber}
+              onValueChange={(v) => {
+                form.outstanding_balance = v
+                onLoanInputChange()
+              }}
+            />
+          </div>
+        </div>
+        {#if repayment}
+          {@const names = repaysItems
+            .filter((item) => form.repays_ids.includes(item.value))
+            .map((item) => item.label)
+            .join(', ')}
+          <p class={['text-xs', repayment.owed > 0 ? 'text-muted-foreground' : 'text-destructive']}>
+            {repayment.owed > 0
+              ? $_('page.plan.repaysOwed', {
+                  values: {
+                    amount: appStore.formatCurrencyCode(repayment.owed),
+                    names,
+                    month: monthLabel(repayment),
+                  },
+                })
+              : $_('page.plan.repaysNothingOwed', {
+                  values: { names, month: monthLabel(repayment) },
+                })}
+          </p>
+        {/if}
       </div>
-      <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
-        {$_('page.plan.principalDescription')}
-      </p>
-    </div>
+    {:else}
+      <div class="flex items-end gap-2">
+        <div class="flex flex-1 flex-col gap-2">
+          <Label for="{uid}-principal">{$_('page.plan.principal')}</Label>
+          <SuffixedInput
+            id="{uid}-principal"
+            value={form.outstanding_balance}
+            suffix={currencyLabel}
+            formatNumber={appStore.formatNumber}
+            onValueChange={(v) => {
+              form.outstanding_balance = v
+              onLoanInputChange()
+            }}
+          />
+        </div>
+        <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
+          {$_('page.plan.principalDescription')}
+        </p>
+      </div>
+    {/if}
     <!-- Start -->
     <DateAgeSelector
       mode="start"
@@ -504,8 +666,16 @@
   <FormSection
     icon={FileText}
     title={$_('page.plan.payOffAndInterest')}
-    open={form.pay_off !== 'at_term' || form.interest_type !== 'simple'}
+    open={form.pay_off !== 'at_term' || form.interest_type !== 'simple' || repaidBy !== undefined}
   >
     {@render advancedRows()}
   </FormSection>
 </ItemEditDialogShell>
+
+<RepaidLoanDeleteDialog
+  bind:open={deleteChoiceOpen}
+  name={form.name}
+  {repaying}
+  onRemove={() => removeRepaid('remove')}
+  onKeep={() => removeRepaid('keep')}
+/>
