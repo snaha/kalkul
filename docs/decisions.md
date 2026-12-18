@@ -162,6 +162,80 @@ months are read (#456).
 purchase, sale or loan timed by age is still a whole-year event" in the
 2026-11-25 entry on ages.
 
+## 2026-11-27 A recurring flow repeats every N months or years
+
+**Context.** A recurring income, expense or transfer had a Frequency select
+with three values: weekly, monthly, yearly. A quarterly or a two-yearly
+payment had to be converted by hand (#498).
+
+**Decision.** "Repeat every" takes a count and a unit, months or years. The
+count is stored as `repeat_every` beside the existing `frequency`, which is
+now the unit; an absent count is 1, so stored data is unchanged. Weeks are no
+longer offered. A flow already stored as weekly keeps "weeks" as its unit
+until the user picks another, so no stored amount is rewritten. The unit
+after an amount carries the count ("EUR/3m"). A snapshot records the count
+with the frequency. The projection still spreads a flow's yearly total evenly
+over the months; paying it on its own cadence is #490.
+
+**Why.** Months and years with a count cover every real cadence the three
+fixed values could not, in one control.
+
+## 2026-11-27 Property tax is a yearly amount, not a rate
+
+**Context.** A tangible asset's property tax was `property_tax_rate`, a
+percentage of the asset's value. Property tax in the countries we target is
+assessed on a cadastral or assessed value, so a percentage of the price can be
+far from the real bill, which the owner knows (#503, #491).
+
+**Decision.** The user enters the yearly amount (`property_tax`), in financial
+data and in a projection, for a financed or a fully owned asset. The
+projection pays that amount as entered, neither inflated nor following the
+asset's value. When it is paid does not change: every year the asset is held.
+Stored data with a rate is converted to the amount the rate came to.
+Supersedes the percentage.
+
+**Why.** People know their bill; a rate made them work backwards to a number
+that was then wrong as soon as the asset's value moved.
+
+## 2026-11-27 A financial-data card opens from its header and keeps less-used fields in sections
+
+**Context.** A card in financial data (and in the initial setup, which uses the
+same cards) had its open/close chevrons as a button at the left, renamed the
+item by a click on its title or a pencil button, and revealed its less-used
+fields with an "Advanced options" entry in the card's menu (#501).
+
+**Decision.** The whole header opens and closes the card, with the chevrons as
+an icon at its right. An open card has one "..." menu (Duplicate, Delete) and
+a Label field as its first field, which is how the item is renamed. The
+less-used fields are always there, in the same collapsible sections the
+projection dialogs use: Fees on an investment, Financing details and Value &
+tax on a tangible asset, Interest on a liability. A section starts open when
+it holds a value that is not the default; Financing details is open whenever
+the asset is financed. Supersedes the click-to-rename title and the "Advanced
+options" menu entry.
+
+**Why.** The same way to open, rename and reach the less-used fields in
+financial data as in a projection's dialogs and the sidebar.
+
+## 2026-11-27 An entry fee is Fixed or Percentage, like an exit fee
+
+**Context.** An investment's entry fee was a percentage with a payment type:
+Upfront took it off each deposit, Ongoing took it off the yearly growth
+instead, and 40 / 60 split it between the two. The exit fee beside it was a
+plain Fixed or Percentage (#500).
+
+**Decision.** The entry fee has the same two types as the exit fee. Fixed, the
+default, takes an amount off a deposit; Percentage takes a share of it. How
+often a fixed fee is due on a recurring transfer is not part of this decision:
+the engine charges it in each month the transfer runs, and the question is
+open in `docs/product/projections.md`. No
+entry fee is taken off the growth any more, which is the TER's job. Stored
+data with an old payment type is read as Percentage. Supersedes the three
+payment types.
+
+**Why.** One model for both fees that says what a deposit costs. Ongoing was a
+second TER under another name, and 40 / 60 a split few users could place.
+
 ## 2026-11-27 An added item's less-used fields are sections, not a switch
 
 **Context.** An imported asset or liability kept its less-used fields in
@@ -181,6 +255,43 @@ the amount moves right under the name, before the schedule and the start
 **Why.** One way to reach the fields in every dialog, each group under its own
 title, and nothing the user set is hidden when the item is opened again. The
 amount is what the user comes to enter, so it comes first.
+
+## 2026-11-26 FI % and runway are one calculation each, on investable net worth
+
+**Context.** The same figure was "Current portfolio value" in the FI dialog
+and "FIRE portfolio" in a projection's right sidebar. FI % divided by
+different outflows on the two: the dashboard by the recurring flows
+annualized, the sidebar by whatever the year paid, one-time expenses and loan
+pay-offs included. The runway was a drawdown on the dashboard and a ratio in
+the sidebar (#462). And a loan not secured by an asset was counted twice in
+FI %: its balance came off the numerator and its installments went into the
+outflows. A survey of FIRE blogs, calculators and tracking apps (2026-11-26)
+found "investable net worth" in use for this figure, no use of "portfolio
+value" for a figure net of debt, and no source that counts a loan on both
+sides.
+
+**Decision.** The figure is "Investable net worth" everywhere. FI % is the
+investable net worth over the yearly outflow level × 100 / the withdrawal
+rate, where the level is the recurring expenses, property tax and the
+installments of loans secured by an asset; the installments of other loans
+are left out. Runway is the drawdown everywhere, and it pays property tax like an expense,
+as the savings rate now does. A projection year computes
+both as the dashboard would on the year's closing balances and the flows
+still running as it closes, with the withdrawal rate and the runway settings
+saved on the dashboard.
+
+**Why.** One name and one calculation mean the dashboard and a projection
+give the same answer for the same balances and flows, and a year's FI % no
+longer jumps because of a one-time purchase or a loan's pay-off. Property tax recurs like an expense, so it
+belongs in the level. A mortgage's installments stay in the level; whether to
+carry a mortgage by its balance instead is left open in
+`docs/product/financial-independence.md`.
+
+**Supersedes.** The 2026-11-19 names ("portfolio value" in the UI,
+"investable net worth" in the code) and the 2026-11-20 label "FIRE
+portfolio"; the part of the 2026-11-05 runway decision that kept a ratio for
+projections; and the 2026-11-26 scaling of a partial first year's outflows,
+which the yearly level makes unnecessary. Closes #462 and #469.
 
 ## 2026-11-26 A transfer's tax is on the gain above the cost basis, by average cost
 
@@ -414,6 +525,51 @@ cash and investments alone.
 
 **Supersedes.** The open question in `financial-independence.md` on whether a
 mortgage counts against the portfolio value.
+
+## 2026-11-17 Saving the newest snapshot writes its cash flows onto the profile
+
+**Context.** #286: the snapshot dialog let the user correct an income or
+expense, but saving only recorded it on the snapshot, so the History table
+moved while the dashboard and projections kept the old figure. Editing the
+newest row had the mirror problem: it opened at the flows it recorded, which
+lag the profile's whenever a flow changed in Financial data, since that
+records no snapshot. #228 had made every snapshot save leave the profile's
+flows alone, because writing them back undid such a raise.
+
+**Decision.** A row that will be the newest once saved opens its cash flows at
+the profile's figures, and saving it records them and writes them onto the
+profile. Every other row opens at, and saves, what it recorded, and leaves the
+profile alone. Deleting a snapshot never touches the profile's flows. So the
+newest snapshot's cash flows are the profile's as of the last save, not
+history: a June row saved after a raise records the raise, and one saved after
+a rent increase records the new rent and moves its Financial independence.
+
+Two narrower write-backs were tried in the PR and dropped. Writing back the
+flows that differ from the previous newest snapshot let Duplicate or a re-dated
+older row put an old salary back over a raise. Writing back only the flows that
+differ from what the dialog opened at fixed that, but such a row then became
+the newest while still recording the old salary, and the newest row re-dated
+behind another kept today's flows under its old date.
+
+**Why.** A field whose save writes onto the profile has to show the value it
+will overwrite. Opened at what June recorded, its salary field would let the
+user correct 4,000 to 4,500 without seeing that the profile is at 5,000, and
+the raise would be lost. Opening at the profile's figures also makes an
+untouched field mean "keep what runs now" on every path to the newest date.
+The cost is that the newest row is not history: it shows what it recorded until
+it is next saved, and then takes the profile's flows even when the save only
+corrected another figure. Keeping the newest row as history, opening at what it
+recorded and writing back only typed fields, stays an open question in
+`docs/product/snapshots.md`.
+
+**Supersedes.** #228's rule that saving a snapshot never writes the profile's
+cash flows. Deleting one still does not. It also narrows two rules to rows that
+are not saved as the newest: "A snapshot's unrecorded cash flows stay
+unrecorded" (2026-11-05), since the newest row's flows open at the profile's
+figures and are recorded on any save, and "an edit saves only what was typed"
+(2026-11-12), since an edit of the newest row saves every cash flow. Saving
+only the typed ones would leave the row recording a figure the dialog did not
+show, and that figure would be written over the profile's.
 
 ## 2026-11-16 An investment has no Exit field
 

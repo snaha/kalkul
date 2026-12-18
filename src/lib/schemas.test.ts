@@ -164,6 +164,22 @@ const sameYearInverted: TemporalFields = {
   end_month: 3,
 }
 
+describe('repeat_every on a recurring cash flow', () => {
+  it.each([
+    [1, true],
+    [3, true],
+    [0, false],
+    [1.5, false],
+    [-2, false],
+  ])('%s is valid: %s', (repeat_every, expected) => {
+    expect(incomeSchema.safeParse({ ...baseIncome, repeat_every }).success).toBe(expected)
+    expect(expenseSchema.safeParse({ ...baseExpense, repeat_every }).success).toBe(expected)
+    expect(transferSchema.safeParse({ ...baseTransfer, repeat_every }).success).toBe(expected)
+    const incomes = [{ id: 'i1', amount: 1, frequency: 'monthly', repeat_every }]
+    expect(snapshotSchema.safeParse({ date: '2026-07-02', incomes }).success).toBe(expected)
+  })
+})
+
 describe('cash flow month order validation', () => {
   it('rejects an income with start month after end month in the same year', () => {
     const result = incomeSchema.safeParse({ ...baseIncome, ...sameYearInverted })
@@ -290,6 +306,56 @@ describe('profileSchema birth date', () => {
       if (!result.success)
         expect(result.error.issues.map((i) => i.path)).toContainEqual(['birth_date'])
     }
+  })
+})
+
+describe('repairStoredData: entry fee types from before Fixed / Percentage', () => {
+  it('reads an old payment type as a percentage, in a profile, a plan and its base', () => {
+    const fund = (type: string) => ({
+      id: 'i1',
+      name: 'Fund',
+      balance: 0,
+      apy: 5,
+      entry_fee: 2,
+      entry_fee_type: type,
+    })
+    const stored = {
+      profile: { investments: [fund('upfront')] },
+      portfolios: [
+        { investments: [fund('forty-sixty')], base: { investments: [fund('ongoing')] } },
+      ],
+    }
+    repairStoredData(stored)
+    expect(stored.profile.investments[0].entry_fee_type).toBe('percentage')
+    expect(stored.portfolios[0].investments[0].entry_fee_type).toBe('percentage')
+    expect(stored.portfolios[0].base.investments[0].entry_fee_type).toBe('percentage')
+  })
+})
+
+describe('repairStoredData: property tax stored as a rate', () => {
+  it('becomes the yearly amount that rate was, in a profile, a plan and its base', () => {
+    const house = (): Record<string, unknown> => ({
+      id: 't1',
+      name: 'House',
+      value: 200_000,
+      status: 'fully_owned',
+      property_tax_rate: 0.5,
+    })
+    const stored = {
+      profile: { tangible_assets: [house()] },
+      portfolios: [{ tangible_assets: [house()], base: { tangible_assets: [house()] } }],
+    }
+    repairStoredData(stored)
+    const expected = {
+      id: 't1',
+      name: 'House',
+      value: 200_000,
+      status: 'fully_owned',
+      property_tax: 1000,
+    }
+    expect(stored.profile.tangible_assets[0]).toEqual(expected)
+    expect(stored.portfolios[0].tangible_assets[0]).toEqual(expected)
+    expect(stored.portfolios[0].base.tangible_assets[0]).toEqual(expected)
   })
 })
 
@@ -452,6 +518,14 @@ describe('planned timing refinement', () => {
       }).success,
     ).toBe(true)
     expect(profileTangibleAssetSchema.safeParse(asset).success).toBe(true)
+  })
+
+  it('rejects a negative property tax, which would pay cash in', () => {
+    const house = { id: 't1', name: 'House', value: 1000, status: 'fully_owned' }
+    expect(profileTangibleAssetSchema.safeParse({ ...house, property_tax: -20 }).success).toBe(
+      false,
+    )
+    expect(profileTangibleAssetSchema.safeParse({ ...house, property_tax: 0 }).success).toBe(true)
   })
 })
 
@@ -972,7 +1046,7 @@ describe('storedDataSchema golden fixture', () => {
             apy: 7,
             ter: 0.2,
             entry_fee: 1,
-            entry_fee_type: 'forty-sixty',
+            entry_fee_type: 'fixed',
             exit_fee: 0.5,
             exit_fee_type: 'percentage',
           },
@@ -992,7 +1066,7 @@ describe('storedDataSchema golden fixture', () => {
             compounding_frequency: 'monthly',
             value_over_time: 'appreciate',
             value_rate: 1.5,
-            property_tax_rate: 0.2,
+            property_tax: 900,
           },
           { id: 'asset-2', name: 'Car', value: 250_000, status: 'fully_owned' },
         ],
@@ -1093,7 +1167,7 @@ describe('storedDataSchema golden fixture', () => {
               sale_age: 70,
               value_over_time: 'appreciate',
               value_rate: 1.5,
-              property_tax_rate: 0.2,
+              property_tax: 900,
             },
           ],
           incomes: [
@@ -1145,7 +1219,7 @@ describe('storedDataSchema golden fixture', () => {
       compounding_frequency: 'monthly',
       value_over_time: 'appreciate',
       value_rate: 1.5,
-      property_tax_rate: 0.2,
+      property_tax: 900,
     })
     expect(result.data?.portfolios[0].tangible_assets?.[0]).toMatchObject({
       purchase: 'at_specific_date',

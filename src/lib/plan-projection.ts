@@ -1,6 +1,9 @@
 import Decimal from 'decimal.js'
 
 import { DECIMAL_0, DECIMAL_1 } from '$lib/@snaha/kalkul-maths'
+// `runway.ts` imports this module's loan helpers in turn; both sides only call
+// each other inside functions, so the cycle is safe.
+import { type RunwayInputs, runwaySettingsOf, runwayYearsOf } from '$lib/runway'
 import { DEFAULT_FI_WITHDRAWAL_RATE } from '$lib/schemas'
 import type {
   CashFlowEnd,
@@ -87,9 +90,9 @@ export interface YearlyProjection {
   propertyTaxByItem: YearlyProjectionItem[]
   installmentsByItem: YearlyProjectionItem[]
   totalInstallments: number
-  // What each investment loses to fees in the year: the TER and ongoing entry
-  // fee taken off its growth, plus the upfront entry fee on what is paid in and
-  // the exit fee on what is taken out, planned buys and sells included.
+  // What each investment loses to fees in the year: the TER taken off its
+  // growth, plus the entry fee on what is paid in and the exit fee on what is
+  // taken out, planned buys and sells included.
   investmentFeesByItem: YearlyProjectionItem[]
   // The tax each of the plan's own transfers deducts in the year.
   transferTaxByItem: YearlyProjectionItem[]
@@ -102,20 +105,22 @@ export interface YearlyProjection {
   // planned buy and sell of an asset are not transfers the user entered and
   // stay out.
   transfersByItem: YearlyProjectionItem[]
-  // Portfolio value, also called investable net worth: cash plus investments
-  // minus the loans not secured by an asset (docs/product/net-worth.md). It is
-  // what `fiPercent` and `runwayYears` are measured on.
-  portfolioValue: number
-  // Progress toward financial independence in this year: investable wealth
-  // (cash + investments − standalone liabilities outstanding) as a percent of
-  // the FI number: this year's outflows (living expenses + loan installments)
-  // × 100 / the profile's withdrawal rate, 25× at the default 4%. The plan's
-  // first year counts its months' outflows scaled to twelve months.
-  // Undefined in years with zero outflows, where the ratio is meaningless.
+  // Investable net worth: cash plus investments minus the loans not secured
+  // by an asset (docs/product/net-worth.md). It is what `fiPercent` is
+  // measured on.
+  investableNetWorth: number
+  // Progress toward financial independence as the year closes: investable net
+  // worth as a percent of the FI number, the yearly outflow level × 100 / the
+  // profile's withdrawal rate, 25× at the default 4%. The outflow level is the
+  // recurring expenses running when the year closes, property tax and the
+  // installments of loans secured by an asset, as on the dashboard
+  // (docs/product/financial-independence.md). Undefined without outflows.
   fiPercent?: number
-  // Years this year's investable wealth could cover this year's outflow
-  // level. Undefined in years with zero outflows.
-  runwayYears?: number
+  // How long the year's closing balances last: the dashboard's drawdown
+  // (docs/product/runway.md) on the profile's runway settings. `Infinity` when
+  // the money never runs out, undefined when there is nothing to pay.
+  // Computed when first read.
+  readonly runwayYears?: number
   // IDs of transfers that were skipped this year because the source did not
   // hold enough balance to cover the move. Used by the sidebar to surface
   // unmet cash flows. Empty in healthy years.
@@ -193,12 +198,13 @@ function liabilityPayOffYear(liability: ProfileLiability): number | undefined {
 }
 
 /**
- * A per-period amount as a yearly one. Exported so the dashboard totals in
+ * A per-period amount as a yearly one. A flow that repeats every `every`
+ * periods ("every 3 months") is paid that many times less often. Exported so the dashboard totals in
  * `financial-totals.ts` annualize exactly like the projection does instead of
  * keeping their own copy of the periods-per-year table.
  */
-export function annualizedAmount(amount: Decimal, frequency: Frequency): Decimal {
-  return amount.mul(FLOW_PERIODS_PER_YEAR[frequency])
+export function annualizedAmount(amount: Decimal, frequency: Frequency, every = 1): Decimal {
+  return amount.mul(FLOW_PERIODS_PER_YEAR[frequency]).div(every)
 }
 
 function activeMonthFraction(
@@ -368,6 +374,8 @@ interface LiabilitySchedule {
   outstandingByYear: Map<number, Decimal>
   /** What is paid in each month, by `monthIndex`; absent when nothing. */
   paidByMonth: Map<number, Decimal>
+  /** Scheduled installments left as each year closes. */
+  periodsLeftByYear: Map<number, number>
 }
 
 // Number of times per year interest is added to the balance when the user
@@ -564,6 +572,7 @@ function simulateLiability(
 
   const outstandingByYear = new Map<number, Decimal>()
   const paidByMonth = new Map<number, Decimal>()
+  const periodsLeftByYear = new Map<number, number>()
 
   for (let at = fromAt; at <= toAt; at++) {
     const live = at >= firstAt && (settleAt === undefined || at <= settleAt)
@@ -600,10 +609,13 @@ function simulateLiability(
     }
     if (paid.greaterThan(0)) paidByMonth.set(at, paid)
     const { year, month } = monthOf(at)
-    if (month === 12) outstandingByYear.set(year, live ? balance : DECIMAL_0)
+    if (month === 12) {
+      outstandingByYear.set(year, live ? balance : DECIMAL_0)
+      periodsLeftByYear.set(year, live ? Math.max(periodsRemaining, 0) : 0)
+    }
   }
 
-  return { outstandingByYear, paidByMonth }
+  return { outstandingByYear, paidByMonth, periodsLeftByYear }
 }
 
 /**
@@ -868,6 +880,7 @@ type ScheduledCashFlow = {
   transaction_month?: number
   // recurring fields
   frequency?: Frequency
+  repeat_every?: number
   start?: CashFlowStart
   start_year?: number
   start_month?: number
@@ -992,7 +1005,7 @@ function transferSpan(
   if (transfer.schedule === 'one_time') return oneTimeSpan(transfer, amount, year, planStart)
   return recurringSpan(
     transferToTemporal(transfer),
-    annualizedAmount(amount, transfer.frequency ?? 'monthly'),
+    annualizedAmount(amount, transfer.frequency ?? 'monthly', transfer.repeat_every),
     year,
     planStartYear,
     birth,
@@ -1011,7 +1024,7 @@ function cashFlowSpan(
   if (flow.schedule === 'one_time') return oneTimeSpan(flow, amount, year, planStart)
   return recurringSpan(
     cashFlowToTemporal(flow),
-    annualizedAmount(amount, flow.frequency ?? 'monthly'),
+    annualizedAmount(amount, flow.frequency ?? 'monthly', flow.repeat_every),
     year,
     planStartYear,
     birth,
@@ -1038,7 +1051,7 @@ export interface TransferLegs {
   gain: Decimal
   /** The estimated tax on that gain. */
   tax: Decimal
-  /** The destination's upfront entry fee. */
+  /** The destination's entry fee. */
   entryFee: Decimal
   /** What reaches the destination. */
   deposited: Decimal
@@ -1048,7 +1061,7 @@ export interface TransferLegs {
  * The legs of a transfer of `amount` from `source`, of which `sourceGainShare`
  * is gain, to `destination` (each undefined for cash). An amount to withdraw is what
  * leaves: the exit fee and the estimated tax come off it on the way out, the
- * upfront entry fee on the way in. An amount to deposit is what arrives, so
+ * entry fee on the way in. An amount to deposit is what arrives, so
  * the same costs go on top of it; a "Max" sweep has nothing to add them to
  * and is always an amount to withdraw. The tax is on the gross gain share,
  * before the exit fee: a modelling choice, real brokers usually tax net
@@ -1070,9 +1083,15 @@ export function transferLegs(
   const taxShare = gainShare.mul(new Decimal(transfer.tax_rate ?? 0).div(100))
   let withdrawn = amount
   if (transfer.amount_basis === 'deposit' && !transfer.transfer_all) {
-    const entryShare = upfrontEntryFeeShare(destination)
+    // What has to reach the destination before its entry fee: a fixed fee
+    // goes on top, a percentage one is divided out.
+    const entryFee = new Decimal(destination?.entry_fee ?? 0)
+    const entryShare = destination?.entry_fee_type === 'percentage' ? entryFee.div(100) : DECIMAL_0
     if (entryShare.greaterThanOrEqualTo(1)) return undefined
-    const afterTax = amount.div(DECIMAL_1.minus(entryShare))
+    const afterTax =
+      destination?.entry_fee_type === 'percentage'
+        ? amount.div(DECIMAL_1.minus(entryShare))
+        : amount.plus(entryFee)
     const exitFee = new Decimal(source?.exit_fee ?? 0)
     if (source?.exit_fee_type === 'fixed') {
       // A balance that is all gain taxed at 100 % can deposit nothing.
@@ -1110,7 +1129,8 @@ export interface PlanMonth {
 export interface TransferBreakdown {
   /**
    * How many times it ran, 0 only when it never did; a time the source could
-   * not cover is not counted. Approximate for a weekly or yearly transfer.
+   * not cover is not counted. Approximate for a weekly or yearly transfer
+   * and for one that repeats every several periods.
    */
   occurrences: number
   /** The first and last month it ran in. */
@@ -1152,13 +1172,15 @@ export function summarizeCashFlow(
   const startYear = yearOf(plan.start_date)
   const endYear = yearOf(plan.end_date)
   const planStart = planStartOf(plan)
-  let occurrences = 0
+  // Payments are counted unrounded across the years and rounded once: a flow
+  // every 3 years is a third of a payment a year, which no year rounds to 1.
+  let occurrences = DECIMAL_0
   let nominalTotal = DECIMAL_0
   let realTotal = DECIMAL_0
   for (let year = startYear; year <= endYear; year++) {
     if (flow.schedule === 'one_time') {
       if (!firesOneTime(flow, year, planStart)) continue
-      occurrences += 1
+      occurrences = occurrences.plus(1)
     } else {
       const temporal = cashFlowToTemporal(flow)
       const itemStart = resolveStartYear(temporal, startYear, birth)
@@ -1166,8 +1188,10 @@ export function summarizeCashFlow(
       if (year < itemStart || year > itemEnd) continue
       const fraction = activeMonthFraction(temporal, year, itemStart, itemEnd, birth, planStart)
       if (fraction.isZero()) continue
-      occurrences += Math.round(
-        FLOW_PERIODS_PER_YEAR[flow.frequency ?? 'monthly'] * fraction.toNumber(),
+      occurrences = occurrences.plus(
+        fraction
+          .mul(FLOW_PERIODS_PER_YEAR[flow.frequency ?? 'monthly'])
+          .div(flow.repeat_every ?? 1),
       )
     }
     const { nominal, real } = cashFlowAmountForYear(
@@ -1181,7 +1205,12 @@ export function summarizeCashFlow(
     nominalTotal = nominalTotal.plus(nominal)
     realTotal = realTotal.plus(real)
   }
-  return { occurrences, nominalTotal: nominalTotal.toNumber(), realTotal: realTotal.toNumber() }
+  return {
+    // At least one for a flow that pays anything (every 5 years in a 2-year plan).
+    occurrences: occurrences.isZero() ? 0 : Math.max(1, Math.round(occurrences.toNumber())),
+    nominalTotal: nominalTotal.toNumber(),
+    realTotal: realTotal.toNumber(),
+  }
 }
 
 /**
@@ -1227,21 +1256,14 @@ function birthOf(dateString: string | undefined): Birth | undefined {
 }
 
 /**
- * Effective APY = APY − TER − ongoing portion of the entry fee. The ongoing
- * entry-fee component models the year-after-year drag (whole fee for
- * 'ongoing', 60% for 'forty-sixty', 0 for 'upfront'). Floored at −100% (a
- * total loss) so the yearly multiplier bottoms out at 0 — fees exceeding
- * 100 + APY would otherwise flip the multiplier negative and make the
- * balance oscillate in sign.
+ * Effective APY = APY − TER. Floored at −100% (a total loss) so the yearly
+ * multiplier bottoms out at 0 — a TER exceeding 100 + APY would otherwise
+ * flip the multiplier negative and make the balance oscillate in sign.
  */
 export function effectiveInvestmentApy(investment: ProfileInvestment): Decimal {
   const apy = new Decimal(investment.apy)
   const ter = new Decimal(investment.ter ?? 0)
-  const entryFee = new Decimal(investment.entry_fee ?? 0)
-  let ongoingDrag = DECIMAL_0
-  if (investment.entry_fee_type === 'ongoing') ongoingDrag = entryFee
-  else if (investment.entry_fee_type === 'forty-sixty') ongoingDrag = entryFee.mul(0.6)
-  return Decimal.max(apy.minus(ter).minus(ongoingDrag), DECIMAL_MINUS_100)
+  return Decimal.max(apy.minus(ter), DECIMAL_MINUS_100)
 }
 
 /**
@@ -1263,24 +1285,33 @@ function applyExitFee(investment: ProfileInvestment | undefined, amount: Decimal
 }
 
 /**
- * Entry fee on a deposit — for 'upfront' the whole fee comes out of the
- * inflow; 'forty-sixty' takes 40 % upfront and amortizes the rest through the
- * APY drag in `effectiveInvestmentApy`; 'ongoing' takes none here (all drag).
- * `undefined` (cash, or an id that is not an investment) is free to pay into.
+ * Investable net worth as a percent of the FI number, the yearly outflows ×
+ * 100 / the withdrawal rate; never below 0. Undefined without outflows or a
+ * usable rate. One formula for the dashboard, History and every projection
+ * year (docs/product/financial-independence.md).
  */
-function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
-  const share = upfrontEntryFeeShare(investment)
-  if (share.isZero()) return amount
-  return Decimal.max(amount.mul(DECIMAL_1.minus(share)), DECIMAL_0)
+export function fiPercentOf(
+  investable: Decimal,
+  annualOutflows: Decimal,
+  withdrawalRate: number,
+): number | undefined {
+  if (annualOutflows.lessThanOrEqualTo(0) || withdrawalRate <= 0) return undefined
+  return Decimal.max(0, investable.mul(withdrawalRate).div(annualOutflows)).toNumber()
 }
 
-/** The share of a deposit the entry fee takes upfront (see `applyEntryFee`). */
-function upfrontEntryFeeShare(investment: ProfileInvestment | undefined): Decimal {
-  if (!investment || !investment.entry_fee) return DECIMAL_0
+/**
+ * Entry fee on a deposit: the investment receives the deposit less the fee, a
+ * fixed currency amount or a percentage of the deposit. `undefined` (cash, or
+ * an id that is not an investment) is free to pay into.
+ */
+function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
+  if (!investment || !investment.entry_fee) return amount
   const entryFee = new Decimal(investment.entry_fee)
-  if (investment.entry_fee_type === 'upfront') return entryFee.div(100)
-  if (investment.entry_fee_type === 'forty-sixty') return entryFee.mul(0.4).div(100)
-  return DECIMAL_0
+  if (investment.entry_fee_type === 'percentage') {
+    return Decimal.max(amount.mul(DECIMAL_1.minus(entryFee.div(100))), DECIMAL_0)
+  }
+  // Default to fixed (matches the form default and Figma).
+  return Decimal.max(amount.minus(entryFee), DECIMAL_0)
 }
 
 /**
@@ -1349,8 +1380,9 @@ export function transferBreakdown(
   const moved = run.transfers.get(transfer.id)
   const total = (pick: (legs: TransferTotals) => Decimal) => (moved ? pick(moved).toNumber() : 0)
   return {
-    // A weekly or yearly amount is spread over the months it runs in, so the
-    // months add up to a count of payments that is approximate: rounded, and
+    // A weekly or yearly amount, or one paid every several periods, is spread
+    // over the months it runs in, so the months add up to a count of payments
+    // that is approximate: rounded, and
     // at least one for a transfer that ran (a yearly one over a few months).
     occurrences: moved ? Math.max(1, Math.round(moved.occurrences.toNumber())) : 0,
     first: moved && monthOf(moved.firstAt),
@@ -1450,6 +1482,7 @@ function runPlanProjection(
   // plan start. A planned pay-off before that start means the schedule above
   // never goes live, so nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
+  const runwaySettings = runwaySettingsOf(profile)
   const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const borrowedByMonth = new Map<number, Decimal>()
   for (const { liability, firstAt, settleAt } of standaloneLoans) {
@@ -1778,7 +1811,9 @@ function runPlanProjection(
           const occurrences =
             transfer.schedule === 'one_time' || transfer.transfer_all
               ? DECIMAL_1
-              : new Decimal(FLOW_PERIODS_PER_YEAR[transfer.frequency ?? 'monthly']).div(12)
+              : new Decimal(FLOW_PERIODS_PER_YEAR[transfer.frequency ?? 'monthly'])
+                  .div(12)
+                  .div(transfer.repeat_every ?? 1)
           const so = transferTotals.get(transfer.id)
           transferTotals.set(transfer.id, {
             occurrences: occurrences.plus(so?.occurrences ?? 0),
@@ -1842,14 +1877,14 @@ function runPlanProjection(
           due.push({ item: { id: liability.id, name: liability.name, assetId }, amount: paid })
         }
       }
-      // Property tax is a yearly percentage of the purchase price —
-      // deliberately the flat nominal value, not the inflated or appreciated
-      // one — paid a twelfth each month the asset is held.
+      // Property tax is the yearly amount the user entered — deliberately
+      // flat, neither inflated nor following the asset's value — paid a
+      // twelfth each month the asset is held.
       for (const asset of tangibleAssets) {
-        if (!asset.property_tax_rate || abandonedAssetIds.has(asset.id)) continue
+        if (!asset.property_tax || abandonedAssetIds.has(asset.id)) continue
         const window = assetWindows.get(asset.id)
         if (window && (at < window.startsAt || at > window.exitsAt)) continue
-        const tax = new Decimal(asset.value).mul(asset.property_tax_rate).div(100).div(12)
+        const tax = new Decimal(asset.property_tax).div(12)
         addTo(propertyTaxNominal, asset.id, tax)
         addTo(propertyTaxReal, asset.id, tax.div(priceLevel))
         due.push({ item: { id: asset.id, name: asset.name }, amount: tax })
@@ -1941,31 +1976,84 @@ function runPlanProjection(
       })),
     ]
 
-    // 7. Per-year FI % and runway. FI mirrors the dashboard's getFiPercent in
-    //    financial-totals.ts; the runway stays the ratio of investable wealth
-    //    to outflows, while the dashboard's Runway card runs the drawdown in
-    //    runway.ts (docs/product/runway.md). Investable wealth excludes
-    //    tangibles and subtracts only standalone liabilities (a mortgage is
-    //    secured by its asset); outflows include every installment actually
-    //    paid this year, scaled to twelve months in the plan's first year,
-    //    which has only the months from its start. Numerator and denominator
-    //    are both nominal, so the ratio is basis-independent.
-    const outflowsNominal = sumOf(expenseNominal)
-      .plus(sumOf(propertyTaxNominal))
-      .plus(sumOf(installmentNominal))
-      .mul(year === startYear ? new Decimal(12).div(13 - planStart.month) : DECIMAL_1)
+    // 7. Per-year FI % and runway: what the dashboard would read on the
+    //    year's closing balances and the recurring flows running as it closes
+    //    (docs/product/financial-independence.md, docs/product/runway.md).
+    //    Everything here is nominal, so the deflator cancels out of both.
+    // The yearly rate of the recurring flows still running in December: what
+    // each paid over its months this year, scaled to twelve. A flow that
+    // starts mid-year counts in full; one that ended, or happens once, does
+    // not count.
+    const levelOf = (
+      spans: { item: ScheduledCashFlow & { id: string }; span: MonthSpan }[],
+      paid: Map<string, Decimal>,
+    ): Decimal =>
+      spans.reduce<Decimal>(
+        (sum, { item, span }) =>
+          item.schedule === 'one_time' || span.to !== 12
+            ? sum
+            : sum.plus((paid.get(item.id) ?? DECIMAL_0).mul(12).div(span.to - span.from + 1)),
+        DECIMAL_0,
+      )
+    const expenseLevelNominal = levelOf(expenseSpans, expenseNominal)
+    const incomeLevelNominal = levelOf(incomeSpans, incomeNominal)
+    // Each loan as it stands when the year closes: what it still owes and the
+    // term it has left.
+    const closingLoan = (liability: ProfileLiability, schedule: LiabilitySchedule) => ({
+      outstanding_balance: outstandingAt(schedule).toNumber(),
+      remaining_term:
+        (schedule.periodsLeftByYear.get(year) ?? 0) /
+        INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency],
+      remaining_term_unit: 'years' as const,
+    })
+    const closingLiabilities = standaloneLoans
+      .map(({ liability, schedule }) => ({ ...liability, ...closingLoan(liability, schedule) }))
+      .filter((l) => l.outstanding_balance > 0)
+    const closingAssets = tangibleAssets.flatMap((asset): ProfileTangibleAsset[] => {
+      const value = (tangValuesNominal.get(asset.id) ?? DECIMAL_0).toNumber()
+      if (!(value > 0) || abandonedAssetIds.has(asset.id)) return []
+      const financing = financedLoans.find((f) => f.assetId === asset.id)
+      const loan = financing && closingLoan(financing.liability, financing.schedule)
+      return loan && loan.outstanding_balance > 0
+        ? [{ ...asset, value, ...loan }]
+        : [{ ...asset, value, status: 'fully_owned' }]
+    })
     const investableNominal = cashHeldNominal
       .plus(investmentsNominal)
       .minus(standaloneOutstandingNominal)
-    let fiPercent: number | undefined
-    let runwayYears: number | undefined
-    if (outflowsNominal.greaterThan(0)) {
-      // Investable over the FI number (outflows × 100 / rate), as a percentage.
-      fiPercent = Math.max(
-        0,
-        investableNominal.mul(fiWithdrawalRate).div(outflowsNominal).toNumber(),
-      )
-      runwayYears = Math.max(0, investableNominal.div(outflowsNominal).toNumber())
+    const closingPropertyTax = closingAssets.map((closing) => ({
+      assetId: closing.id,
+      annual: new Decimal(closing.property_tax ?? 0),
+    }))
+    // A loan not secured by an asset is left out of the FI outflows: its
+    // balance already came off the investable net worth.
+    const fiOutflowsNominal = closingAssets.reduce<Decimal>(
+      (sum, closing) =>
+        closing.status === 'financed'
+          ? sum.plus(
+              annualizedAmount(
+                new Decimal(closing.installment_amount ?? 0),
+                closing.installment_frequency ?? 'monthly',
+              ),
+            )
+          : sum,
+      closingPropertyTax.reduce((sum, t) => sum.plus(t.annual), expenseLevelNominal),
+    )
+    const fiPercent = fiPercentOf(investableNominal, fiOutflowsNominal, fiWithdrawalRate)
+    // The drawdown walks months, so it runs only when a year's runway is
+    // read: the sidebar reads one year, the charts none.
+    let runway: { years: number | undefined } | undefined
+    const runwayInputs: RunwayInputs = {
+      cash: cashHeldNominal,
+      annualExpenses: expenseLevelNominal,
+      annualIncome: incomeLevelNominal,
+      investments: investments.map((i) => ({
+        ...i,
+        balance: (invBalancesNominal.get(i.id) ?? DECIMAL_0).toNumber(),
+      })),
+      tangibleAssets: closingAssets,
+      liabilities: closingLiabilities,
+      propertyTax: closingPropertyTax,
     }
 
     const items = (
@@ -2041,9 +2129,12 @@ function runPlanProjection(
         plan.transfers.filter((t) => transferMovedReal.has(t.id)),
         transferMovedReal,
       ),
-      portfolioValue: real(investableNominal),
+      investableNetWorth: real(investableNominal),
       fiPercent,
-      runwayYears,
+      get runwayYears() {
+        runway ??= { years: runwayYearsOf(runwayInputs, runwaySettings) }
+        return runway.years
+      },
       insufficientFundTransferIds: [...insufficientTransferIds],
       insufficientFundAssetIds: [...insufficientAssetIds],
       insufficientFundExpenseIds: [...insufficientExpenseIds],

@@ -28,11 +28,13 @@ The dependency is one-way: projections read financial data, they never write it.
 
 ## Rules
 
-### Financial data is edited in exactly two places
+### Financial data is edited in exactly three places
 
 The Financial data pages (`src/routes/(app)/financial-data/`, plus the
-onboarding editors that share their components) and Quick update
-(`confirmBalances`). Nothing under `src/routes/(app)/plan/` and no
+onboarding editors that share their components), Quick update
+(`confirmBalances`), and the History page (`saveSnapshot`, `deleteSnapshot`),
+where saving the latest snapshot sets the profile's balances and cash flows.
+Nothing under `src/routes/(app)/plan/` and no
 projection-side MCP tool may call `updateProfile`, `confirmBalances` or
 `saveSnapshot`. An ESLint rule in `eslint.config.mjs` rejects profile writes
 under the plan routes.
@@ -130,6 +132,20 @@ Liabilities), with no tabs and no search.
   the whole balance. An icon marks an amount that follows inflation.
   The amount field in the dialog carries the same unit: "EUR/m" for a
   recurring flow, following its frequency, and "EUR" for a one-time one.
+- A recurring flow repeats every so many months or years ("Repeat every",
+  `repeat_every` periods of `frequency`; an absent count is 1). Its unit
+  shows the count when it is not 1: 300 every 3 months reads "300 EUR/3m".
+  The projection does not yet pay it on that cadence: it spreads the yearly
+  total evenly over the months, so 300 every 3 months is paid as 100 a month
+  (#490). The dialog's occurrence count is the number of payments the flow
+  stands for, counted over the whole plan and rounded once: 1,500 every 3
+  years over 36 years is 12 occurrences and 18,000. When the plan is not a
+  whole number of periods the count times the amount is not the total, since
+  the total is what the months paid: 1,500 every 5 years over 36 years is 7
+  occurrences and 10,800, and a flow that pays anything counts once at least.
+  A recurring "Max"
+  transfer stores the count and shows it in its label, but sweeps when it
+  did before; its cadence is #490 too.
 - An asset shows its name only. The entered value is just where the plan
   starts; the value in the selected year is in the right sidebar.
 - When the projection stops at an error, a "Missing funds" summary sits above
@@ -147,17 +163,17 @@ current year, clamped to the plan's range, and the year moves with the slider,
 the previous and next buttons, or a click on a bar. Every amount is in the
 chart's terms: real, deflated to the plan's first year.
 
-| UI label               | Field / code                                                     | Meaning                                                                                                                  |
-| ---------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Net worth              | `netWorth`                                                       | As in `net-worth.md`                                                                                                     |
-| Cash flow              | `cashFlow`                                                       | Income less what the year costs                                                                                          |
-| Income                 | `totalIncome`, `incomesByItem`                                   | The incomes that fire in the year                                                                                        |
-| Expenses               | `expensesByItem`                                                 | The expenses that fire in the year                                                                                       |
-| Liability installments | `installmentsByItem`, `totalInstallments`                        | The installments paid on each loan in the year                                                                           |
-| Fees and taxes         | `investmentFeesByItem`, `transferTaxByItem`, `propertyTaxByItem` | Investment fees, transfer tax and property tax paid in the year                                                          |
-| Transfers              | `transfersByItem`                                                | What left the source of each of the plan's transfers                                                                     |
-| FIRE portfolio         | `portfolioValue`                                                 | The portfolio value of `net-worth.md`                                                                                    |
-| Runway                 | `runwayYears`                                                    | Portfolio value over the year's outflows: expenses, property tax and installments; fees and transfer tax are not counted |
+| UI label               | Field / code                                                     | Meaning                                                               |
+| ---------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Net worth              | `netWorth`                                                       | As in `net-worth.md`                                                  |
+| Cash flow              | `cashFlow`                                                       | Income less what the year costs                                       |
+| Income                 | `totalIncome`, `incomesByItem`                                   | The incomes that fire in the year                                     |
+| Expenses               | `expensesByItem`                                                 | The expenses that fire in the year                                    |
+| Liability installments | `installmentsByItem`, `totalInstallments`                        | The installments paid on each loan in the year                        |
+| Fees and taxes         | `investmentFeesByItem`, `transferTaxByItem`, `propertyTaxByItem` | Investment fees, transfer tax and property tax paid in the year       |
+| Transfers              | `transfersByItem`                                                | What left the source of each of the plan's transfers                  |
+| Investable net worth   | `investableNetWorth`                                             | The investable net worth of `net-worth.md`                            |
+| Runway                 | `runwayYears`                                                    | The dashboard's drawdown on the year's closing balances (`runway.md`) |
 
 - Net worth lists cash, investments, tangible assets and liabilities, the last
   three opening to one row per item. The rows add up to the headline.
@@ -172,12 +188,14 @@ chart's terms: real, deflated to the plan's first year.
   the loan behind a financed asset by the asset's.
 - Fees and taxes lists, in this order:
   - "<investment> fees": what an investment lost to fees in the year, its TER
-    and ongoing entry fee taken off its growth plus the upfront entry fee on
+    taken off its growth plus the entry fee on
     what was paid in and the exit fee on what was taken out, the planned buy
     and sell of the investment included. The TER is charged each month the
     balance grows, the first year's months included.
   - "<transfer> tax": the estimated tax a transfer deducted.
-  - "<asset> property tax": the property tax of a taxed asset.
+  - "<asset> property tax": the property tax of a taxed asset. It is the
+    yearly amount entered as "Yearly property tax" (`property_tax`), paid as
+    entered: it does not follow inflation or the asset's value.
 - A row opens the dialog of its item, the same one its row in the left
   sidebar opens: Cash opens the cash balance, a fees row its investment, a
   tax row its transfer, and a property tax row, the loan behind a financed
@@ -188,10 +206,13 @@ chart's terms: real, deflated to the plan's first year.
 - Transfers shows what left each source: the amount to withdraw, or the
   amount to deposit with its fees and tax on top. The planned buy and sell of an asset are
   not transfers the user entered and are not listed.
-- FIRE portfolio is the portfolio value, the figure the dashboard's financial
-  independence is measured on, with the year's FI % and runway under it. The
-  runway is capped at "100+ years" like the dashboard's, and both read as a
-  dash in a year without outflows.
+- Investable net worth is the figure the dashboard's financial independence
+  is measured on, with the year's FI % and runway under it. Both are the
+  dashboard's own calculations on the year's closing balances and the flows
+  still running as it closes (`financial-independence.md`, `runway.md`), with
+  the withdrawal rate and the runway settings saved on the dashboard. The
+  runway is capped at "100+ years" like the dashboard's; FI % reads as a dash
+  without outflows and the runway when there is nothing to pay.
 - Each headline carries a badge with its change against the year before as a
   percent of that year's magnitude, and the amount of the change in a tooltip
   ("+12,000 EUR vs 2029"), on hover or tap. There is no badge in the plan's
@@ -212,13 +233,13 @@ value rate or property tax, a planned sale, a pay-off date or compound interest,
 change over time) or an empty one that keeps the dialog from being saved (a financed asset with
 neither a term nor an installment). For an imported item:
 
-| Item           | Always shown                                                       | Section                                            | Not shown              |
-| -------------- | ------------------------------------------------------------------ | -------------------------------------------------- | ---------------------- |
-| Investment     | Initial balance, Annual return                                     | Fees                                               | Start                  |
-| Tangible asset | Initial value, Status, Outstanding balance when financed           | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
-| Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term | Pay-off & interest                                 | Start, Principal       |
-| Income/expense | Schedule, Frequency, Amount, Adjust for inflation, the totals box  | Timeline (Start, End, Change over time), recurring |                        |
-| Transfer       | From, To, Amount, switches, Type, Frequency, timing, breakdown     |                                                    |                        |
+| Item           | Always shown                                                         | Section                                            | Not shown              |
+| -------------- | -------------------------------------------------------------------- | -------------------------------------------------- | ---------------------- |
+| Investment     | Initial balance, Annual return                                       | Fees                                               | Start                  |
+| Tangible asset | Initial value, Status, Outstanding balance when financed             | Financing details (financed), Value & tax, Sale    | Purchase, Down payment |
+| Liability      | Outstanding balance, frequency, rate, Installment ⇄ Remaining term   | Pay-off & interest                                 | Start, Principal       |
+| Income/expense | Schedule, Repeat every, Amount, Adjust for inflation, the totals box | Timeline (Start, End, Change over time), recurring |                        |
+| Transfer       | From, To, Amount, switches, Type, Repeat every, timing, breakdown    |                                                    |                        |
 
 A dialog cannot be saved while a value it needs is missing: an amount for an income, expense or
 transfer, a value for a tangible asset, and a balance owed for a liability or a financed asset. A
@@ -233,7 +254,7 @@ plan keeps the name and its start or purchase, with the same sections: Fees for 
 Financing details (financed), Value & tax and Sale for a tangible asset, Pay-off & interest for a
 liability, Timeline for a recurring income or expense. A transfer has no section: under From and To
 come the amount, "Adjust for inflation" and "Deduct estimated tax" with its rate, then Type with the
-date or frequency, and for a recurring transfer Start, End and Change over time, always shown. Financing details holds the down
+date or "Repeat every", and for a recurring transfer Start, End and Change over time, always shown. Financing details holds the down
 payment too, and opens as soon as Financed is picked. The amount comes first, right under the name
 (under From and To for a transfer), and the start or purchase after it.
 The cash dialog always shows the notice, since
@@ -295,7 +316,7 @@ its last year: the last year always runs through December.
 Each month, in this order:
 
 1. Investments and tangible assets grow by a month: (1 + yearly rate)^(1/12).
-   An investment's rate is its APY net of TER and the ongoing entry fee; an
+   An investment's rate is its APY net of TER; an
    asset's is its value rate, or inflation when it has none. What a balance
    holds at the start of the month earns that month, so money moved in during
    a month earns from the next.
@@ -332,8 +353,12 @@ of its months.
 | Transfer breakdown   | `transferBreakdown`      | What the transfer moves over the projection, leg by leg                    |
 
 - A transfer has three costs. The source's exit fee and the estimated tax
-  come off what leaves the source; the destination's upfront entry fee comes
-  off what is paid in. The tax is the rate times the gain share of what
+  come off what leaves the source; the destination's entry fee comes
+  off what is paid in. An entry fee is Fixed, the default and what a fee
+  stored without a type is, or Percentage, like an exit fee: a share of the
+  deposit, or an amount off it that takes at most the whole deposit. On a
+  recurring transfer a fixed fee is charged on the deposit of each month the
+  transfer runs in (see the open questions). The tax is the rate times the gain share of what
   leaves, before the exit fee (#483); the gain share comes from the source's
   cost basis, below. Cash has no fees and no gain.
 - A new transfer is an amount to withdraw, and so is one that stores no
@@ -342,10 +367,11 @@ of its months.
 - An amount to withdraw is what leaves the source. The destination receives
   it less the three costs.
 - An amount to deposit is what the destination receives. The source gives up
-  the amount with the three costs on top: for an entry fee _n_, a percentage
-  exit fee _x_ and a tax of _t_ of what leaves, amount / (1 − _n_) /
-  (1 − _x_ − _t_); a fixed exit fee _F_ makes it (amount / (1 − _n_) + _F_) /
-  (1 − _t_).
+  the amount with the three costs on top: for a percentage entry fee _n_, a
+  percentage exit fee _x_ and a tax of _t_ of what leaves, amount / (1 − _n_)
+  / (1 − _x_ − _t_); a fixed exit fee _F_ makes it (amount / (1 − _n_) + _F_)
+  / (1 − _t_). A fixed entry fee _E_ goes on top of the amount in place of the
+  division by (1 − _n_): (amount + _E_) / (1 − _x_ − _t_).
 - A source that holds less than what has to leave it stops the projection
   there, for either kind of amount. To empty a source, use Max or enter its
   balance as an amount to withdraw.
@@ -357,8 +383,9 @@ of its months.
   zero ("Fees: None" when there is none) and what is deposited. A recurring
   transfer shows totals over the projection, with the number of transfers
   and the first and last month they ran in. The number is approximate for a
-  weekly or yearly transfer, whose amount is spread over the months it runs
-  in: it is rounded, and at least one. "Nothing is transferred in this
+  weekly or yearly transfer and for one that repeats every several periods,
+  whose amount is spread over the months it runs in: it is rounded, and at
+  least one. "Nothing is transferred in this
   projection." shows only when the transfer never runs.
 - With "Adjust for inflation" on, a one-time amount to withdraw is shown in
   today's money with its inflation adjustment above what is withdrawn; an
@@ -384,7 +411,7 @@ the user:
 
 - A balance the plan opens with counts as paid in, since its purchase price
   is not known. So does an investment's balance on the month the plan buys it.
-- Money paid in, after any upfront entry fee, adds to the cost basis. Money
+- Money paid in, after any entry fee, adds to the cost basis. Money
   arriving from another investment counts as paid in at what arrives.
 - Growth adds to the balance and not to the cost basis: that is the gain.
 - A withdrawal takes out the same share of the cost basis as of the balance,
@@ -454,11 +481,12 @@ source.
 - A dashboard thumbnail draws the bars up to the stop and leaves the rest of
   the plan's years empty. The MCP tool `get_projection` returns the error
   with the years before it.
-- The landing page's sample comparison does not stop: it marks the year its
-  sample plan runs tight in and reads the figures at 65 off the years after
-  it. It projects with `stopAtFirstError: false`, which skips what cannot be
-  paid for, carries a cash shortfall to the next inflows and flags the year.
-  Nothing in the app does.
+- The landing page's sample comparison does not stop. It projects with
+  `stopAtFirstError: false`, which skips what cannot be paid for, carries a
+  cash shortfall to the next inflows and flags the year, and it would mark
+  such a year on its chart and in its caption. The sample it ships with has
+  none: both of its projections pay for every year. Nothing in the app
+  projects this way.
 
 ### A projection starts in its start month
 
@@ -489,8 +517,9 @@ between its balances and the first month it pays, and none is counted twice.
 - Balances grow from the start month.
 - A one-time date, or an end date, in the first year before the start month
   is rejected in the dialogs, since it would never happen.
-- FI % and runway are measured on a year's outflows, so the first year's
-  outflows are scaled to twelve months: × 12 / the months in the year.
+- FI % and runway are measured on the yearly rate of the flows still running
+  as the year closes (`financial-independence.md`, `runway.md`), so a first
+  year of a few months needs no scaling of its own.
 
 ### Inflation counts months
 
@@ -525,16 +554,16 @@ rather than papering over it.
 ## Worked examples
 
 1. **An edit in a projection stays there.** Claire's financial data has an ETF
-   contribution of 950 a month. In her "Family plan to 65" she raises it to
-   1,200. Financial data still says 950, her other plan still says 950, and
-   the dashboard's savings rate is computed from 950.
+   contribution of 1,200 a month. In her "Retire at 50" she raises it to
+   1,500. Financial data still says 1,200, her other plan keeps its own
+   figure, and the dashboard's savings rate is computed from 1,200.
 2. **Financial data changing does not reach a projection.** Claire then changes
-   the contribution to 1,000 in Financial data. Both plans keep what they had
-   (1,200 and 950). The plan page marks both as outdated, because their `base`
-   says 950 and financial data now says 1,000.
+   the contribution to 1,300 in Financial data. Both plans keep what they had.
+   The plan page marks both as outdated, because their `base` says 1,200 and
+   financial data now says 1,300.
 3. **Delete inside a projection.** Claire deletes the rental apartment from
    "Buy a holiday home in 2030". The apartment is still in Financial data and
-   in "Family plan to 65". The dashboard's tangible assets total still
+   in "Retire at 50". The dashboard's tangible assets total still
    includes it.
 4. **Timing lives on the plan.** Jan's pension starts at 65. It is not
    something Jan has today, so it does not exist in the financial data at all;
@@ -580,8 +609,13 @@ rather than papering over it.
     year, compounded monthly; the 1% it does not earn is listed as "ETF fees":
     97.79 in a first year from January and 101.71 in the second, and the cash
     flow is that much lower.
-    Paying 1,000 into an ETF with a 2% upfront entry fee lists "ETF fees" at
-    20 in that year. A transfer named "Sell" that deducts tax on what it takes
+    Paying 1,000 into an ETF with a 2% entry fee lists "ETF fees" at 20 in
+    that year, and so does a fixed entry fee of 20: an entry fee, like an exit
+    fee, is Fixed (an amount off the deposit, the default) or Percentage (a
+    share of the deposit), and never more than the deposit itself. A fixed
+    fee comes off the deposit of each month a transfer runs in: 1,000 a month
+    into a fund with a fixed entry fee of 20 pays in 980 a month, 11,760 a
+    year, and 1,200 a year pays in 100 − 20 = 80 a month. A transfer named "Sell" that deducts tax on what it takes
     out of an investment lists that tax as "Sell tax", and it comes off the
     cash flow. With an ETF that opens at 100,000 at 10% in January 2025 and a
     15% tax rate, a sale in January 2027 finds it grown 25 months:
@@ -608,10 +642,10 @@ rather than papering over it.
 
 13. **FI % and runway in a first year of two months.** A plan that starts in
     November opens with 120,000 of cash and pays rent of 1,000 a month, with
-    no inflation. The first year pays 2,000 and ends with a portfolio value
-    of 118,000. Its outflows count as 2,000 × 12 / 2 = 12,000 a year: runway
-    118,000 / 12,000 = 9.8 years, and at the default 4% FI % is 118,000 /
-    300,000 = 39%. The next year pays 12,000 and ends at 106,000: runway 8.8
+    no inflation. The first year pays 2,000 and ends with an investable net
+    worth of 118,000. The rent still runs in December, at 12,000 a year:
+    runway 118,000 / 12,000 = 9.8 years, and at the default 4% FI % is
+    118,000 / 300,000 = 39%. The next year pays 12,000 and ends at 106,000: runway 8.8
     years, FI % 35%.
 
 14. **The Current projection on 26 November.** Cash was last recorded on 20
@@ -643,7 +677,7 @@ rather than papering over it.
     projection does not stop and 2025 ends with cash at 50,000 − 10 × 1,000 = 40,000.
 
 18. **An amount to withdraw and an amount to deposit.** Fund has a 2% exit
-    fee and Other a 1% upfront entry fee, and neither grows. A one-time
+    fee and Other a 1% entry fee, and neither grows. A one-time
     transfer of 1,000 from Fund to Other as an amount to withdraw takes 1,000
     out of Fund, loses 20 to the exit fee and 9.80 to the entry fee, and pays
     970.20 into Other. As an amount to deposit it pays 1,000 into Other:
@@ -732,16 +766,30 @@ rather than papering over it.
   broker that withholds the tax) average cost taxes a withdrawal somewhat
   differently. A country setting could pick the method later,
   without a user-facing switch (#495).
-- A fixed exit fee is charged in every month a recurring transfer runs,
-  whatever its frequency, because the engine spreads a weekly or yearly amount
-  over the months. A yearly 1,200 out of a fund with a fixed exit fee of 50
-  reads "1 transfer" with 600 of exit fees over a year, while the
-  carry-forward (`current-values.ts`) charges the fee once a year. Whether a
-  fixed fee is per payment or per month is the same question as the fixed
-  entry fee (#509).
+- A fixed fee, entry or exit, is charged in every month a recurring transfer
+  runs, whatever its frequency or its "Repeat every" count, because the
+  engine spreads a weekly or yearly amount, and one paid every several
+  periods, over the months. 300 every 3 months into a fund with a fixed entry
+  fee of 5 reads 4 transfers and 60 of fees a year, and 100 every 2 years
+  deposits nothing. A yearly 1,200 out of a fund with a fixed exit fee
+  of 50 reads "1 transfer" with 600 of exit fees over a year, and into a fund
+  with a fixed entry fee of 20 it pays 240 of entry fees, while the
+  carry-forward (`current-values.ts`) charges the fee once a year. A fixed
+  fee of a twelfth of a yearly amount or more takes all of it: a yearly 1,200
+  into a fund with a fixed entry fee of 150 deposits nothing, the fund stays
+  at 0, its fees read 1,200 and there is no error. Fixed is the default entry
+  fee type. Whether a fixed fee is due per payment or per month is not
+  decided.
+- A fixed fee, entry or exit, is never adjusted for inflation, even on a
+  transfer whose amount is. Whether it should follow inflation is not
+  decided.
 - The Figma frames for the expense and transfer dialogs' alert (1612:39774,
   1612:42190, linked from #67) are gone from the file; those dialogs follow
   the cash and investment frames.
+- Property tax is paid a twelfth of the yearly amount each month the asset is
+  held. Whether it is due in one month instead (a fixed month, or 1 January),
+  and whether the year of a purchase or a sale pays a part, is not decided
+  (#491).
 
 ## Where this lives in the code
 
