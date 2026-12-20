@@ -4970,6 +4970,27 @@ describe('a loan follows its start and pay-off month', () => {
     expect(yearlyPaidOffIn(12)[0].totalInstallments).toBe(1120)
   })
 
+  it('counts the start month and the pay-off month as whole months of interest', () => {
+    // Worked example 29: taken out in December 2026 and paid off in January 2027, two months of
+    // the year's 120.
+    const liabilities: ProfileLiability[] = [
+      {
+        ...yearly,
+        start: 'at_specific_date',
+        start_year: 2026,
+        start_month: 12,
+        pay_off: 'at_specific_date',
+        pay_off_year: 2027,
+        pay_off_month: 1,
+      },
+    ]
+    const result = project(makePlan({ liabilities }), makeProfile({ cash_amount: 100 }))
+    // No installment falls in December 2026; January 2027 pays 20 and the 1,000.
+    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1020, 0, 0, 0])
+    expect(result.map((r) => r.liabilities)).toEqual([0, 1000, 0, 0, 0, 0])
+    expect(result.map((r) => r.cash)).toEqual([100, 1100, 80, 80, 80, 80])
+  })
+
   it('charges simple interest for the part period when interest options are not set', () => {
     const unset: ProfileLiability = { ...yearly, interest_type: undefined }
     expect(yearlyPaidOffIn(6, unset)[0].totalInstallments).toBe(1060)

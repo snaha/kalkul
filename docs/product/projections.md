@@ -790,6 +790,13 @@ rather than papering over it.
     left, pays its installment in June 2026. Its term runs out in December
     2026, which settles the 1,000 with half a year's interest: 2026 pays 1,180
     and nothing is owed after. A pay-off in March 2027 changes nothing.
+29. **A loan for two months.** A plan from January 2025 with 100 of cash
+    takes on 1,000 at 12% simple interest, repaid at 120 a year, from
+    December 2026 with a pay-off in January 2027. December pays no
+    installment, since the first yearly one would fall in December 2027.
+    January pays the interest of two months, the start month and the pay-off
+    month each counted whole: 2026 ends with 1,100 of cash and 1,000 owed, and
+    2027 pays 1,020 and ends with 80 of cash.
 
 ## Open questions
 
