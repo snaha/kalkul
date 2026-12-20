@@ -10,6 +10,31 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-21 "Now" is not a stored start
+
+**Context.** A plan item could start "When projection starts" or "Now", the
+month the projection ran in, worked out each time the plan was opened. On the
+day an item was added the two were the same, since a new plan starts on the
+first of the next month. Afterwards "Now" moved: a plan from January 2027
+taking on 1,200 at 0% at 100 a month from "Now" owed 100 at the end of 2027
+when opened in February and 500 when opened in June. In a plan that had
+already started, an investment or asset added with "Now" was held from the
+first month without being paid for, though an asset added in a projection is
+bought there. Financial data could carry `now` too, meaning the same as
+`immediately`.
+
+**Decision.** `now` is no longer a start. "Now" stays in the Start and
+Purchase fields, as in Figma, and picking it stores the current month as a
+date; a start dated in the current month shows as "Now". A stored `now`
+becomes `immediately`, in financial data and in plans.
+
+**Why.** Every start is then a month that does not move, and an investment
+or asset added in a plan that has started is bought with cash. Dropping "Now"
+from the dialogs was weighed; it departs from Figma and the shortcut costs
+nothing once it is stored as a date. So was storing "Now" as a date and
+keeping `now` for items copied from financial data, which left two meanings
+for one value.
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried
