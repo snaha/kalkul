@@ -159,8 +159,6 @@ function resolveStartYear(
   birth: Birth | undefined,
 ): number {
   if (cashFlow.start === 'immediately') return planStartYear
-  // 'now' anchors to the real-world current month at projection time.
-  if (cashFlow.start === 'now') return new Date().getFullYear()
   if (cashFlow.start === 'at_specific_date') return cashFlow.start_year ?? planStartYear
   if (cashFlow.start === 'when_age_is' && birth !== undefined && cashFlow.start_age !== undefined)
     return birth.year + cashFlow.start_age
@@ -185,7 +183,6 @@ function liabilityStartYear(
   birth: Birth | undefined,
 ): number | undefined {
   if (liability.start === undefined || liability.start === 'immediately') return undefined
-  if (liability.start === 'now') return new Date().getFullYear()
   if (liability.start === 'at_specific_date') return liability.start_year
   if (liability.start === 'when_age_is' && birth !== undefined && liability.start_age !== undefined)
     return birth.year + liability.start_age
@@ -246,10 +243,6 @@ function activeMonthRange(
   ) {
     startMonth = cashFlow.start_month
   }
-  // 'now' starts at the real-world current month within the start year.
-  if (year === startYear && cashFlow.start === 'now') {
-    startMonth = new Date().getMonth() + 1
-  }
   if (year === endYear && cashFlow.end === 'at_specific_date' && cashFlow.end_month !== undefined) {
     endMonth = cashFlow.end_month
   }
@@ -257,9 +250,7 @@ function activeMonthRange(
   // Schema validation rejects a same-year start month after the end month and
   // stored data is repaired at load, but not every write path validates (e.g.
   // portfolio transfer updates). Treat such a flow as inactive and warn
-  // instead of throwing so the projection keeps rendering. ('now' starts are
-  // excluded — a real-world current month past the end month just means the
-  // flow already ended.)
+  // instead of throwing so the projection keeps rendering.
   if (months <= 0 && cashFlow.start === 'at_specific_date' && cashFlow.end === 'at_specific_date') {
     console.warn(
       `Cash flow start month (${startMonth}) is after end month (${endMonth}) in ${year}; treating it as inactive`,
@@ -692,7 +683,7 @@ function monthOf(at: number): { year: number; month: number } {
 
 /**
  * The month an explicitly planned start falls in, or undefined when the start
- * is not planned ('immediately'/'now') or its field was never filled in.
+ * is not planned ('immediately') or its field was never filled in.
  */
 function plannedStartsAt(flow: TimingWindow, birth: Birth | undefined): number | undefined {
   if (flow.start === 'at_specific_date' && flow.start_year !== undefined) {

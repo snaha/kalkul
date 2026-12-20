@@ -897,39 +897,6 @@ describe('projectPlan', () => {
     expect(matched[5].cash).toBeGreaterThan(matched[0].cash)
   })
 
-  it("anchors start='now' to the real-world current month at projection time", () => {
-    // Freeze current time so the test is deterministic. Project a yearly
-    // income starting "now" → activeMonthFraction uses the current month.
-    vi.setSystemTime(new Date('2027-04-15'))
-    try {
-      const incomes: Income[] = [
-        {
-          id: 'inc1',
-          name: 'Salary',
-          amount: 1200,
-          schedule: 'recurring',
-          frequency: 'yearly',
-          start: 'now',
-          end: 'never',
-          change_over_time: 'none',
-        },
-      ]
-      const result = project(
-        makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' }),
-        makeProfile({ incomes }),
-      )
-      // Pre-"now" years are inactive; cash stays 0.
-      expect(result[0].cash).toBeCloseTo(0, 6) // 2025
-      expect(result[1].cash).toBeCloseTo(0, 6) // 2026
-      // 2027: 9 months active (Apr..Dec) → 9/12 * 1200 = 900.
-      expect(result[2].cash).toBeCloseTo(900, 6)
-      // 2028: full year, accumulates.
-      expect(result[3].cash).toBeCloseTo(900 + 1200, 6)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('honors when_age_is start with birth_date', () => {
     const incomes: Income[] = [
       {
@@ -4761,18 +4728,6 @@ describe('liability start and pay-off', () => {
     expect(result.map((r) => Math.round(r.liabilities))).toEqual([750, 500, 250, 0, 0, 0])
   })
 
-  it("pays a loan starting 'now' in at plan start when the plan starts later", () => {
-    vi.setSystemTime(new Date('2026-04-15'))
-    try {
-      const liabilities: ProfileLiability[] = [{ ...loan, start: 'now' }]
-      const later = makePlan({ start_date: '2028-01-01', end_date: '2033-01-01' })
-      const result = project({ ...later, liabilities }, makeProfile())
-      expect(result.map((r) => Math.round(r.cash))).toEqual([750, 500, 250, 0, 0, 0])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('leaves net worth unchanged by the loan under inflation too', () => {
     const liabilities: ProfileLiability[] = [
       { ...loan, start: 'at_specific_date', start_year: 2027, start_month: 1 },
@@ -5908,5 +5863,41 @@ describe('the cost basis of an investment (average cost, #495)', () => {
     )
     expect(result[1].transferTaxByItem).toEqual([])
     expect(result[1].transfersByItem[0].value).toBeCloseTo(100, 9)
+  })
+})
+
+describe('"Now" in a plan that has started', () => {
+  // docs/product/projections.md, worked example 26: "Now" picked in June 2027
+  // is stored as June 2027.
+  const plan = makePlan({
+    start_date: '2027-01-01',
+    end_date: '2030-01-01',
+    investments: [
+      {
+        id: 'fund',
+        name: 'Investment 1',
+        balance: 1000,
+        apy: 0,
+        start: 'at_specific_date',
+        start_year: 2027,
+        start_month: 6,
+      },
+    ],
+  })
+
+  it('buys the investment from cash in that month', () => {
+    const run = stopping(plan, makeProfile({ cash_amount: 5000 }))
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, investments: 1000 })
+  })
+
+  it('stops there when cash cannot pay for it', () => {
+    const run = stopping(plan, makeProfile({ cash_amount: 0 }))
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 6,
+      sourceId: 'cash',
+      item: { id: 'fund', name: 'Investment 1' },
+    })
   })
 })
