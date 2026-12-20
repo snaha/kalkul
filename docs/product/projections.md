@@ -505,9 +505,13 @@ source.
   included. Nothing is paid or owed afterwards.
 - Between two installments, the interest to that month is the interest of the
   part of the installment period that has run: a yearly loan paid off six
-  months after its last installment owes half a period's interest, as a share
-  of it on simple interest and compounded otherwise. The same holds when the
-  sale of a financed asset settles its loan.
+  months after its last installment owes half a period's interest, compounded
+  on a compound loan and as a share of it on any other, interest options not
+  set included. The same holds when the sale of a financed asset settles its
+  loan.
+- A term that is not a whole number of periods ends in the month it runs out,
+  which settles what is left with the interest of the part period, as a
+  pay-off would. A pay-off after that month finds nothing owed.
 - A pay-off in the month the loan starts borrows and repays it in that month.
   A pay-off before the start means a loan the plan takes on is never taken
   out. The dialog does not accept a pay-off before the start month of a loan
@@ -781,6 +785,11 @@ rather than papering over it.
     2025 with 5,000 of cash, existing debt of 1,000 at 0% with a pay-off
     dated March 2025 is settled in June: the year pays 1,000 and ends with
     4,000 of cash and nothing owed.
+28. **A term in months on a yearly loan.** In a plan from July 2025, existing
+    debt of 1,000 at 12% simple interest, repaid at 120 a year with 18 months
+    left, pays its installment in June 2026. Its term runs out in December
+    2026, which settles the 1,000 with half a year's interest: 2026 pays 1,180
+    and nothing is owed after. A pay-off in March 2027 changes nothing.
 
 ## Open questions
 
