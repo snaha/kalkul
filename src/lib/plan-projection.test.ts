@@ -5910,3 +5910,50 @@ describe('the cost basis of an investment (average cost, #495)', () => {
     expect(result[1].transfersByItem[0].value).toBeCloseTo(100, 9)
   })
 })
+
+describe('investmentApy option', () => {
+  it('gives each year its own return, with fees still taken off it', () => {
+    const profile = makeProfile({
+      investments: [{ id: 'i1', name: 'Stocks', balance: 1000, apy: 5, ter: 1 }],
+    })
+    const years = projectPlan(planFrom(profile, makePlan({ end_date: '2026-12-31' })), profile, {
+      investmentApy: (investment, year) => (year === 2025 ? investment.apy + 5 : -21),
+    }).years
+    // 10% less the 1% TER in 2025, then -21% less the TER in 2026.
+    expect(years[0].investments).toBeCloseTo(1090, 6)
+    expect(years[1].investments).toBeCloseTo(1090 * 0.78, 6)
+  })
+})
+
+describe('inflationRate option', () => {
+  it('gives each year its own inflation', () => {
+    const profile = makeProfile({
+      cash_amount: 1000,
+      tangible_assets: [{ id: 'h', name: 'House', value: 500, status: 'fully_owned' }],
+      expenses: [
+        {
+          id: 'e1',
+          name: 'Rent',
+          amount: 10,
+          schedule: 'recurring',
+          frequency: 'monthly',
+          inflation_adjusted: true,
+        },
+      ],
+    })
+    const years = projectPlan(planFrom(profile, makePlan({ end_date: '2026-12-31' })), profile, {
+      inflationRate: (year) => (year === 2025 ? 0.1 : 0.21),
+    }).years
+    // The asset follows each year's prices, and the rent stays 120 a year in
+    // today's money.
+    expect(years.map((y) => y.tangibleAssets)).toEqual([500, 500])
+    expect(years[0].totalExpenses).toBeCloseTo(120, 6)
+    expect(years[1].totalExpenses).toBeCloseTo(120, 6)
+    // Paid in each month's prices: 10 x 1.1^(k/12) for k = 0..11 in 2025.
+    let paid = 0
+    for (let k = 0; k < 12; k++) paid += 10 * 1.1 ** (k / 12)
+    expect(years[0].cash).toBeCloseTo((1000 - paid) / 1.1, 6)
+    for (let k = 0; k < 12; k++) paid += 10 * 1.1 * 1.21 ** (k / 12)
+    expect(years[1].cash).toBeCloseTo((1000 - paid) / (1.1 * 1.21), 6)
+  })
+})

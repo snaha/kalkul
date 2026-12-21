@@ -23,4 +23,5 @@ export default {
   PLAN_SETTINGS: '/(app)/plan/[id]/settings',
   SETTINGS: '/(app)/settings',
   DEV: '/dev',
+  DEV_MONTE_CARLO: '/dev/monte-carlo',
 } as const

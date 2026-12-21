@@ -282,14 +282,32 @@ interface PlanStart {
   // fractional Decimal pow is ~100× an integer one and runs per flow-month.
   monthly: Decimal
   byMonths: Map<number, Decimal>
+  // Set when each year has its own rate (`ProjectionOptions.inflationRate`):
+  // that year's (1 + rate)^(1/12), in place of `monthly`.
+  monthlyIn?: (year: number) => Decimal
 }
 
-function planStartOf(plan: Pick<Portfolio, 'start_date' | 'inflation_rate'>): PlanStart {
+function planStartOf(
+  plan: Pick<Portfolio, 'start_date' | 'inflation_rate'>,
+  inflationRate?: ProjectionOptions['inflationRate'],
+): PlanStart {
+  const oneTwelfth = new Decimal(1).div(12)
+  const byYear = new Map<number, Decimal>()
   return {
     year: yearOf(plan.start_date),
     month: Number(plan.start_date.slice(5, 7)),
-    monthly: DECIMAL_1.plus(plan.inflation_rate).pow(new Decimal(1).div(12)),
+    monthly: DECIMAL_1.plus(plan.inflation_rate).pow(oneTwelfth),
     byMonths: new Map(),
+    monthlyIn:
+      inflationRate &&
+      ((year) => {
+        let monthly = byYear.get(year)
+        if (monthly === undefined) {
+          monthly = DECIMAL_1.plus(inflationRate(year)).pow(oneTwelfth)
+          byYear.set(year, monthly)
+        }
+        return monthly
+      }),
   }
 }
 
@@ -301,9 +319,21 @@ function inflationFactor(planStart: PlanStart, year: number, month: number): Dec
   const months = (year - planStart.year) * 12 + month - planStart.month
   if (months <= 0) return DECIMAL_1
   let factor = planStart.byMonths.get(months)
-  if (factor === undefined) {
+  if (factor !== undefined) return factor
+  if (!planStart.monthlyIn) {
     factor = planStart.monthly.pow(months)
     planStart.byMonths.set(months, factor)
+    return factor
+  }
+  // Each year its own rate: built up month by month from the last one known,
+  // each month's rise at the rate of the year that month is in.
+  let known = months - 1
+  while (known > 0 && !planStart.byMonths.has(known)) known--
+  factor = planStart.byMonths.get(known) ?? DECIMAL_1
+  for (let k = known + 1; k <= months; k++) {
+    const risingIn = planStart.year + Math.floor((planStart.month - 2 + k) / 12)
+    factor = factor.mul(planStart.monthlyIn(risingIn))
+    planStart.byMonths.set(k, factor)
   }
   return factor
 }
@@ -1350,6 +1380,18 @@ export interface ProjectionOptions {
    * the `insufficientFund…Ids` of its year.
    */
   stopAtFirstError?: boolean
+  /**
+   * The gross APY (percent) an investment earns in a given year, in place of
+   * its own `apy`; fees still come off it. Experimental: the Monte-Carlo
+   * simulation (`monte-carlo.ts`) draws a return per year through it.
+   */
+  investmentApy?: (investment: ProfileInvestment, year: number) => number
+  /**
+   * The inflation rate of a given year, as a fraction like the plan's
+   * `inflation_rate`, in place of it. It must stay above -1. Experimental, as
+   * `investmentApy`.
+   */
+  inflationRate?: (year: number) => number
 }
 
 export function projectPlan(
@@ -1357,7 +1399,13 @@ export function projectPlan(
   profile: Profile,
   options: ProjectionOptions = {},
 ): PlanProjection {
-  const { years, error } = runPlanProjection(plan, profile, options.stopAtFirstError ?? true)
+  const { years, error } = runPlanProjection(
+    plan,
+    profile,
+    options.stopAtFirstError ?? true,
+    options.investmentApy,
+    options.inflationRate,
+  )
   return { years, error }
 }
 
@@ -1412,9 +1460,11 @@ function runPlanProjection(
   plan: Portfolio,
   profile: Profile,
   stopAtFirstError: boolean,
+  investmentApy?: ProjectionOptions['investmentApy'],
+  inflationRate?: ProjectionOptions['inflationRate'],
 ): PlanProjection & { transfers: Map<string, TransferTotals> } {
   const startYear = yearOf(plan.start_date)
-  const planStart = planStartOf(plan)
+  const planStart = planStartOf(plan, inflationRate)
   const endYear = yearOf(plan.end_date)
 
   // What each of the plan's own transfers moved, over the whole plan.
@@ -1546,31 +1596,48 @@ function runPlanProjection(
   // asset id without re-scanning the array.
   const investmentsById = new Map<string, ProfileInvestment>(investments.map((i) => [i.id, i]))
 
-  // Monthly growth multipliers, taken once: (1 + yearly rate)^(1/12). An
+  // Monthly growth multipliers: (1 + yearly rate)^(1/12), taken once, or once a
+  // year where `investmentApy` or `inflationRate` gives each year its own. An
   // investment grows at its APY net of fees (`effectiveInvestmentApy`). A
   // tangible asset follows inflation, so its real value stays flat, unless it
   // has its own value_over_time rate; floored at 0, a total write-off.
   // Balances stay truly nominal so that transfers, which move nominal amounts
   // between cash, investments and assets, neither create nor destroy wealth.
   const ONE_TWELFTH = new Decimal(1).div(12)
-  const investmentMonthlyGrowth = new Map<string, Decimal>(
-    investments.map((i) => [
-      i.id,
-      DECIMAL_1.plus(effectiveInvestmentApy(i).div(100)).pow(ONE_TWELFTH),
-    ]),
-  )
-  // The same at the gross APY: the difference is what the fees take.
-  const investmentGrossMonthlyGrowth = new Map<string, Decimal>(
-    investments.map((i) => [i.id, DECIMAL_1.plus(new Decimal(i.apy).div(100)).pow(ONE_TWELFTH)]),
-  )
-  const tangibleMonthlyGrowth = new Map<string, Decimal>(
-    tangibleAssets.map((a) => {
-      if (a.value_over_time === undefined) return [a.id, planStart.monthly]
-      const rate = new Decimal(a.value_rate ?? 0).div(100)
-      const signed = a.value_over_time === 'depreciate' ? rate.negated() : rate
-      return [a.id, Decimal.max(DECIMAL_1.plus(signed), DECIMAL_0).pow(ONE_TWELFTH)]
-    }),
-  )
+  const investmentGrowthIn = (year: number) => {
+    const held = investmentApy
+      ? investments.map((i) => ({ ...i, apy: investmentApy(i, year) }))
+      : investments
+    return {
+      net: new Map<string, Decimal>(
+        held.map((i) => [
+          i.id,
+          DECIMAL_1.plus(effectiveInvestmentApy(i).div(100)).pow(ONE_TWELFTH),
+        ]),
+      ),
+      // The same at the gross APY: the difference is what the fees take.
+      // Floored at a total loss, like the net rate.
+      gross: new Map<string, Decimal>(
+        held.map((i) => [
+          i.id,
+          Decimal.max(DECIMAL_1.plus(new Decimal(i.apy).div(100)), DECIMAL_0).pow(ONE_TWELFTH),
+        ]),
+      ),
+    }
+  }
+  let investmentGrowth = investmentGrowthIn(startYear)
+  const tangibleGrowthIn = (year: number) =>
+    new Map<string, Decimal>(
+      tangibleAssets.map((a) => {
+        if (a.value_over_time === undefined) {
+          return [a.id, planStart.monthlyIn?.(year) ?? planStart.monthly]
+        }
+        const rate = new Decimal(a.value_rate ?? 0).div(100)
+        const signed = a.value_over_time === 'depreciate' ? rate.negated() : rate
+        return [a.id, Decimal.max(DECIMAL_1.plus(signed), DECIMAL_0).pow(ONE_TWELFTH)]
+      }),
+    )
+  let tangibleMonthlyGrowth = tangibleGrowthIn(startYear)
 
   // Only honor transfers whose endpoints are part of this plan; anything else
   // is ignored (e.g. a transfer referencing an investment that was excluded).
@@ -1652,6 +1719,8 @@ function runPlanProjection(
   let error: ProjectionError | undefined
 
   years: for (let year = startYear; year <= endYear; year++) {
+    if (investmentApy && year > startYear) investmentGrowth = investmentGrowthIn(year)
+    if (inflationRate && year > startYear) tangibleMonthlyGrowth = tangibleGrowthIn(year)
     // What each flow pays in each month of this year. Only what runs in the
     // year is listed among its cash flows.
     const incomeSpans = incomes.flatMap((item) => {
@@ -1695,8 +1764,8 @@ function runPlanProjection(
       // 1. Growth: the balances held at the start of the month earn it.
       //    The fee drag is what the balance would have grown by at the gross APY.
       for (const [id, balance] of invBalancesNominal) {
-        const grown = balance.mul(investmentMonthlyGrowth.get(id) ?? DECIMAL_1)
-        const grossGrown = balance.mul(investmentGrossMonthlyGrowth.get(id) ?? DECIMAL_1)
+        const grown = balance.mul(investmentGrowth.net.get(id) ?? DECIMAL_1)
+        const grossGrown = balance.mul(investmentGrowth.gross.get(id) ?? DECIMAL_1)
         addPositive(investmentFeesReal, id, grossGrown.minus(grown).div(priceLevel))
         invBalancesNominal.set(id, grown)
       }

@@ -55,6 +55,8 @@ function resolveAppRoute(route: AppRoute): string {
       return resolve(routes.FINANCES_EDIT_TRANSFERS)
     case routes.DEV:
       return resolve(routes.DEV)
+    case routes.DEV_MONTE_CARLO:
+      return resolve(routes.DEV_MONTE_CARLO)
     default:
       return resolve(routes.HOME)
   }
