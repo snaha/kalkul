@@ -768,7 +768,8 @@ rather than papering over it.
     January 2028 are worth 0, 0, 0, 5,000, 5,000, 5,000 and highlight 2028 to
     2030, not 2025. Savings of 5,000 held from the start and moved to cash in
     March 2025 highlight 2025 only, and so does a car bought in 2020 and sold
-    in May 2025. An ETF of 3,000 beside bonds of 1,000 keeps three quarters of
+    in May 2025. A loan of 10,000 with a planned pay-off in December 2024 is
+    never owed in the plan and highlights no year. An ETF of 3,000 beside bonds of 1,000 keeps three quarters of
     the investments segment in every year. A house with 48,000 owed on it,
     beside a loan with 24,000 owed, keeps two thirds of the liabilities
     segment.

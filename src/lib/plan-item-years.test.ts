@@ -242,6 +242,36 @@ describe('activeYearsOfItem', () => {
     ])
   })
 
+  it('gives no year to a loan paid off before the plan starts', () => {
+    const settled: Profile = {
+      ...profile,
+      liabilities: [
+        {
+          id: 'old',
+          name: 'Old loan',
+          outstanding_balance: 10_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 500,
+          remaining_term: 5,
+          pay_off: 'at_specific_date',
+          pay_off_year: 2024,
+          pay_off_month: 12,
+        },
+      ],
+    }
+    const base = snapshotFinancialData(settled)
+    const paidOff = { ...plan, ...base, base } as Portfolio
+    const { years, error } = projectPlan(paidOff, settled)
+    expect(error).toBeUndefined()
+    // The engine never runs the loan.
+    expect(years.map((y) => y.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
+    expect(years.flatMap((y) => y.installmentsByItem)).toEqual([])
+    const held = openingHoldingIds(paidOff, settled)
+    expect(held.has('old')).toBe(false)
+    expect([...activeYearsOfItem(years, 'old', held)]).toEqual([])
+  })
+
   it('gives no year past the one a stopped projection ends in', () => {
     // 90,000 a year against 100,000 of cash and a 1,000 salary: 2026 cannot
     // be paid, so the projection has 2025 only.

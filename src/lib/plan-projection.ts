@@ -789,18 +789,43 @@ function isHeldAtPlanStart(window: PlannedWindow | undefined, planStartsAt: numb
 }
 
 /**
+ * The months a standalone loan runs in: from its planned start (the plan's
+ * first month when unset or earlier) to its planned pay-off. Their own start
+ * and pay-off months are not read yet (#456): a later start is taken out in
+ * January, a pay-off settles in December. A pay-off before the start means
+ * the loan never runs.
+ */
+function standaloneLoanSpanOf(
+  liability: ProfileLiability,
+  plan: Portfolio,
+  birth: Birth | undefined,
+): { firstAt: number; settleAt: number | undefined; runs: boolean } {
+  const startYear = liabilityStartYear(liability, birth)
+  const firstAt =
+    startYear === undefined || startYear <= yearOf(plan.start_date)
+      ? planStartsAtOf(plan)
+      : monthIndex(startYear, 1)
+  const payOffYear = liabilityPayOffYear(liability)
+  const settleAt = payOffYear === undefined ? undefined : monthIndex(payOffYear, 12)
+  return { firstAt, settleAt, runs: settleAt === undefined || settleAt >= firstAt }
+}
+
+/**
  * What a plan opens with: the ids of the investments and tangible assets it
  * holds, and of the loans it owes, in its first month before anything happens.
  * By the same rules the projection seeds its balances with.
  */
 export function openingHoldingIds(plan: Portfolio, profile: Profile): Set<string> {
   const birth = birthOf(profile.birth_date)
-  const startYear = yearOf(plan.start_date)
   const planStartsAt = planStartsAtOf(plan)
   const windows = assetWindowsOf(plan, birth)
   const held = (id: string) => isHeldAtPlanStart(windows.get(id), planStartsAt)
-  // A loan starts with the plan unless its own start is in a later year.
-  const owed = (l: ProfileLiability) => (liabilityStartYear(l, birth) ?? startYear) <= startYear
+  // Owed from the plan's first month: not taken out later, and not already
+  // paid off before the plan starts.
+  const owed = (l: ProfileLiability) => {
+    const { firstAt, runs } = standaloneLoanSpanOf(l, plan, birth)
+    return runs && firstAt === planStartsAt
+  }
   return new Set([
     ...plan.investments.filter((i) => i.balance > 0 && held(i.id)).map((i) => i.id),
     ...plan.tangible_assets.filter((a) => a.value > 0 && held(a.id)).map((a) => a.id),
@@ -1497,20 +1522,12 @@ function runPlanProjection(
     )
 
   const planEndsAt = monthIndex(endYear, 12)
-  // A standalone loan runs from its planned start (the plan's first month when
-  // unset or earlier) to its planned pay-off. Their own start and pay-off
-  // months are not read yet (#456): a later start is taken out in January, a
-  // pay-off settles in December.
-  const loanStartsAt = (year: number | undefined) =>
-    year === undefined || year <= startYear ? planStartsAt : monthIndex(year, 1)
   const standaloneLoans = liabilities.map((liability) => {
-    const firstAt = loanStartsAt(liabilityStartYear(liability, birth))
-    const payOffYear = liabilityPayOffYear(liability)
-    const settleAt = payOffYear === undefined ? undefined : monthIndex(payOffYear, 12)
+    const { firstAt, settleAt, runs } = standaloneLoanSpanOf(liability, plan, birth)
     return {
       liability,
       firstAt,
-      settleAt,
+      runs,
       schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
     }
   })
@@ -1524,9 +1541,9 @@ function runPlanProjection(
   const runwaySettings = runwaySettingsOf(profile)
   const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const borrowedByMonth = new Map<number, Decimal>()
-  for (const { liability, firstAt, settleAt } of standaloneLoans) {
+  for (const { liability, firstAt, runs } of standaloneLoans) {
     if (currentDebtIds.has(liability.id)) continue
-    if (settleAt !== undefined && settleAt < firstAt) continue
+    if (!runs) continue
     const soFar = borrowedByMonth.get(firstAt) ?? DECIMAL_0
     borrowedByMonth.set(firstAt, soFar.plus(new Decimal(liability.outstanding_balance)))
   }
