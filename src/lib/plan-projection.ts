@@ -702,9 +702,9 @@ interface PlannedWindow {
   /** Last year it exists; Infinity when there is no planned exit/sale. */
   exitYear: number
   /**
-   * Whether the asset is bought out of cash when `startYear` arrives. False
-   * for one the user already holds — its balance seeds the projection
-   * instead, which is what the engine did before planned timing.
+   * Whether the asset is bought out of cash when `startsAt` arrives. False
+   * for one the plan opens with: imported from its base, or dated before its
+   * first month. Its balance seeds the projection instead.
    */
   fundsFromCash: boolean
   /** The month it is bought in, or the plan's first month when already held. */
@@ -723,6 +723,8 @@ function plannedWindow(
   /** The plan's first month, so a purchase later that same year is still a purchase. */
   planStartsAt: number,
   birth: Birth | undefined,
+  /** Added by the plan, not imported from its base: bought even when it starts with the plan. */
+  added: boolean,
 ): PlannedWindow {
   const resolvedStart = resolveStartYear(temporal, planStartYear, birth)
   // A planned start is bought once the plan reaches its month — including a
@@ -732,8 +734,10 @@ function plannedWindow(
   const startsAt = plannedStartsAt(temporal, birth)
   const startYear = Math.max(resolvedStart, planStartYear)
   const exitYear = resolveEndYear(temporal, birth)
+  const startsWithPlan = temporal.start === 'immediately'
   const fundsFromCash =
-    startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt
+    (startsWithPlan && added) ||
+    (startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt)
   let exitMonth = 12
   if (temporal.end === 'at_specific_date' && temporal.end_month !== undefined) {
     exitMonth = temporal.end_month
@@ -744,7 +748,9 @@ function plannedWindow(
     startYear,
     exitYear,
     fundsFromCash,
-    startsAt: fundsFromCash ? (startsAt ?? monthIndex(startYear, 1)) : planStartsAt,
+    startsAt: fundsFromCash
+      ? (startsAt ?? (startsWithPlan ? planStartsAt : monthIndex(startYear, 1)))
+      : planStartsAt,
     exitsAt: Number.isFinite(exitYear) ? monthIndex(exitYear, exitMonth) : Infinity,
   }
 }
@@ -1426,14 +1432,30 @@ function runPlanProjection(
   // One map for both kinds: investments and tangible assets share the planned
   // buy/sell machinery, so the transfer loop guards them with the same check.
   const planStartsAt = monthIndex(startYear, Number(plan.start_date.slice(5, 7)))
+  const importedAssetIds = new Set([
+    ...plan.base.investments.map((i) => i.id),
+    ...plan.base.tangible_assets.map((a) => a.id),
+  ])
   const assetWindows = new Map<string, PlannedWindow>([
     ...investments.map((i): [string, PlannedWindow] => [
       i.id,
-      plannedWindow(investmentToTemporal(i), startYear, planStartsAt, birth),
+      plannedWindow(
+        investmentToTemporal(i),
+        startYear,
+        planStartsAt,
+        birth,
+        !importedAssetIds.has(i.id),
+      ),
     ]),
     ...tangibleAssets.map((a): [string, PlannedWindow] => [
       a.id,
-      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth),
+      plannedWindow(
+        tangibleToTemporal(a),
+        startYear,
+        planStartsAt,
+        birth,
+        !importedAssetIds.has(a.id),
+      ),
     ]),
   ])
 

@@ -5901,3 +5901,89 @@ describe('"Now" in a plan that has started', () => {
     })
   })
 })
+
+describe('an item a plan adds with "When projection starts"', () => {
+  // docs/product/projections.md, "An asset added in a projection is bought there".
+  const window = { start_date: '2027-01-01', end_date: '2030-01-01' }
+  const fund: ProfileInvestment = {
+    id: 'fund',
+    name: 'Investment 1',
+    balance: 1000,
+    apy: 0,
+    start: 'immediately',
+  }
+  const car: ProfileTangibleAsset = {
+    id: 'car',
+    name: 'Car',
+    value: 1000,
+    status: 'fully_owned',
+    purchase: 'immediately',
+  }
+
+  it('buys an added investment from cash in the first month', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [fund] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, investments: 1000 })
+  })
+
+  it('stops in the first month when cash cannot pay for the investment', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [fund] }),
+      makeProfile({ cash_amount: 0 }),
+    )
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 1,
+      sourceId: 'cash',
+      item: { id: 'fund', name: 'Investment 1' },
+    })
+  })
+
+  it('buys an added investment with no start the same way', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [{ ...fund, start: undefined }] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.years[0]).toMatchObject({ cash: 4000, investments: 1000 })
+  })
+
+  it('keeps an imported investment held at no cost', () => {
+    const run = stopping(makePlan(window), makeProfile({ cash_amount: 5000, investments: [fund] }))
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 5000, investments: 1000 })
+  })
+
+  it('buys an added tangible asset from cash in the first month', () => {
+    const run = stopping(
+      makePlan({ ...window, tangible_assets: [car] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, tangibleAssets: 1000 })
+  })
+
+  it('stops in the first month when cash cannot pay for the tangible asset', () => {
+    const run = stopping(
+      makePlan({ ...window, tangible_assets: [car] }),
+      makeProfile({ cash_amount: 0 }),
+    )
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 1,
+      sourceId: 'cash',
+      item: { id: 'car', name: 'Car' },
+    })
+  })
+
+  it('keeps an imported tangible asset held at no cost', () => {
+    const run = stopping(
+      makePlan(window),
+      makeProfile({ cash_amount: 5000, tangible_assets: [car] }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 5000, tangibleAssets: 1000 })
+  })
+})

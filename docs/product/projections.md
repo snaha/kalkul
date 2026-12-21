@@ -287,6 +287,14 @@ opens at the price less the balance owed. Financial data does not store a
 down payment: `profileSchema` rejects it, and the MCP `update_profile` and
 `upsert_plan_item` descriptions say which copy carries which field.
 
+**When projection starts.** An investment or asset added in the plan with a
+start or purchase of "When projection starts" (`immediately`, or none) is
+bought with cash in the plan's first month, as a dated purchase in that month
+would be: its balance or price leaves cash, and when cash cannot pay for it
+the projection stops there, naming it. A financed one pays its down payment
+and its loan starts that month. An imported item with the same start is
+already owned: it is in the balances the plan opens with and costs nothing.
+
 ### "Now" is the month it is picked in
 
 A plan item starts "When projection starts" (`immediately`), on a date or at
@@ -300,7 +308,8 @@ is part of what the plan opens with. From the first month on, the plan makes
 the change in that month: it buys an investment or asset with cash, takes on
 a loan or starts a flow. A new plan starts on the first of the next month, so
 "Now" picked while making it falls before its first month and the item is
-there from the start, as with "When projection starts". In a plan that has
+part of what the plan opens with, while one added with "When projection
+starts" is bought in the first month. In a plan that has
 already started, "Now" is a purchase made this month.
 
 ### An age is reached in the birthday month
@@ -757,6 +766,14 @@ rather than papering over it.
     ends with 4,000 of cash and 1,000 invested. Opened in 2028, it still
     buys it in June 2027, and the dialog shows June 2027. With no cash the
     plan stops: "Cash can't cover Investment 1 in Jun 2027".
+27. **Added with "When projection starts".** A plan from January 2027 holds
+    5,000 of cash and adds an investment of 1,000 at 0% that starts "When
+    projection starts": the plan buys it in January 2027, and 2027 ends with
+    4,000 of cash and 1,000 invested. With no cash the plan stops: "Cash
+    can't cover Investment 1 in Jan 2027". A tangible asset of 1,000 bought
+    the same way ends 2027 with 4,000 of cash and an asset worth 1,000. The
+    same investment or asset imported from financial data costs nothing: 2027
+    ends with 5,000 of cash beside it.
 
 ## Open questions
 
@@ -777,10 +794,6 @@ rather than papering over it.
 - A recurring "Max" transfer sweeps on its frequency: a monthly or weekly
   one every month it runs, a yearly one once a year, in its first month that
   year. Which month a yearly payment falls in is part of #490.
-- An investment or asset added in a plan with a start of "When projection
-  starts" is held from the first month without being paid for, though one
-  added in a projection is bought there. Whether it is bought with cash in
-  the plan's first month is not decided.
 - A balance the plan opens with counts as paid in, so growth before the plan
   is never taxed. An optional "of which paid in" on the investment would fix
   that, but needs a Figma frame (#495).
@@ -845,6 +858,9 @@ rather than papering over it.
   fed by `itemSections` in the page beside it.
 - The right sidebar is `src/routes/(app)/plan/[id]/plan-details-panel.svelte`;
   the badge's change is `yearChange` in `src/lib/year-change.ts`.
+- `plannedWindow` in `src/lib/plan-projection.ts` decides whether an
+  investment or asset is bought with cash or held from the first month; it
+  is told which ones the plan added by comparing ids with `plan.base`.
 - `transferLegs` in `src/lib/plan-projection.ts` works out what a transfer
   withdraws, loses and deposits, for the projection and for
   `src/lib/current-values.ts`; `transferBreakdown` sums it over a projection
