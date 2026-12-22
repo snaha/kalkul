@@ -205,6 +205,17 @@ a month.
 - Quick update and a financial data edit record an asset's value as a number
   on every new snapshot, so a value corrected once in three years draws a
   step. Should a value left untouched be unknown, as cash and investments are?
+- Re-dating the newest snapshot to before an unknown one rewinds the profile
+  onto the unknown figure, at the value History calculated before the move. In
+  the first example, moving 1 May to 1 February sets the profile's cash to
+  1,590, a value on the way to a May figure that is no longer there; History
+  then reads 1,000, 2,200 and 1,590. Should the figure be calculated from the
+  history as it stands after the move, which gives 2,200?
+- After a rewind onto an unknown figure the profile states it, so it no longer
+  follows the history. With 1 May deleted in the first example and cash at
+  1,590, correcting 1 January to 5,000 leaves 1 March at 1,590. Should an
+  unknown figure on the newest date be recalculated when an earlier snapshot
+  changes?
 - Should the newest row's cash flows stay history, opening at what it recorded
   and writing only typed fields onto the profile? That keeps June at 4,000 in
   the first example, at the cost of the newest row showing a figure the

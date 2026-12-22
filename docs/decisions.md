@@ -25,12 +25,40 @@ from the browser and lets the app start over. Importing a backup, or another
 tab saving readable data, replaces it like any other data. When another tab
 saves text this one cannot read either, it holds that newer text instead, so
 the download and the discard act on what storage holds. Nothing is copied
-to another key and nothing is salvaged.
+to another key and nothing is salvaged. A tab that already holds readable
+data ignores a save it cannot read and overwrites it with its own next save;
+that is left to data versioning (#14).
 
 **Why.** The user is the one who knows whether the data matters. Blocking
 saves is enough to make the loss impossible without a choice, and a download
 keeps the copy outside the browser, where storage limits and other tabs cannot
 reach it.
+
+## 2026-12-17 Hovering an item in the left sidebar highlights its years on the chart
+
+**Context.** The left sidebar lists what a plan is made of and the chart shows
+what it adds up to, with nothing between them: to see when an expense runs or
+how much of the investments one fund is, the user opened the item or read the
+right sidebar a year at a time. #476 tried a highlight on hover as an
+experiment, first for cash flows and then for investments, tangible assets,
+loans and Cash.
+
+**Decision.** The highlight stays. Hovering an item keeps the colours of the
+years it is active in and fades the rest; a holding also keeps only its share
+of its category's bar, and a financed asset its loan's share of the
+liabilities. An investment, a tangible asset or a loan the plan opens with is
+active in the plan's first year, and what the plan opens with is decided by
+the projection's own rule for its opening balances, not worked out a second
+time. It is a mouse's hover only: no tap, no keyboard focus. The rule is in
+`docs/product/projections.md`, "The left sidebar lists what the plan is made
+of".
+
+**Why.** It answers "when" and "how much of this" without opening anything,
+and it reads the projection that is already drawn, so it can not disagree
+with the chart. Keyboard focus was left out because a dialog that closes
+returns focus to its row and would leave the highlight on; a tap was left out
+because a row that opens nothing, as on the Current projection, would never
+drop it.
 
 ## 2026-12-04 The projection stops at its first error
 
