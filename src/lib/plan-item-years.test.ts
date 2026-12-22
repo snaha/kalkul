@@ -242,7 +242,7 @@ describe('activeYearsOfItem', () => {
     ])
   })
 
-  it('gives no year to a loan paid off before the plan starts', () => {
+  it('gives the first year to existing debt with a pay-off before the plan starts', () => {
     const settled: Profile = {
       ...profile,
       liabilities: [
@@ -264,12 +264,35 @@ describe('activeYearsOfItem', () => {
     const paidOff = { ...plan, ...base, base } as Portfolio
     const { years, error } = projectPlan(paidOff, settled)
     expect(error).toBeUndefined()
-    // The engine never runs the loan.
+    // Settled in the plan's first month.
     expect(years.map((y) => y.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
-    expect(years.flatMap((y) => y.installmentsByItem)).toEqual([])
+    expect(years.map((y) => y.totalInstallments)).toEqual([10_000, 0, 0, 0, 0, 0])
     const held = openingHoldingIds(paidOff, settled)
-    expect(held.has('old')).toBe(false)
-    expect([...activeYearsOfItem(years, 'old', held)]).toEqual([])
+    expect([...activeYearsOfItem(years, 'old', held)]).toEqual([2025])
+  })
+
+  it('gives no year to a loan the plan adds with a pay-off before it starts', () => {
+    const added: Portfolio = {
+      ...plan,
+      liabilities: [
+        {
+          id: 'never',
+          name: 'Never taken out',
+          outstanding_balance: 10_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 500,
+          remaining_term: 5,
+          pay_off: 'at_specific_date',
+          pay_off_year: 2024,
+          pay_off_month: 12,
+        },
+      ],
+    }
+    const { years } = projectPlan(added, profile)
+    const held = openingHoldingIds(added, profile)
+    expect(held.has('never')).toBe(false)
+    expect([...activeYearsOfItem(years, 'never', held)]).toEqual([])
   })
 
   it('gives no year past the one a stopped projection ends in', () => {

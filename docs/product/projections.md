@@ -101,7 +101,7 @@ copies.
 
 The engine tells a loan the plan takes on from debt the user already carries by
 one fact: whether the liability's id is in `base.liabilities`. Never by dates
-or names. A new loan pays its balance into cash in the year it starts; existing
+or names. A new loan pays its balance into cash in the month it starts; existing
 debt pays nothing in, however the plan has edited it since.
 
 ### The liabilities breakdown lists every loan
@@ -356,8 +356,8 @@ an age reached in the plan's first year is rejected the same way when no
 month of that year is left before the birthday.
 
 A planned purchase or sale timed by an age happens in the birthday month, so
-a sale at 60 pays for an expense that starts at 60. A standalone loan timed
-by an age is still taken out in January of that year (#456).
+a sale at 60 pays for an expense that starts at 60. A loan the plan takes on
+at an age is taken out in the birthday month too.
 
 ### The projection runs month by month
 
@@ -540,6 +540,41 @@ source.
   none: both of its projections pay for every year. Nothing in the app
   projects this way.
 
+### A loan follows its start and pay-off month
+
+| UI label | Field / code                                      | Meaning                                   |
+| -------- | ------------------------------------------------- | ----------------------------------------- |
+| Start    | `start`, `start_year`, `start_month`, `start_age` | The month a loan the plan takes on begins |
+| Pay-off  | `pay_off`, `pay_off_year`, `pay_off_month`        | The month the rest of the loan is settled |
+
+- A loan the plan takes on begins in its start month: the given month of a
+  date or the birthday month of an age. Its
+  balance is paid into cash that month and its installments fall on their
+  cadence from it, so a monthly loan pays its first installment that month. A
+  start before the plan's first month begins with the plan.
+- A loan with a pay-off date is settled in that month: the installment due
+  that month is paid, then whatever is still owed, interest to that month
+  included. Nothing is paid or owed afterwards.
+- Between two installments, the interest to that month is the interest of the
+  part of the installment period that has run: a yearly loan paid off six
+  months after its last installment owes half a period's interest, compounded
+  on a compound loan and as a share of it on any other. A loan with no
+  interest type is compound when it has a compounding frequency and simple
+  when it has none. The same holds when the sale of a financed asset settles its
+  loan.
+- A term that is not a whole number of periods ends in the month it runs out,
+  which settles what is left with the interest of the part period, as a
+  pay-off would. A pay-off after that month finds nothing owed.
+- A pay-off in the month the loan starts borrows and repays it in that month.
+  A pay-off before the start means a loan the plan takes on is never taken
+  out. The dialog does not accept a pay-off before the start month of a loan
+  the plan takes on.
+- Existing debt is still owed when the plan starts, so a pay-off dated before
+  the plan's first month settles it in the first month, after that month's
+  installment. The dialog does not accept a pay-off before the plan's first
+  month; one after the plan's last year is accepted and the loan runs to the
+  end of the plan.
+
 ### A projection starts in its start month
 
 A projection's first year has only the months from its start month on. What
@@ -563,7 +598,8 @@ between its balances and the first month it pays, and none is counted twice.
   when it starts "immediately" or on an earlier date that year.
 - A one-time item dated before the start month does not happen.
 - A loan runs from the start month: its installments fall on their cadence
-  from there, and the rest of its term follows on.
+  from there, and the rest of its term follows on. A loan with its own start
+  runs from that month instead, when it is later.
 - Property tax is paid a twelfth a month, so the first year pays for its
   months only.
 - Balances grow from the start month.
@@ -786,7 +822,6 @@ rather than papering over it.
     in June 2026 by a plan with no cash, settles the loan from the proceeds
     and ends 2026 with 50,000 of cash. Worth 30,000, it stops in June 2026:
     "Cash can't cover House in Jun 2026".
-
 26. **Hovering an item shows its years.** On a plan from 2025 to 2030, a
     salary that ends in December 2027 highlights 2025 to 2027 and a one-time
     expense in June 2028 highlights 2028. A boat bought in January 2026 and
@@ -795,12 +830,12 @@ rather than papering over it.
     January 2028 are worth 0, 0, 0, 5,000, 5,000, 5,000 and highlight 2028 to
     2030, not 2025. Savings of 5,000 held from the start and moved to cash in
     March 2025 highlight 2025 only, and so does a car bought in 2020 and sold
-    in May 2025. A loan of 10,000 with a planned pay-off in December 2024 is
-    never owed in the plan and highlights no year. An ETF of 3,000 beside bonds of 1,000 keeps three quarters of
+    in May 2025. Existing debt of
+    10,000 with a planned pay-off in December 2024 is settled in January 2025
+    and highlights 2025. An ETF of 3,000 beside bonds of 1,000 keeps three quarters of
     the investments segment in every year. A house with 48,000 owed on it,
     beside a loan with 24,000 owed, keeps two thirds of the liabilities
     segment.
-
 27. **"Now" in a plan that has started.** A plan from January 2027 holds
     5,000 of cash. In June 2027 an investment of 1,000 at 0% is added with a
     start of "Now", stored as June 2027: the plan buys it then, and 2027
@@ -818,6 +853,34 @@ rather than papering over it.
     added investment's 1,000 is invested. Added with an exit in June 2026,
     before the plan starts, it is never bought: 5,000 of cash and nothing
     invested.
+29. **A loan from December.** A plan from January 2025 takes on 1,200 at 0%,
+    repaid at 100 a month for a year, starting in December 2026. December
+    pays 1,200 into cash and the first 100 out: 2026 ends with 1,100 owed and
+    1,100 of cash. The other eleven installments are paid by November 2027.
+    Taken out at 48 by someone born in March 1979 instead, it starts in March
+    2027, pays ten installments that year and owes 200 at its end.
+30. **A pay-off in January.** Existing debt of 1,000 at 12% simple interest
+    costs 10 a month, which is only its interest. With a pay-off in January
+    2026 the plan pays 120 in 2025 and 1,010 in 2026: January's installment
+    and the 1,000. With a pay-off in June 2025 it pays 1,060 that year and
+    nothing after. Repaid at 120 a year instead, no installment is due before
+    December: a pay-off in June 2025 still pays 1,060, the 1,000 and half a
+    year's interest, and one in November 1,110. In a plan that starts in June
+    2025 with 5,000 of cash, existing debt of 1,000 at 0% with a pay-off
+    dated March 2025 is settled in June: the year pays 1,000 and ends with
+    4,000 of cash and nothing owed.
+31. **A term in months on a yearly loan.** In a plan from July 2025, existing
+    debt of 1,000 at 12% simple interest, repaid at 120 a year with 18 months
+    left, pays its installment in June 2026. Its term runs out in December
+    2026, which settles the 1,000 with half a year's interest: 2026 pays 1,180
+    and nothing is owed after. A pay-off in March 2027 changes nothing.
+32. **A loan for two months.** A plan from January 2025 with 100 of cash
+    takes on 1,000 at 12% simple interest, repaid at 120 a year, from
+    December 2026 with a pay-off in January 2027. December pays no
+    installment, since the first yearly one would fall in November 2027.
+    January pays the interest of two months, the start month and the pay-off
+    month each counted whole: 2026 ends with 1,100 of cash and 1,000 owed, and
+    2027 pays 1,020 and ends with 80 of cash.
 
 ## Open questions
 
@@ -920,6 +983,9 @@ rather than papering over it.
   `error` it stopped at; `src/lib/missing-funds.ts` words it,
   `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
   `src/lib/projection-bars.ts` gives the chart its empty years.
+- `simulateLiability` in `src/lib/plan-projection.ts` runs a loan from its
+  start month to its pay-off month; `liabilityTimingValid` in
+  `src/lib/liability-form.ts` is what the plan's liability dialog accepts.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.
