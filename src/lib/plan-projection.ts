@@ -702,9 +702,9 @@ interface PlannedWindow {
   /** Last year it exists; Infinity when there is no planned exit/sale. */
   exitYear: number
   /**
-   * Whether the asset is bought out of cash when `startYear` arrives. False
-   * for one the user already holds — its balance seeds the projection
-   * instead, which is what the engine did before planned timing.
+   * Whether the asset is bought out of cash when `startsAt` arrives. False
+   * for one the plan opens with: imported from its base, or dated before its
+   * first month. Its balance seeds the projection instead.
    */
   fundsFromCash: boolean
   /** The month it is bought in, or the plan's first month when already held. */
@@ -723,6 +723,8 @@ function plannedWindow(
   /** The plan's first month, so a purchase later that same year is still a purchase. */
   planStartsAt: number,
   birth: Birth | undefined,
+  /** Added by the plan, not imported from its base: bought even when it starts with the plan. */
+  added: boolean,
 ): PlannedWindow {
   const resolvedStart = resolveStartYear(temporal, planStartYear, birth)
   // A planned start is bought once the plan reaches its month — including a
@@ -732,20 +734,26 @@ function plannedWindow(
   const startsAt = plannedStartsAt(temporal, birth)
   const startYear = Math.max(resolvedStart, planStartYear)
   const exitYear = resolveEndYear(temporal, birth)
-  const fundsFromCash =
-    startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt
   let exitMonth = 12
   if (temporal.end === 'at_specific_date' && temporal.end_month !== undefined) {
     exitMonth = temporal.end_month
   } else if (temporal.end === 'when_age_is' && birth !== undefined) {
     exitMonth = birth.month
   }
+  const exitsAt = Number.isFinite(exitYear) ? monthIndex(exitYear, exitMonth) : Infinity
+  const startsWithPlan = temporal.start === 'immediately'
+  // One already sold before the plan starts is never bought.
+  const fundsFromCash =
+    (startsWithPlan && added && exitsAt >= planStartsAt) ||
+    (startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt)
   return {
     startYear,
     exitYear,
     fundsFromCash,
-    startsAt: fundsFromCash ? (startsAt ?? monthIndex(startYear, 1)) : planStartsAt,
-    exitsAt: Number.isFinite(exitYear) ? monthIndex(exitYear, exitMonth) : Infinity,
+    startsAt: fundsFromCash
+      ? (startsAt ?? (startsWithPlan ? planStartsAt : monthIndex(startYear, 1)))
+      : planStartsAt,
+    exitsAt,
   }
 }
 
@@ -759,14 +767,23 @@ function planStartsAtOf(plan: Portfolio): number {
 function assetWindowsOf(plan: Portfolio, birth: Birth | undefined): Map<string, PlannedWindow> {
   const startYear = yearOf(plan.start_date)
   const planStartsAt = planStartsAtOf(plan)
+  const importedIds = new Set(
+    [...plan.base.investments, ...plan.base.tangible_assets].map((item) => item.id),
+  )
   return new Map<string, PlannedWindow>([
     ...plan.investments.map((i): [string, PlannedWindow] => [
       i.id,
-      plannedWindow(investmentToTemporal(i), startYear, planStartsAt, birth),
+      plannedWindow(
+        investmentToTemporal(i),
+        startYear,
+        planStartsAt,
+        birth,
+        !importedIds.has(i.id),
+      ),
     ]),
     ...plan.tangible_assets.map((a): [string, PlannedWindow] => [
       a.id,
-      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth),
+      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth, !importedIds.has(a.id)),
     ]),
   ])
 }

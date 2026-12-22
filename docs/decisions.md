@@ -10,6 +10,27 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-21 An item added with "When projection starts" is bought in the first month
+
+**Context.** An investment or tangible asset a plan added itself with a start
+or purchase of "When projection starts" was held from the plan's first month
+without any cash leaving: a plan from January 2027 with 5,000 of cash that
+added an investment of 1,000 ended 2027 with 5,000 of cash and 1,000
+invested, money from nowhere. That contradicted the rule that an asset added
+in a projection is bought there.
+
+**Decision.** Such an item is bought with cash in the plan's first month, as a
+purchase dated that month is. When cash cannot pay for it the projection stops
+there. An imported item with the same start stays held at no cost, since it is
+in the balances the plan opens with.
+
+**Why.** A start the user did not date is the plan's first month, and an
+added item is a purchase. Treating it as already owned but missing from
+financial data was weighed; that is what a date before the plan's first month
+already expresses, and it would leave the default start conjuring money.
+Removing "When projection starts" from the asset dialogs was weighed too; it
+departs from Figma, where it is the default.
+
 ## 2026-12-21 "Now" is not a stored start
 
 **Context.** A plan item could start "When projection starts" or "Now", the
