@@ -6,9 +6,10 @@
   import TangibleAssetFields from '$lib/components/tangible-asset-fields.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
+  import { investmentStartValid, storedInvestmentStart } from '$lib/investment-form'
   import { rederiveLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
-  import { planRangeOf, timingWithinPlan } from '$lib/plan-range'
+  import { planRangeOf } from '$lib/plan-range'
   import type {
     CashFlowEnd,
     CashFlowStart,
@@ -16,16 +17,22 @@
     FeeType,
     Frequency,
     InterestType,
+    LiabilityPayOff,
     ProfileInvestment,
     ProfileTangibleAsset,
     RemainingTermUnit,
     TangibleAssetStatus,
     ValueOverTime,
   } from '$lib/schemas'
-  import { timingComplete } from '$lib/schemas'
   import { appStore } from '$lib/stores/app.svelte'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
-  import { seededDownPayment, tangibleAssetComplete } from '$lib/tangible-asset-form'
+  import {
+    loanPayOffValid,
+    seededDownPayment,
+    storedPurchase,
+    tangibleAssetComplete,
+    tangibleAssetTimingValid,
+  } from '$lib/tangible-asset-form'
   import { getMonthOptions, storedLoanStart } from '$lib/utils'
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
@@ -113,6 +120,11 @@
     // Financed tangible asset already owned: the month the loan was taken out.
     taken_out_year: number | undefined
     taken_out_month: number | undefined
+    // Financed tangible asset: a planned pay-off of the loan while the asset
+    // is kept.
+    pay_off: LiabilityPayOff
+    pay_off_year: number | undefined
+    pay_off_month: number | undefined
   }
 
   let currencyLabel = $derived(appStore.profile.currencyOrDefault)
@@ -172,6 +184,9 @@
       compounding_frequency: undefined,
       taken_out_year: undefined,
       taken_out_month: undefined,
+      pay_off: 'at_term',
+      pay_off_year: undefined,
+      pay_off_month: undefined,
     }
   }
 
@@ -215,6 +230,9 @@
       f.compounding_frequency = a.compounding_frequency
       f.taken_out_year = a.taken_out_year
       f.taken_out_month = a.taken_out_month
+      f.pay_off = a.pay_off ?? 'at_term'
+      f.pay_off_year = a.pay_off_year
+      f.pay_off_month = a.pay_off_month
       f.purchase = a.purchase ?? 'immediately'
       f.purchase_year = a.purchase_year
       f.purchase_month = a.purchase_month
@@ -239,16 +257,17 @@
   // it could never take effect.
   const timingWithin = $derived(
     kind === 'investment'
-      ? timingComplete(form.start, form.start_year, form.start_month, form.start_age) &&
-          timingWithinPlan(range, 'start', form.start, form.start_year, form.start_age)
-      : timingComplete(form.purchase, form.purchase_year, form.purchase_month, form.purchase_age) &&
-          timingComplete(form.sale, form.sale_year, form.sale_month, form.sale_age) &&
-          timingWithinPlan(range, 'start', form.purchase, form.purchase_year, form.purchase_age) &&
-          timingWithinPlan(range, 'end', form.sale, form.sale_year, form.sale_age),
+      ? investmentStartValid(range, form, imported)
+      : tangibleAssetTimingValid(range, form, imported),
   )
   // An investment may open empty and be fed by transfers; a tangible asset
   // needs its value, and a financed one what is owed on it.
-  const canSave = $derived(timingWithin && (kind === 'investment' || tangibleAssetComplete(form)))
+  // A pay-off of the financing names its month, not before the plan or the
+  // purchase.
+  const payOffValid = $derived(form.status !== 'financed' || loanPayOffValid(range, form, imported))
+  const canSave = $derived(
+    timingWithin && (kind === 'investment' || (tangibleAssetComplete(form) && payOffValid)),
+  )
   // Re-seed form whenever the dialog opens.
   let wasOpen = false
   $effect(() => {
@@ -282,11 +301,7 @@
         f.exit_fee && f.exit_fee > 0 && f.exit_fee_type !== 'percentage'
           ? f.exit_fee_type
           : undefined,
-      // Defaults collapse to undefined: no planned timing is the norm.
-      start: f.start !== 'immediately' ? f.start : undefined,
-      start_year: f.start !== 'immediately' ? f.start_year : undefined,
-      start_month: f.start !== 'immediately' ? f.start_month : undefined,
-      start_age: f.start !== 'immediately' ? f.start_age : undefined,
+      ...storedInvestmentStart(f, imported),
     }
   }
 
@@ -303,11 +318,8 @@
       installment_amount: f.status === 'financed' ? (f.installment_amount ?? 0) : undefined,
       remaining_term: f.status === 'financed' ? (f.remaining_term ?? 0) : undefined,
       remaining_term_unit: f.status === 'financed' ? f.remaining_term_unit : undefined,
-      // Defaults collapse to undefined: no planned timing is the norm.
-      purchase: f.purchase !== 'immediately' ? f.purchase : undefined,
-      purchase_year: f.purchase !== 'immediately' ? f.purchase_year : undefined,
-      purchase_month: f.purchase !== 'immediately' ? f.purchase_month : undefined,
-      purchase_age: f.purchase !== 'immediately' ? f.purchase_age : undefined,
+      ...storedPurchase(f, imported),
+      // 'never' is the engine default, so it collapses to undefined.
       sale: f.sale !== 'never' ? f.sale : undefined,
       sale_year: f.sale !== 'never' ? f.sale_year : undefined,
       sale_month: f.sale !== 'never' ? f.sale_month : undefined,
@@ -327,6 +339,10 @@
         installment_frequency:
           imported && f.status === 'financed' ? f.installment_frequency : undefined,
       }),
+      // 'at_term' is the engine default, so it collapses to undefined.
+      ...(f.status === 'financed' && f.pay_off === 'at_specific_date'
+        ? { pay_off: f.pay_off, pay_off_year: f.pay_off_year, pay_off_month: f.pay_off_month }
+        : { pay_off: undefined, pay_off_year: undefined, pay_off_month: undefined }),
     }
   }
 

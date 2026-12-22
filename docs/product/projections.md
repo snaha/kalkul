@@ -14,17 +14,18 @@ The dependency is one-way: projections read financial data, they never write it.
 
 ## Vocabulary
 
-| Term in this doc   | UI label                     | Code                                                            |
-| ------------------ | ---------------------------- | --------------------------------------------------------------- |
-| Financial data     | Financial data, Quick update | `Profile`, written through `updateProfile`                      |
-| Projection         | Projection, plan             | `Portfolio`                                                     |
-| Base               | not shown                    | `Portfolio.base`, the financial data the plan was created from  |
-| Outdated           | "Financial data has changed" | `isPlanOutdated`                                                |
-| Current projection | Current projection           | `buildCurrentProjectionPlan`, built fresh on every read         |
-| Down payment       | Down payment                 | `down_payment` on a tangible asset added in a projection        |
-| Imported           | "Local override"             | an item whose id is in its list in `base`, `isImportedPlanItem` |
-| Birth month        | Date of birth, in Settings   | `Profile.birth_date`, a month and a year                        |
-| Cost basis         | not shown                    | `costBasisNominal` in the projection run, `costBasisByItem`     |
+| Term in this doc   | UI label                     | Code                                                                                          |
+| ------------------ | ---------------------------- | --------------------------------------------------------------------------------------------- |
+| Financial data     | Financial data, Quick update | `Profile`, written through `updateProfile`                                                    |
+| Projection         | Projection, plan             | `Portfolio`                                                                                   |
+| Base               | not shown                    | `Portfolio.base`, the financial data the plan was created from                                |
+| Outdated           | "Financial data has changed" | `isPlanOutdated`                                                                              |
+| Current projection | Current projection           | `buildCurrentProjectionPlan`, built fresh on every read                                       |
+| Down payment       | Down payment                 | `down_payment` on a tangible asset added in a projection                                      |
+| Pay-off            | Pay-off                      | `pay_off`, `pay_off_year`, `pay_off_month` on a liability or a financed asset in a projection |
+| Imported           | "Local override"             | an item whose id is in its list in `base`, `isImportedPlanItem`                               |
+| Birth month        | Date of birth, in Settings   | `Profile.birth_date`, a month and a year                                                      |
+| Cost basis         | not shown                    | `costBasisNominal` in the projection run, `costBasisByItem`                                   |
 
 ## Rules
 
@@ -85,7 +86,7 @@ changes the shape of what was recorded, not what the user had, and leaving
 
 When something starts, ends, is bought, sold or paid off is a modelled change.
 It lives on the projection's copy of the item, never on the profile. A profile
-item is always already running: start `immediately` or `now`, end `never`,
+item is always already running: start `immediately`, end `never`,
 pay-off at term, no exit or sale date, and never one-time. `profileSchema`
 rejects anything else, so a new projection always starts every financial-data
 item at the plan's start with no end.
@@ -93,6 +94,9 @@ item at the plan's start with no end.
 The month a loan was taken out is a date of its contract, not planned timing,
 so financial data holds it (see "A yearly installment falls on the loan's
 anniversary").
+
+A pay-off of a financed asset's loan is planned as well, and is rejected in
+financial data like a liability's.
 
 Stored data from before this rule is repaired on load: every plan first takes
 its copy of the items it included, timing intact, and only then is the profile
@@ -105,30 +109,29 @@ copies.
 
 The engine tells a loan the plan takes on from debt the user already carries by
 one fact: whether the liability's id is in `base.liabilities`. Never by dates
-or names. A new loan pays its balance into cash in the year it starts; existing
+or names. A new loan pays its balance into cash in the month it starts; existing
 debt pays nothing in, however the plan has edited it since.
+
+Existing debt has no start. It is owed from the projection's first month, its
+dialog offers no Start, and a start stored on the plan's copy of it is not
+read. Saving the dialog drops such a start (`storedLiabilityStart` in
+`src/lib/liability-form.ts`).
 
 ### A yearly installment falls on the loan's anniversary
 
 | UI label   | Field                               | Meaning                                                             |
 | ---------- | ----------------------------------- | ------------------------------------------------------------------- |
 | Loan start | `taken_out_year`, `taken_out_month` | The month a loan the user already carries was taken out             |
-| Start      | `start` and its year, month or age  | When a projection takes a loan on: January of that year (#456)      |
+| Start      | `start` and its year, month or age  | The month a projection takes a loan on                              |
 | Purchase   | `purchase` and its year, month, age | The month a projection buys a financed asset, and takes on its loan |
 
 - A loan paid yearly pays one installment a year, in the month it was taken
   out, from the year after. It pays nothing in the month it is taken out.
-- A loan a projection takes on counts from the month the projection takes it
-  on, and the loan of an asset added in a projection from the purchase month.
-  One that starts or is bought before the projection, and an asset added with
-  no purchase date, counts from the projection's start month. A Loan start
-  stored on either is not read. An asset the projection was created with
-  counts from the purchase as well once the projection gives it a purchase
-  date.
-- A liability's start month is not read yet (#456). A projection takes a
-  liability on in January of its start year, or in the projection's start
-  month when it starts in that year or before, and its yearly installment
-  falls in that month.
+- A loan a projection takes on counts from its start month, and the loan of
+  an asset added in a projection from the purchase month. One that starts or
+  is bought before the projection, and an asset added with no purchase date,
+  counts from the projection's start month. A Loan start stored on either is
+  not read.
 - Debt the user already carries, standalone or behind an asset already owned,
   counts from its Loan start. The field shows on the loan's card in financial
   data, and in the projection's dialog for an imported loan, while the
@@ -140,6 +143,16 @@ debt pays nothing in, however the plan has edited it since.
   the balances were last recorded.
 - Each installment is charged a whole year of interest, wherever it falls in
   the projection.
+- A pay-off, a sale and a term in months count from the same month as the
+  installments. Between two installments, the interest is that of the months
+  since the last anniversary: December to the next January is one month. In
+  the month the loan is taken out no interest is owed yet. A term of 18 months
+  ends 18 months after the loan is taken out or, for existing debt with a Loan
+  start, after its last anniversary before the projection. When that is before
+  the projection, the loan is settled in the projection's first month.
+- A loan taken on in the projection's first month, with a term as long as the
+  projection, still owes its last installment at the end: it falls due in the
+  month after.
 - The dashboard carries a loan forward on the same dates: an installment is
   paid on the first day of the Loan start month. One due on the day the
   balances were recorded is taken as already paid, and one due today as paid.
@@ -148,6 +161,35 @@ debt pays nothing in, however the plan has edited it since.
   projection opens with the balances as last recorded.
 - Monthly and weekly installments do not read the Loan start: they fall every
   month a loan runs, from its first.
+
+### A change to a loan is a pay-off and a new loan
+
+A loan has one rate, one installment and one term. Nothing changes them from a
+date, and no dialog walks through a change. What a lender calls a new fixation,
+an extra repayment, a new installment or a refinancing is modelled the way the
+lender books it: the old loan is paid off and a new one is taken out.
+
+- The old loan gets a Pay-off date. A liability has one in "Pay-off &
+  interest"; the loan behind a financed asset has one in "Financing details",
+  and the asset is kept.
+- A new liability is added with a Start in the same month, for what is owed
+  after that month's installment, at the new rate, installment and term.
+- In that month the new loan's balance is paid into cash before the old loan
+  is paid off, so a plan needs no cash for the change itself. The month still
+  pays the old loan's last installment, and the new loan's first when it is
+  paid monthly or weekly.
+- An extra repayment is a new loan smaller than what is owed: cash pays the
+  difference.
+- A longer term with nothing else changed is not a new loan: the term is
+  edited.
+- A pay-off of a financed asset's loan settles it from cash in its month,
+  after that month's installment. Dated before the loan's first month, which
+  only an MCP tool can write, it settles in that first month. A sale in that
+  month or before it settles the loan from the proceeds instead.
+  The asset's value, property tax and sale are untouched.
+- A pay-off counts as that year's installment: it is listed under Liability
+  installments and can be what the projection stops at (see "The projection
+  stops at its first error"). The new loan's balance is not income.
 
 ### The liabilities breakdown lists every loan
 
@@ -200,6 +242,31 @@ Liabilities), with no tabs and no search.
 - On the Current projection nothing can be edited: the items open nothing and
   every add offers to start a plan instead.
 - Both sections start open and their groups closed.
+- Hovering an item shows on the chart when it is active: the bars of its
+  active years keep their colours, every other bar is desaturated and faded.
+  It is a mouse's hover: a tap or keyboard focus highlights nothing, and
+  opening the item's dialog drops the highlight. It works the same on the
+  Current projection.
+  - A cash flow is active in the years the projection lists it in: from start
+    to end for a recurring one, whatever its frequency, and the single year
+    of a one-time one. The chart is yearly, so a flow that starts or ends
+    within a year highlights that year.
+  - An investment, a tangible asset or a loan is active in the years it is
+    worth or owes something: at the end of the year or of the one before, so
+    the year of a sale or of a last installment counts, and a loan also in
+    the years it is paid in. What the plan opens with counts in its first
+    year, by the rule the projection opens its balances with: held from the
+    plan's first month, so not one it buys or takes on later, and not one sold
+    before it starts.
+  - Hovering one of those also greys the other categories, and of its own
+    category keeps only its share of each year's bar: its value at the end of
+    the year over the category's, at the end of the segment nearer the
+    baseline. A year it ends at 0 has no coloured part. A financed tangible
+    asset keeps the loan behind it as well, as its part of the liabilities.
+  - Cash is there every year: its segment keeps its colour in all of them,
+    the other categories go grey and no bar fades.
+  - A projection that stops at an error has no years after the stop, so the
+    highlight ends there.
 
 ### The right sidebar shows one year in three sections
 
@@ -295,8 +362,15 @@ investment may be saved empty, to be fed by transfers, and cash may be 0.
 A loan paid yearly also shows Loan start when it is imported: under the Installment ⇄ Remaining
 term row of a liability, and in Financing details of a financed asset.
 
+Financing details of a financed asset ends with a Pay-off row, imported or not, like the
+liability's: "Auto — at term" or "On specific date" with a year and a month. A pay-off dated
+before the projection's start month, or before the purchase month of an asset added in the
+plan, cannot be saved.
+
 Balances and values are as of the projection's start. A field that is not
-shown keeps whatever the item stores. An imported item is not renamed in a
+shown keeps whatever the item stores, except the Start of an imported
+investment or liability and the Purchase of an imported tangible asset, which
+saving the dialog drops. An imported item is not renamed in a
 projection: its name is the one financial data gives it. An item added in the
 plan keeps the name and its start or purchase, with the same sections: Fees for an investment,
 Financing details (financed), Value & tax and Sale for a tangible asset, Pay-off & interest for a
@@ -330,10 +404,51 @@ financed, the Outstanding balance, which is edited directly. Editing the
 value does not change the balance, so an asset owing more than it is worth
 keeps its balance.
 
+An imported asset has no purchase date. It is owned, and its loan runs, from
+the projection's first month, and nothing leaves cash for it. A purchase
+stored on the plan's copy of it is not read and does not stop the dialog
+saving; saving the dialog drops it (`storedPurchase` in
+`src/lib/tangible-asset-form.ts`). A sale date is read: selling an imported
+asset is a plan edit.
+
+An imported investment is already held in the same way: it is held from the
+projection's first month and nothing leaves cash for it. A start stored on the
+plan's copy of it is not read, does not stop the dialog saving, and is dropped
+when the dialog saves (`storedInvestmentStart` in `src/lib/investment-form.ts`).
+A transfer's preview counts the years it has been held from the projection's
+start.
+
 An asset an MCP tool wrote into a plan with a balance but no down payment
 opens at the price less the balance owed. Financial data does not store a
 down payment: `profileSchema` rejects it, and the MCP `update_profile` and
 `upsert_plan_item` descriptions say which copy carries which field.
+
+**When projection starts.** An investment or asset added in the plan with a
+start or purchase of "When projection starts" (`immediately`, or none) is
+bought with cash in the plan's first month, as a dated purchase in that month
+would be: its balance or price leaves cash, and when cash cannot pay for it
+the projection stops there, naming it. A financed one pays its down payment
+and its loan starts that month. An imported item with the same start is
+already owned: it is in the balances the plan opens with and costs nothing.
+An added item with an exit or sale before the plan's first month is never
+bought.
+
+### "Now" is the month it is picked in
+
+A plan item starts "When projection starts" (`immediately`), on a date or at
+an age. "Now" in a Start or Purchase field is not stored: picking it stores
+the current month as a date, and the dialog shows a start dated in the
+current month as "Now" until another option is picked. From the next month
+on it shows the date. So a plan does not change by itself as months pass.
+
+The month then counts as any date does. A start before the plan's first month
+is part of what the plan opens with. From the first month on, the plan makes
+the change in that month: it buys an investment or asset with cash, takes on
+a loan or starts a flow. A new plan starts on the first of the next month, so
+"Now" picked while making it falls before its first month and the item is
+part of what the plan opens with, while one added with "When projection
+starts" is bought in the first month. In a plan that has
+already started, "Now" is a purchase made this month.
 
 ### An age is reached in the birthday month
 
@@ -352,8 +467,8 @@ an age reached in the plan's first year is rejected the same way when no
 month of that year is left before the birthday.
 
 A planned purchase or sale timed by an age happens in the birthday month, so
-a sale at 60 pays for an expense that starts at 60. A standalone loan timed
-by an age is still taken out in January of that year (#456).
+a sale at 60 pays for an expense that starts at 60. A loan the plan takes on
+at an age is taken out in the birthday month too.
 
 ### The projection runs month by month
 
@@ -495,7 +610,8 @@ source.
     loan (for the loan behind a financed asset, the asset), the taxed asset
     or the expense.
 - Everything a loan takes out of cash counts as its installment here: a
-  scheduled installment, a planned pay-off, and the last scheduled payment,
+  scheduled installment, a planned pay-off (of a liability, or of the loan
+  behind an asset that is kept), and the last scheduled payment,
   which settles whatever is still owed. A loan is therefore never paid down
   with money the plan did not have: in the last year shown it still owes what
   it owed. The settlement of a loan by the sale of its asset is not an error
@@ -537,6 +653,41 @@ source.
   none: both of its projections pay for every year. Nothing in the app
   projects this way.
 
+### A loan follows its start and pay-off month
+
+| UI label | Field / code                                      | Meaning                                   |
+| -------- | ------------------------------------------------- | ----------------------------------------- |
+| Start    | `start`, `start_year`, `start_month`, `start_age` | The month a loan the plan takes on begins |
+| Pay-off  | `pay_off`, `pay_off_year`, `pay_off_month`        | The month the rest of the loan is settled |
+
+- A loan the plan takes on begins in its start month: the given month of a
+  date or the birthday month of an age. Its
+  balance is paid into cash that month and its installments fall on their
+  cadence from it, so a monthly loan pays its first installment that month. A
+  start before the plan's first month begins with the plan.
+- A loan with a pay-off date is settled in that month: the installment due
+  that month is paid, then whatever is still owed, interest to that month
+  included. Nothing is paid or owed afterwards.
+- Between two installments, the interest to that month is the interest of the
+  part of the installment period that has run: a yearly loan paid off six
+  months after its last installment owes half a period's interest, compounded
+  on a compound loan and as a share of it on any other. A loan with no
+  interest type is compound when it has a compounding frequency and simple
+  when it has none. The same holds when a pay-off or the
+  sale of a financed asset settles its loan.
+- A term that is not a whole number of periods ends in the month it runs out,
+  which settles what is left with the interest of the part period, as a
+  pay-off would. A pay-off after that month finds nothing owed.
+- A pay-off in the month the loan starts borrows and repays it in that month.
+  A pay-off before the start means a loan the plan takes on is never taken
+  out. The dialog does not accept a pay-off before the start month of a loan
+  the plan takes on.
+- Existing debt is still owed when the plan starts, so a pay-off dated before
+  the plan's first month settles it in the first month, after that month's
+  installment. The dialog does not accept a pay-off before the plan's first
+  month; one after the plan's last year is accepted and the loan runs to the
+  end of the plan.
+
 ### A projection starts in its start month
 
 A projection's first year has only the months from its start month on. What
@@ -561,7 +712,8 @@ between its balances and the first month it pays, and none is counted twice.
 - A one-time item dated before the start month does not happen.
 - A loan runs from the start month: its installments fall on their cadence
   from there, a yearly one on its anniversary, and the rest of its term
-  follows on.
+  follows on. A loan the plan takes on runs from its own start month instead,
+  when that is later.
 - Property tax is paid a twelfth a month, so the first year pays for its
   months only.
 - Balances grow from the start month.
@@ -570,6 +722,40 @@ between its balances and the first month it pays, and none is counted twice.
 - FI % and runway are measured on the yearly rate of the flows still running
   as the year closes (`financial-independence.md`, `runway.md`), so a first
   year of a few months needs no scaling of its own.
+
+### Today's cash that cannot cover what was paid
+
+The dashboard does not stop the way a projection does, since it shows one
+day. It says the same thing in the same words.
+
+- Carried forward to today, a loan is paid on its schedule whether or not cash
+  could pay it: what is owed falls by every installment that fell due.
+- When the expenses and installments since the balances were last recorded
+  take cash below zero, after the income and the transfers into cash of the
+  same days, cash has no figure. The Cash row of the net worth card reads
+  "Missing funds" in red, and an alert above the dashboard's cards reads
+  "Missing funds: Cash can't cover your expenses and installments since
+  <date>. It is not shown until you update your balances.", with the Quick
+  update button. On the dashboard the alert takes the place of the "Last
+  updated" notice and cannot be dismissed. The History page keeps the notice.
+- A transfer out of cash never makes cash short: it is cut to what cash
+  holds, where a projection would stop at it.
+- Every other figure counts cash as 0: net worth, total assets, FI %, runway,
+  the History chart's last point, and the cash that Quick update and the
+  History page's Add snapshot dialog suggest.
+- Cash short by less than half a unit of currency is not short.
+- Recording the balances clears it: Quick update, a new cash figure in
+  financial data, or any other edit of a balance there, which records every
+  balance as carried to today and so records cash as 0. A Quick update that
+  leaves cash untouched clears it as well: the snapshot holds cash as unknown
+  and the profile's cash becomes 0 (`snapshots.md`).
+- Every flow runs at today's amount over the whole stretch since the record.
+  A changed income, expense or transfer therefore changes what was paid, and
+  can clear Missing funds or cause it with nothing recorded.
+- The Current projection opens with cash at 0 when cash is short on its first
+  day, the first of next month, and stops at the first month it cannot pay,
+  as any projection does. Cash can still have a figure on the dashboard
+  then.
 
 ### Inflation counts months
 
@@ -786,7 +972,102 @@ rather than papering over it.
     in June 2026 by a plan with no cash, settles the loan from the proceeds
     and ends 2026 with 50,000 of cash. Worth 30,000, it stops in June 2026:
     "Cash can't cover House in Jun 2026".
-26. **A yearly installment on the anniversary.** A plan from January 2025
+26. **Hovering an item shows its years.** On a plan from 2025 to 2030, a
+    salary that ends in December 2027 highlights 2025 to 2027 and a one-time
+    expense in June 2028 highlights 2028. A boat bought in January 2026 and
+    sold in June 2028 highlights 2026 to 2028, with nothing coloured in 2028,
+    which it ends at 0. Bonds of 5,000 added in the plan with a
+    start in January 2028 are worth 0, 0, 0, 5,000, 5,000, 5,000 and highlight 2028 to
+    2030, not 2025. Savings of 5,000 held from the start and moved to cash in
+    March 2025 highlight 2025 only, and so does a car bought in 2020 and sold
+    in May 2025. Existing debt of
+    10,000 with a planned pay-off in December 2024 is settled in January 2025
+    and highlights 2025. An ETF of 3,000 beside bonds of 1,000 keeps three quarters of
+    the investments segment in every year. A house with 48,000 owed on it,
+    beside a loan with 24,000 owed, keeps two thirds of the liabilities
+    segment.
+27. **"Now" in a plan that has started.** A plan from January 2027 holds
+    5,000 of cash. In June 2027 an investment of 1,000 at 0% is added with a
+    start of "Now", stored as June 2027: the plan buys it then, and 2027
+    ends with 4,000 of cash and 1,000 invested. Opened in 2028, it still
+    buys it in June 2027, and the dialog shows June 2027. With no cash the
+    plan stops: "Cash can't cover Investment 1 in Jun 2027".
+28. **Added with "When projection starts".** A plan from January 2027 holds
+    5,000 of cash and adds an investment of 1,000 at 0% that starts "When
+    projection starts": the plan buys it in January 2027, and 2027 ends with
+    4,000 of cash and 1,000 invested. With no cash the plan stops: "Cash
+    can't cover Investment 1 in Jan 2027". A tangible asset of 1,000 bought
+    the same way ends 2027 with 4,000 of cash and an asset worth 1,000. The
+    same investment or asset imported from financial data costs nothing: 2027
+    ends with 5,000 of cash beside it. With an entry fee of 10%, 900 of the
+    added investment's 1,000 is invested. Added with an exit in June 2026,
+    before the plan starts, it is never bought: 5,000 of cash and nothing
+    invested.
+29. **A loan from December.** A plan from January 2025 takes on 1,200 at 0%,
+    repaid at 100 a month for a year, starting in December 2026. December
+    pays 1,200 into cash and the first 100 out: 2026 ends with 1,100 owed and
+    1,100 of cash. The other eleven installments are paid by November 2027.
+    Taken out at 48 by someone born in March 1979 instead, it starts in March
+    2027, pays ten installments that year and owes 200 at its end.
+30. **A pay-off in January.** Existing debt of 1,000 at 12% simple interest
+    costs 10 a month, which is only its interest. With a pay-off in January
+    2026 the plan pays 120 in 2025 and 1,010 in 2026: January's installment
+    and the 1,000. With a pay-off in June 2025 it pays 1,060 that year and
+    nothing after. Repaid at 120 a year instead, no installment is due before
+    December: a pay-off in June 2025 still pays 1,060, the 1,000 and half a
+    year's interest, and one in November 1,110. In a plan that starts in June
+    2025 with 5,000 of cash, existing debt of 1,000 at 0% with a pay-off
+    dated March 2025 is settled in June: the year pays 1,000 and ends with
+    4,000 of cash and nothing owed.
+31. **A term in months on a yearly loan.** In a plan from July 2025, existing
+    debt of 1,000 at 12% simple interest, repaid at 120 a year with 18 months
+    left, pays its installment in June 2026. Its term runs out in December
+    2026, which settles the 1,000 with half a year's interest: 2026 pays 1,180
+    and nothing is owed after. A pay-off in March 2027 changes nothing.
+32. **A yearly loan paid off after a month.** A plan from January 2025 with
+    100 of cash takes on 1,000 at 12% simple interest, repaid at 120 a year,
+    from December 2026 with a pay-off in January 2027. The first yearly
+    installment would fall in December 2027. January pays the interest of one
+    month: 2026 ends with 1,100 of cash and 1,000 owed, and 2027 pays 1,010
+    and ends with 90 of cash.
+33. **Existing debt has no start.** Financial data holds 1,000 of cash and a
+    loan of 1,000 at 0%, repaid at 250 a year for four years. The plan's copy
+    of the loan carries a start of January 2027. The plan from January 2025
+    owes 750, 500, 250 and then nothing, as it would with no start: nothing is
+    borrowed in 2027 and the debt is never missing from net worth.
+34. **An imported asset has no purchase date.** Financial data holds 1,000 of
+    cash and a house worth 5,000, financed, with 1,000 owed at 0%, repaid at
+    250 a year for four years. The plan's copy of the house carries a purchase
+    in January 2027. The plan from January 2025 holds the house at 5,000 from
+    its first year and owes 750, 500, 250 and then nothing; net worth is 5,000
+    every year. Nothing is flagged in 2027 and no down payment leaves cash.
+    A fund of 1,000 at 0% from financial data, whose plan copy carries a start
+    in January 2027, is held at 1,000 from 2025 and cash stays at 1,000. Added
+    in the plan instead, the fund is bought in January 2027 and cash drops to 0.
+35. **Missing funds on the dashboard.** 100,000 is owed at 0%, repaid at 1,000
+    a month; expenses are 1,000 a month, there is no income, and 2,500 of
+    cash was recorded on 1 September 2026. On 1 October cash reads 529. On 5
+    December three installments have fallen due: the loan reads 97,000, and
+    cash has no figure. The Cash row and the alert read "Missing funds", and
+    net worth counts cash as 0.
+36. **A mortgage paid off, the house kept.** A house worth 100,000 with 50,000
+    owed at 0%, repaid at 500 a month, in a plan from January 2025 with
+    60,000 of cash. A pay-off in June 2026 pays that month's 500 and the
+    41,000 left: the loan reads 44,000 at the end of 2025 and 0 from 2026,
+    cash 54,000 and then 10,000, and the house stays at 100,000. 2026 lists
+    44,000 under Liability installments. With 20,000 of cash it stops: "Cash
+    can't cover House in Jun 2026". Sold in December 2025, the house settles
+    the loan from the proceeds and the pay-off never comes.
+37. **Refinancing.** The mortgage of example 36 gets a new installment in
+    January 2026: its pay-off is set to January 2026, and a liability of
+    43,500 at 400 a month is added with a start of January 2026. The plan
+    holds 400 of cash and a salary of 500 a month. January 2026 receives the
+    500 and the 43,500, pays the old loan's 500 and its remaining 43,500,
+    and the new loan's first 400, leaving nothing. Cash ends 2026 at 1,100
+    and the debt at 38,700. A new rate, or a longer term on new conditions,
+    is the same two edits; an extra repayment of 10,000 is a new loan of
+    33,500, with cash paying the other 10,000.
+38. **A yearly installment on the anniversary.** A plan from January 2025
     takes on 1,000 at 0% in January 2026, repaid at 250 a year for four
     years. 2026 pays nothing and ends owing 1,000; 250 is paid each January
     from 2027, so the following years end at 750, 500, 250 and 0. The same
@@ -800,13 +1081,20 @@ rather than papering over it.
     at 750, 500, 250 and 0. Taken out in a March, it is due in the plan's
     first month. With no Loan start, it is paid each February from 2026, and
     2025 ends owing 1,000.
-27. **A yearly installment carried to today.** The family loan of example 26,
+39. **A yearly installment carried to today.** The family loan of example 38,
     recorded on 1 January 2026 at 1,000. On 30 April the dashboard shows
     1,000 owed; from 1 May, 750 and a remaining term of 3 years; on 1 June
     2028, 250. Recorded on 2 May 2026 instead, it stays at 1,000 until 1 May 2027. With no Loan start, the record of 1 January 2026 reads 1,000 on
     2 July and 750 on 2 January 2027. Taken out in a July, recorded on 10
     June 2026 and opened on 20 June, its Current projection starts on 1 July
     owing 1,000 and pays 250 in that first month.
+40. **Counting from the anniversary.** 1,000 at 12% simple interest, repaid at
+    120 a year, costs 10 of interest a month. Existing debt taken out in
+    September 2021 and paid off in January 2025, the plan's first month, pays
+    1,040: the 1,000 and four months since September. Paid off in September
+    2025 it pays 1,120, that month's installment and the 1,000, and in October
+    1,130. Taken on in January 2026 with a term of 18 months, it pays 120 in
+    January 2027 and 1,060 in July 2027, when the term ends.
 
 ## Open questions
 
@@ -863,6 +1151,55 @@ rather than papering over it.
   held. Whether it is due in one month instead (a fixed month, or 1 January),
   and whether the year of a purchase or a sale pays a part, is not decided
   (#491).
+- Missing funds on the dashboard was decided on 2026-12-18 for the MVP and may
+  be revoked later (`docs/decisions.md`).
+- An edit of another balance in financial data (an investment's, a loan's)
+  while cash is short records cash as 0, a figure the user never stated, and
+  clears Missing funds. A Quick update that leaves cash untouched sets the
+  profile's cash to 0 the same way. Whether only a cash figure the user gives
+  should clear it is not decided.
+- Cash is charged a loan's installments as a yearly rate over the days since
+  the record, while the debt falls on the installment dates, and a loan paid
+  off since the record keeps charging cash up to today (#374, #529). Missing
+  funds can therefore show where the loan's schedule took less than cash
+  held. 5,000 of cash and one last installment of 1,000, recorded two years
+  ago, reads Missing funds. 500 of cash and 1,000 a month owed reads Missing
+  funds 16 days on, before any installment fell due. Example 35 turns short
+  on 10 October, with 1,000 off the loan.
+- Recording clears Missing funds only until what is paid takes cash below
+  zero again. With nothing coming in that is the next day: example 35 after a
+  Quick update on 5 December that leaves cash untouched is short again on 6
+  December, and with 300 given as cash from 10 December. A profile with
+  expenses, no income and no cash figure is short the day after every record,
+  whatever it holds in investments. The alert cannot be dismissed. Whether it
+  should show for cash that was never entered, or again so soon after a
+  record, is not decided.
+- A transfer out of cash is cut to what cash holds on the dashboard and stops
+  a projection. Whether the dashboard should say Missing funds for it is not
+  decided.
+- Cash recorded below zero, an overdraft, reads Missing funds the next day
+  with nothing paid, and counts as 0 from then on. How an overdraft is
+  recorded is not decided.
+- The History page keeps the "Last updated" notice while cash is short, and
+  its chart's last point counts cash as 0 without saying so. Whether History
+  shows the Missing funds alert is not decided.
+- The Missing funds alert and Cash row on the dashboard have no Figma frame.
+- A change to a loan as a pay-off and a new loan was decided on 2026-12-18 for
+  the MVP and may be revoked later (`docs/decisions.md`).
+- A fee for extending or refinancing a loan (1% of a refinanced mortgage,
+  say) has no field. A one-time expense in the month of the change stands for
+  it. Whether a loan gets a fee of its own is not decided.
+- A pay-off, and so every refinancing, is listed under Liability installments
+  in the year's cash flow, while the new loan's balance is not listed as
+  income. FI % does not count a pay-off as an outflow
+  (`financial-independence.md`), but it still moves in that year: the cash
+  that paid it is gone and the loan's installments no longer count.
+- The new loan of a refinanced mortgage is a liability, not the asset's loan.
+  It comes off the investable net worth and its installments are not FI
+  outflows, where the mortgage's were the reverse, so FI % moves in the year
+  of the refinancing; and a later sale of the asset does not settle it.
+  Whether a new loan can stay secured by the asset is not decided.
+- The Pay-off row of a financed asset has no Figma frame.
 - A yearly installment on the loan's anniversary was decided on 2026-12-18 for
   the MVP and may be revoked later (`docs/decisions.md`).
 - Loan start is optional. Without it a yearly loan's year runs from the last
@@ -875,7 +1212,9 @@ rather than papering over it.
 - On the dashboard, cash is charged a loan's installments as a yearly rate
   over the days since the record, while the debt falls on the installment
   dates. A yearly installment therefore leaves cash a little every day and
-  the debt once a year (#374, #529).
+  the debt once a year (#374, #529). The Current projection of a loan whose
+  installment is due on its first day opens with cash already charged for part
+  of that installment, and then pays it whole.
 - The runway card spreads a loan's installments evenly over the months
   (`docs/product/runway.md`), so a yearly installment has no date there.
 - Balances recorded on the first day of a yearly loan's Loan start month are
@@ -886,6 +1225,9 @@ rather than papering over it.
   is then a year after it: a loan recorded on 1 March 2026 with a Loan start
   of November 2026 pays nothing until November 2027. Whether the field
   refuses a month after today is not decided.
+- A Loan start that has been picked is cleared only by changing the
+  installment frequency. Whether the field gets a way to clear it is not
+  decided.
 - The Loan start field has no Figma frame.
 
 ## Where this lives in the code
@@ -898,10 +1240,15 @@ rather than papering over it.
   `src/lib/components/form-section.svelte` are the notice and the sections.
 - A plan's items are written through `src/lib/plan-items.ts`: a dialog saves
   an item with `saveEditedPlanItem`, which applies only the fields it changed
-  onto the item as stored now; `upsertPlanItem` writes a whole item (the MCP
+  onto the item as stored now, taking fields that belong together (a loan's
+  terms, a timing and its year, month and age, a fee and its type) as one group;
+  `upsertPlanItem` writes a whole item (the MCP
   tool) and `removePlanItem` drops one. They are read off the `Portfolio`.
 - `profileSchema` and `repairStoredData` in `src/lib/schemas.ts` enforce and
-  repair the no-planned-timing rule.
+  repair the no-planned-timing rule; `repairStoredData` also turns a stored
+  `now` into `immediately`.
+- "Now" is `nowStart` and `isNowStart` (`src/lib/now-start.ts`), used by the
+  start selector `src/lib/components/date-age-selector.svelte`.
 - `activeMonthFraction` and `birthOf` in `src/lib/plan-projection.ts` place an
   age in its month; `ageRangeEmpty` in `src/lib/schemas.ts` rejects an empty
   range of ages and `timingWithinPlan` in `src/lib/plan-range.ts` an end
@@ -909,9 +1256,16 @@ rather than papering over it.
 - `financedAmount` and `seededDownPayment` in `src/lib/tangible-asset-form.ts`
   hold the down-payment rule; the plan asset dialog is their only caller.
 - The left sidebar is `src/routes/(app)/plan/[id]/plan-items-panel.svelte`,
-  fed by `itemSections` in the page beside it.
+  fed by `itemSections` in the page beside it. `activeYearsOfItem` and
+  `holdingShareOfItem` in `src/lib/plan-item-years.ts` work out the hover's
+  years and shares, `openingHoldingIds` in `src/lib/plan-projection.ts` what
+  the plan opens with, and `src/lib/components/stacked-bar-chart.svelte` draws
+  them.
 - The right sidebar is `src/routes/(app)/plan/[id]/plan-details-panel.svelte`;
   the badge's change is `yearChange` in `src/lib/year-change.ts`.
+- `plannedWindow` in `src/lib/plan-projection.ts` decides whether an
+  investment or asset is bought with cash or held from the first month; it
+  is told which ones the plan added by comparing ids with `plan.base`.
 - `transferLegs` in `src/lib/plan-projection.ts` works out what a transfer
   withdraws, loses and deposits, for the projection and for
   `src/lib/current-values.ts`; `transferBreakdown` sums it over a projection
@@ -921,8 +1275,18 @@ rather than papering over it.
   `error` it stopped at; `src/lib/missing-funds.ts` words it,
   `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
   `src/lib/projection-bars.ts` gives the chart its empty years.
-- `simulateLiability` in `src/lib/plan-projection.ts` places a yearly
-  installment on its anniversary; `takenOutAt` reads the Loan start.
+- `cashRunsShort` in `src/lib/current-values.ts` says when today's cash ran
+  short. The dashboard's alert is
+  `src/routes/(app)/missing-funds-alert.svelte`, and the Cash row is in
+  `src/routes/(app)/net-worth-card.svelte`.
+- `simulateLiability` in `src/lib/plan-projection.ts` runs a loan from its
+  start month to its pay-off month; `liabilityTimingValid` in
+  `src/lib/liability-form.ts` is what the plan's liability dialog accepts.
+- A financed asset's pay-off is read where `financedLoans` is built in
+  `runPlanProjection`. Its row is in
+  `src/lib/components/tangible-asset-fields.svelte`.
+- `countsFrom` in `src/lib/plan-projection.ts` is the month a loan's
+  installments, part periods and term count from, and reads the Loan start.
   `anniversariesIn` in `src/lib/current-values.ts` is the dashboard's side,
   and `getOpeningProfile` the balances a projection opens with. The Loan
   start field is `src/lib/components/loan-start-field.svelte`.

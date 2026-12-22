@@ -318,6 +318,9 @@ function installmentsDue(liability: ProfileLiability, window: CarryWindow): numb
  * continuously over the window, so a loan that pays off partway through keeps
  * draining cash to the end of it. That residual is small at this granularity
  * and not worth threading a payoff date through the accrual for.
+ *
+ * The loan is paid on its schedule whether or not cash could cover it; cash
+ * running short is reported apart (`cashRunsShort`).
  */
 function amortizeLoan(liability: ProfileLiability, window: CarryWindow): AmortizedLoan {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
@@ -366,7 +369,7 @@ function amortizeLoan(liability: ProfileLiability, window: CarryWindow): Amortiz
  * the latest one is dated today (or, defensively, in the future).
  */
 export function getCurrentProfile(profile: Profile, today: Date): Profile {
-  return carryForward(profile, today, true)
+  return carryForward(profile, today, true).profile
 }
 
 /**
@@ -375,19 +378,35 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
  * itself is left to the projection, which pays it in its first month.
  */
 export function getOpeningProfile(profile: Profile, start: Date): Profile {
-  return carryForward(profile, start, false)
+  return carryForward(profile, start, false).profile
 }
 
 /**
- * The profile carried forward to `asOf`. `dueOnAsOf` says whether a loan
- * installment due on that day itself has been paid.
+ * Whether cash could not cover what was paid out of it since the last record:
+ * the flows running on it take it below zero by today. The dashboard then
+ * shows "Missing funds" in place of the cash figure, as a projection stops at
+ * what cash cannot pay (docs/product/projections.md); every figure worked out
+ * from `getCurrentProfile` counts cash as 0.
  */
-function carryForward(profile: Profile, asOf: Date, dueOnAsOf: boolean): Profile {
+export function cashRunsShort(profile: Profile, today: Date): boolean {
+  return carryForward(profile, today, true).cashShort
+}
+
+/**
+ * The profile carried forward to `asOf`, and whether cash ran short on the way.
+ * `dueOnAsOf` says whether a loan installment due on that day itself has been
+ * paid.
+ */
+function carryForward(
+  profile: Profile,
+  asOf: Date,
+  dueOnAsOf: boolean,
+): { profile: Profile; cashShort: boolean } {
   const snapshot = latestSnapshot(profile.snapshots)
-  if (!snapshot) return profile
+  if (!snapshot) return { profile, cashShort: false }
 
   const todayDate = toDateOnlyString(asOf)
-  if (snapshot.date >= todayDate) return profile
+  if (snapshot.date >= todayDate) return { profile, cashShort: false }
 
   const yearFraction = new Decimal(daysBetween(snapshot.date, todayDate)).div(DAYS_PER_YEAR)
   const window: CarryWindow = {
@@ -415,14 +434,19 @@ function carryForward(profile: Profile, asOf: Date, dueOnAsOf: boolean): Profile
   ])
   const after = settleTransfers(before, flows.transfers, yearFraction)
   // Cash outrun by expenses stops at zero rather than going into overdraft —
-  // the shortfall is not modelled as debt. Transfers never take a balance
-  // below zero on their own; see `settleTransfers`.
+  // the shortfall is not modelled as debt, and is reported as `cashShort`.
+  // Transfers never take a balance below zero on their own; see
+  // `settleTransfers`.
   const balance = (id: string) =>
     Decimal.max(after.get(id) ?? DECIMAL_0, DECIMAL_0)
       .toDecimalPlaces(MONEY_DECIMALS)
       .toNumber()
+  // Judged on the figure as shown: a fraction of a unit short is not short.
+  const cashShort = (after.get(CASH_ENDPOINT) ?? DECIMAL_0)
+    .toDecimalPlaces(MONEY_DECIMALS)
+    .lessThan(0)
 
-  return {
+  const carried: Profile = {
     ...profile,
     cash_amount: balance(CASH_ENDPOINT),
     investments: profile.investments?.map((investment) => ({
@@ -441,6 +465,7 @@ function carryForward(profile: Profile, asOf: Date, dueOnAsOf: boolean): Profile
       return { ...asset, ...amortizeLoan(financing, window) }
     }),
   }
+  return { profile: carried, cashShort }
 }
 
 /** One numeric field per item, by id, for comparing two versions of a list. */

@@ -35,7 +35,6 @@ interface TimingVariant<M> {
 
 const startVariants: TimingVariant<CashFlowStart>[] = [
   { mode: 'immediately' },
-  { mode: 'now' },
   { mode: 'at_specific_date', year: 2030, month: 6 },
   { mode: 'at_specific_date', year: 2030 },
   { mode: 'at_specific_date', month: 6 },
@@ -78,7 +77,6 @@ describe('timingComplete', () => {
 
   it('is always complete for modes without extra fields', () => {
     expect(timingComplete('immediately', undefined, undefined, undefined)).toBe(true)
-    expect(timingComplete('now', undefined, undefined, undefined)).toBe(true)
     expect(timingComplete('never', undefined, undefined, undefined)).toBe(true)
   })
 
@@ -329,6 +327,29 @@ describe('repairStoredData: entry fee types from before Fixed / Percentage', () 
     expect(stored.profile.investments[0].entry_fee_type).toBe('percentage')
     expect(stored.portfolios[0].investments[0].entry_fee_type).toBe('percentage')
     expect(stored.portfolios[0].base.investments[0].entry_fee_type).toBe('percentage')
+  })
+})
+
+describe('repairStoredData: a start of now', () => {
+  it('starts when the projection starts, in a profile, a plan and its base', () => {
+    const items = () => ({
+      incomes: [{ ...baseIncome, start: 'now' }],
+      investments: [{ id: 'i1', name: 'Fund', balance: 0, apy: 5, start: 'now' }],
+      tangible_assets: [
+        { id: 't1', name: 'Car', value: 1, status: 'fully_owned', purchase: 'now' },
+      ],
+    })
+    const stored = { profile: items(), portfolios: [{ ...items(), base: items() }] }
+    repairStoredData(stored)
+    for (const owner of [stored.profile, stored.portfolios[0], stored.portfolios[0].base]) {
+      expect(owner.incomes[0].start).toBe('immediately')
+      expect(owner.investments[0].start).toBe('immediately')
+      expect(owner.tangible_assets[0].purchase).toBe('immediately')
+    }
+  })
+
+  it('is not a start the schema accepts', () => {
+    expect(incomeSchema.safeParse({ ...baseIncome, start: 'now' }).success).toBe(false)
   })
 })
 
@@ -1257,7 +1278,7 @@ describe('profileSchema: financial data has no planned timing', () => {
   it('accepts items that are already running', () => {
     const profile = {
       ...base,
-      incomes: [baseIncome, { ...baseIncome, id: 'now', start: 'now' }],
+      incomes: [baseIncome, { ...baseIncome, id: 'immediately', start: 'immediately' }],
       investments: [{ id: 'i', name: 'ETF', balance: 1, apy: 1 }],
       liabilities: [
         {
@@ -1354,15 +1375,6 @@ describe('profileSchema: financial data has no planned timing', () => {
     ])
   })
 
-  const yearlyLoan = {
-    id: 'l',
-    name: 'Family loan',
-    outstanding_balance: 10000,
-    installment_frequency: 'yearly',
-    annual_rate: 0,
-    installment_amount: 2000,
-    remaining_term: 5,
-  }
   const mortgaged = {
     id: 't',
     name: 'House',
@@ -1375,6 +1387,15 @@ describe('profileSchema: financial data has no planned timing', () => {
     remaining_term: 20,
   }
 
+  const yearlyLoan = {
+    id: 'l',
+    name: 'Family loan',
+    outstanding_balance: 10000,
+    installment_frequency: 'yearly',
+    annual_rate: 0,
+    installment_amount: 2000,
+    remaining_term: 5,
+  }
   it('accepts the month a loan was taken out, a date of its contract', () => {
     const result = profileSchema.safeParse({
       ...base,
@@ -1402,6 +1423,61 @@ describe('profileSchema: financial data has no planned timing', () => {
       liabilities: [{ ...yearlyLoan, taken_out_year: 2021, taken_out_month: 13 }],
     })
     expect(result.error?.issues.map((i) => i.path)).toEqual([['liabilities', 0, 'taken_out_month']])
+  })
+
+  it("rejects a planned pay-off of a financed asset's loan", () => {
+    const result = profileSchema.safeParse({
+      ...base,
+      tangible_assets: [
+        { ...mortgaged, pay_off: 'at_specific_date', pay_off_year: 2030, pay_off_month: 1 },
+      ],
+    })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['tangible_assets', 0, 'pay_off']])
+  })
+})
+
+describe("a planned pay-off of a financed asset's loan", () => {
+  const house = {
+    id: 't',
+    name: 'House',
+    value: 420000,
+    status: 'financed',
+    outstanding_balance: 235000,
+    installment_frequency: 'monthly',
+    annual_rate: 5,
+    installment_amount: 1500,
+    remaining_term: 20,
+  }
+
+  it('is accepted on the asset of a projection, with its year and month', () => {
+    const result = profileTangibleAssetSchema.safeParse({
+      ...house,
+      pay_off: 'at_specific_date',
+      pay_off_year: 2030,
+      pay_off_month: 1,
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('needs its year and its month', () => {
+    const result = profileTangibleAssetSchema.safeParse({ ...house, pay_off: 'at_specific_date' })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['pay_off_year'], ['pay_off_month']])
+  })
+
+  it('rejects a month that is not a month, and a year that is not whole', () => {
+    const paths = (year: number, month: number) =>
+      profileTangibleAssetSchema
+        .safeParse({
+          ...house,
+          pay_off: 'at_specific_date',
+          pay_off_year: year,
+          pay_off_month: month,
+        })
+        .error?.issues.map((i) => i.path)
+    expect(paths(2030, 0)).toEqual([['pay_off_month']])
+    expect(paths(2030, 13)).toEqual([['pay_off_month']])
+    expect(paths(2030, 6.5)).toEqual([['pay_off_month']])
+    expect(paths(2030.5, 6)).toEqual([['pay_off_year']])
   })
 })
 
@@ -1444,7 +1520,7 @@ describe('repairStoredData: planned timing on financial data', () => {
             annual_rate: 1,
             installment_amount: 1,
             remaining_term: 1,
-            start: 'now',
+            start: 'immediately',
             pay_off: 'at_specific_date',
             pay_off_year: 2030,
             pay_off_month: 1,
@@ -1468,7 +1544,7 @@ describe('repairStoredData: planned timing on financial data', () => {
     expect(repaired.profile.expenses).toEqual([])
     // Bought in 2030: not something the user has today.
     expect(repaired.profile.investments).toEqual([])
-    expect(repaired.profile.liabilities?.[0]).toMatchObject({ start: 'now' })
+    expect(repaired.profile.liabilities?.[0]).toMatchObject({ start: 'immediately' })
     expect(repaired.profile.liabilities?.[0]).not.toHaveProperty('pay_off')
     const [plan] = repaired.portfolios
     expect(plan.incomes[0]).toMatchObject({ end: 'when_age_is', end_age: 55 })

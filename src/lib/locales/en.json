@@ -176,6 +176,7 @@
       "principalDescription": "The original amount borrowed or owed.",
       "payOff": "Pay-off",
       "payOffDescription": "Pays off the full balance of this liability from your cash balance.",
+      "assetPayOffDescription": "Pays off the full balance of this loan from your cash balance. You keep the asset.",
       "payOffAtTerm": "Auto — at term",
       "payOffAtSpecificDate": "On specific date",
       "initialAmount": "Initial amount",
@@ -325,6 +326,9 @@
           "description": "Figures since then are projected. Update for more accuracy.",
           "quickUpdate": "Quick update",
           "dismiss": "Dismiss"
+        },
+        "missingFunds": {
+          "text": "Cash can't cover your expenses and installments since {date}. It is not shown until you update your balances."
         },
         "netWorthCard": {
           "title": "Net worth",
@@ -758,7 +762,16 @@
       "other": "Other"
     },
     "currency": "Currency",
-    "notImplemented": "Not implemented yet"
+    "notImplemented": "Not implemented yet",
+    "unreadableData": {
+      "title": "Your saved data can't be read",
+      "description": "Kalkul found data saved in this browser that it cannot open. It may have been saved by a different version of Kalkul, or it may be damaged.",
+      "discardWarning": "Download it to keep a copy before you discard it. Discarding deletes it from this browser for good.",
+      "downloaded": "A copy has been downloaded. You can import it later into a version of Kalkul that can read it. You can now start over.",
+      "download": "Download data",
+      "discard": "Discard data",
+      "startOver": "Start over"
+    }
   },
   "theme": {
     "light": "Light",
@@ -832,6 +845,8 @@
     "outside_plan": "Must be within the projection ({start}–{end})",
     "start_after_plan": "Starts after the projection ends ({end})",
     "end_before_plan": "Ends before the projection starts ({start})",
+    "pay_off_before_start": "Pay-off is before the liability starts",
+    "pay_off_before_purchase": "Pay-off is before the purchase",
     "required_when_financed": "Required when asset is financed",
     "required_when_pay_off_at_specific_date": "Required when pay-off is at a specific date",
     "required_with_loan_start": "A loan start needs both a year and a month",
