@@ -14,6 +14,7 @@
   import { Label } from '$lib/components/ui/label'
   import { liabilityTimingValid, payOffBeforeStart, payOffWithinPlan } from '$lib/liability-form'
   import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
+  import { nowStart } from '$lib/now-start'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
   import { planRangeOf, planYearOptions } from '$lib/plan-range'
   import type {
@@ -78,6 +79,7 @@
 
   function blankForm(): FormState {
     const counter = plan.liabilities.length + 1
+    const now = nowStart(new Date())
     return {
       id: crypto.randomUUID(),
       name: $_('page.setup.liabilities.defaultName', { values: { index: counter } }),
@@ -87,11 +89,11 @@
       installment_amount: undefined,
       remaining_term: undefined,
       remaining_term_unit: 'years',
-      // New liabilities start "Now" per the Figma; an absent start on stored
-      // data means "from the plan's first month".
-      start: 'now',
-      start_year: undefined,
-      start_month: undefined,
+      // New liabilities start "Now" per the Figma: the current month, which
+      // the start selector shows as "Now".
+      start: now.start,
+      start_year: now.year,
+      start_month: now.month,
       start_age: undefined,
       pay_off: 'at_term',
       pay_off_year: undefined,

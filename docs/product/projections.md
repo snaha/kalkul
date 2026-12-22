@@ -85,7 +85,7 @@ changes the shape of what was recorded, not what the user had, and leaving
 
 When something starts, ends, is bought, sold or paid off is a modelled change.
 It lives on the projection's copy of the item, never on the profile. A profile
-item is always already running: start `immediately` or `now`, end `never`,
+item is always already running: start `immediately`, end `never`,
 pay-off at term, no exit or sale date, and never one-time. `profileSchema`
 rejects anything else, so a new projection always starts every financial-data
 item at the plan's start with no end.
@@ -155,6 +155,31 @@ Liabilities), with no tabs and no search.
 - On the Current projection nothing can be edited: the items open nothing and
   every add offers to start a plan instead.
 - Both sections start open and their groups closed.
+- Hovering an item shows on the chart when it is active: the bars of its
+  active years keep their colours, every other bar is desaturated and faded.
+  It is a mouse's hover: a tap or keyboard focus highlights nothing, and
+  opening the item's dialog drops the highlight. It works the same on the
+  Current projection.
+  - A cash flow is active in the years the projection lists it in: from start
+    to end for a recurring one, whatever its frequency, and the single year
+    of a one-time one. The chart is yearly, so a flow that starts or ends
+    within a year highlights that year.
+  - An investment, a tangible asset or a loan is active in the years it is
+    worth or owes something: at the end of the year or of the one before, so
+    the year of a sale or of a last installment counts, and a loan also in
+    the years it is paid in. What the plan opens with counts in its first
+    year, by the rule the projection opens its balances with: held from the
+    plan's first month, so not one it buys or takes on later, and not one sold
+    before it starts.
+  - Hovering one of those also greys the other categories, and of its own
+    category keeps only its share of each year's bar: its value at the end of
+    the year over the category's, at the end of the segment nearer the
+    baseline. A year it ends at 0 has no coloured part. A financed tangible
+    asset keeps the loan behind it as well, as its part of the liabilities.
+  - Cash is there every year: its segment keeps its colour in all of them,
+    the other categories go grey and no bar fades.
+  - A projection that stops at an error has no years after the stop, so the
+    highlight ends there.
 
 ### The right sidebar shows one year in three sections
 
@@ -286,6 +311,33 @@ An asset an MCP tool wrote into a plan with a balance but no down payment
 opens at the price less the balance owed. Financial data does not store a
 down payment: `profileSchema` rejects it, and the MCP `update_profile` and
 `upsert_plan_item` descriptions say which copy carries which field.
+
+**When projection starts.** An investment or asset added in the plan with a
+start or purchase of "When projection starts" (`immediately`, or none) is
+bought with cash in the plan's first month, as a dated purchase in that month
+would be: its balance or price leaves cash, and when cash cannot pay for it
+the projection stops there, naming it. A financed one pays its down payment
+and its loan starts that month. An imported item with the same start is
+already owned: it is in the balances the plan opens with and costs nothing.
+An added item with an exit or sale before the plan's first month is never
+bought.
+
+### "Now" is the month it is picked in
+
+A plan item starts "When projection starts" (`immediately`), on a date or at
+an age. "Now" in a Start or Purchase field is not stored: picking it stores
+the current month as a date, and the dialog shows a start dated in the
+current month as "Now" until another option is picked. From the next month
+on it shows the date. So a plan does not change by itself as months pass.
+
+The month then counts as any date does. A start before the plan's first month
+is part of what the plan opens with. From the first month on, the plan makes
+the change in that month: it buys an investment or asset with cash, takes on
+a loan or starts a flow. A new plan starts on the first of the next month, so
+"Now" picked while making it falls before its first month and the item is
+part of what the plan opens with, while one added with "When projection
+starts" is bought in the first month. In a plan that has
+already started, "Now" is a purchase made this month.
 
 ### An age is reached in the birthday month
 
@@ -496,7 +548,7 @@ source.
 | Pay-off  | `pay_off`, `pay_off_year`, `pay_off_month`        | The month the rest of the loan is settled |
 
 - A loan the plan takes on begins in its start month: the given month of a
-  date, the birthday month of an age, the current month for "Now". Its
+  date or the birthday month of an age. Its
   balance is paid into cash that month and its installments fall on their
   cadence from it, so a monthly loan pays its first installment that month. A
   start before the plan's first month begins with the plan.
@@ -506,8 +558,9 @@ source.
 - Between two installments, the interest to that month is the interest of the
   part of the installment period that has run: a yearly loan paid off six
   months after its last installment owes half a period's interest, compounded
-  on a compound loan and as a share of it on any other, interest options not
-  set included. The same holds when the sale of a financed asset settles its
+  on a compound loan and as a share of it on any other. A loan with no
+  interest type is compound when it has a compounding frequency and simple
+  when it has none. The same holds when the sale of a financed asset settles its
   loan.
 - A term that is not a whole number of periods ends in the month it runs out,
   which settles what is left with the interest of the part period, as a
@@ -769,13 +822,44 @@ rather than papering over it.
     in June 2026 by a plan with no cash, settles the loan from the proceeds
     and ends 2026 with 50,000 of cash. Worth 30,000, it stops in June 2026:
     "Cash can't cover House in Jun 2026".
-26. **A loan from December.** A plan from January 2025 takes on 1,200 at 0%,
+26. **Hovering an item shows its years.** On a plan from 2025 to 2030, a
+    salary that ends in December 2027 highlights 2025 to 2027 and a one-time
+    expense in June 2028 highlights 2028. A boat bought in January 2026 and
+    sold in June 2028 highlights 2026 to 2028, with nothing coloured in 2028,
+    which it ends at 0. Bonds with a balance of 5,000 and a planned start in
+    January 2028 are worth 0, 0, 0, 5,000, 5,000, 5,000 and highlight 2028 to
+    2030, not 2025. Savings of 5,000 held from the start and moved to cash in
+    March 2025 highlight 2025 only, and so does a car bought in 2020 and sold
+    in May 2025. Existing debt of
+    10,000 with a planned pay-off in December 2024 is settled in January 2025
+    and highlights 2025. An ETF of 3,000 beside bonds of 1,000 keeps three quarters of
+    the investments segment in every year. A house with 48,000 owed on it,
+    beside a loan with 24,000 owed, keeps two thirds of the liabilities
+    segment.
+27. **"Now" in a plan that has started.** A plan from January 2027 holds
+    5,000 of cash. In June 2027 an investment of 1,000 at 0% is added with a
+    start of "Now", stored as June 2027: the plan buys it then, and 2027
+    ends with 4,000 of cash and 1,000 invested. Opened in 2028, it still
+    buys it in June 2027, and the dialog shows June 2027. With no cash the
+    plan stops: "Cash can't cover Investment 1 in Jun 2027".
+28. **Added with "When projection starts".** A plan from January 2027 holds
+    5,000 of cash and adds an investment of 1,000 at 0% that starts "When
+    projection starts": the plan buys it in January 2027, and 2027 ends with
+    4,000 of cash and 1,000 invested. With no cash the plan stops: "Cash
+    can't cover Investment 1 in Jan 2027". A tangible asset of 1,000 bought
+    the same way ends 2027 with 4,000 of cash and an asset worth 1,000. The
+    same investment or asset imported from financial data costs nothing: 2027
+    ends with 5,000 of cash beside it. With an entry fee of 10%, 900 of the
+    added investment's 1,000 is invested. Added with an exit in June 2026,
+    before the plan starts, it is never bought: 5,000 of cash and nothing
+    invested.
+29. **A loan from December.** A plan from January 2025 takes on 1,200 at 0%,
     repaid at 100 a month for a year, starting in December 2026. December
     pays 1,200 into cash and the first 100 out: 2026 ends with 1,100 owed and
     1,100 of cash. The other eleven installments are paid by November 2027.
     Taken out at 48 by someone born in March 1979 instead, it starts in March
     2027, pays ten installments that year and owes 200 at its end.
-27. **A pay-off in January.** Existing debt of 1,000 at 12% simple interest
+30. **A pay-off in January.** Existing debt of 1,000 at 12% simple interest
     costs 10 a month, which is only its interest. With a pay-off in January
     2026 the plan pays 120 in 2025 and 1,010 in 2026: January's installment
     and the 1,000. With a pay-off in June 2025 it pays 1,060 that year and
@@ -785,15 +869,15 @@ rather than papering over it.
     2025 with 5,000 of cash, existing debt of 1,000 at 0% with a pay-off
     dated March 2025 is settled in June: the year pays 1,000 and ends with
     4,000 of cash and nothing owed.
-28. **A term in months on a yearly loan.** In a plan from July 2025, existing
+31. **A term in months on a yearly loan.** In a plan from July 2025, existing
     debt of 1,000 at 12% simple interest, repaid at 120 a year with 18 months
     left, pays its installment in June 2026. Its term runs out in December
     2026, which settles the 1,000 with half a year's interest: 2026 pays 1,180
     and nothing is owed after. A pay-off in March 2027 changes nothing.
-29. **A loan for two months.** A plan from January 2025 with 100 of cash
+32. **A loan for two months.** A plan from January 2025 with 100 of cash
     takes on 1,000 at 12% simple interest, repaid at 120 a year, from
     December 2026 with a pay-off in January 2027. December pays no
-    installment, since the first yearly one would fall in December 2027.
+    installment, since the first yearly one would fall in November 2027.
     January pays the interest of two months, the start month and the pay-off
     month each counted whole: 2026 ends with 1,100 of cash and 1,000 owed, and
     2027 pays 1,020 and ends with 80 of cash.
@@ -864,10 +948,15 @@ rather than papering over it.
   `src/lib/components/form-section.svelte` are the notice and the sections.
 - A plan's items are written through `src/lib/plan-items.ts`: a dialog saves
   an item with `saveEditedPlanItem`, which applies only the fields it changed
-  onto the item as stored now; `upsertPlanItem` writes a whole item (the MCP
+  onto the item as stored now, taking fields that belong together (a loan's
+  terms, a timing and its year, month and age, a fee and its type) as one group;
+  `upsertPlanItem` writes a whole item (the MCP
   tool) and `removePlanItem` drops one. They are read off the `Portfolio`.
 - `profileSchema` and `repairStoredData` in `src/lib/schemas.ts` enforce and
-  repair the no-planned-timing rule.
+  repair the no-planned-timing rule; `repairStoredData` also turns a stored
+  `now` into `immediately`.
+- "Now" is `nowStart` and `isNowStart` (`src/lib/now-start.ts`), used by the
+  start selector `src/lib/components/date-age-selector.svelte`.
 - `activeMonthFraction` and `birthOf` in `src/lib/plan-projection.ts` place an
   age in its month; `ageRangeEmpty` in `src/lib/schemas.ts` rejects an empty
   range of ages and `timingWithinPlan` in `src/lib/plan-range.ts` an end
@@ -875,9 +964,16 @@ rather than papering over it.
 - `financedAmount` and `seededDownPayment` in `src/lib/tangible-asset-form.ts`
   hold the down-payment rule; the plan asset dialog is their only caller.
 - The left sidebar is `src/routes/(app)/plan/[id]/plan-items-panel.svelte`,
-  fed by `itemSections` in the page beside it.
+  fed by `itemSections` in the page beside it. `activeYearsOfItem` and
+  `holdingShareOfItem` in `src/lib/plan-item-years.ts` work out the hover's
+  years and shares, `openingHoldingIds` in `src/lib/plan-projection.ts` what
+  the plan opens with, and `src/lib/components/stacked-bar-chart.svelte` draws
+  them.
 - The right sidebar is `src/routes/(app)/plan/[id]/plan-details-panel.svelte`;
   the badge's change is `yearChange` in `src/lib/year-change.ts`.
+- `plannedWindow` in `src/lib/plan-projection.ts` decides whether an
+  investment or asset is bought with cash or held from the first month; it
+  is told which ones the plan added by comparing ids with `plan.base`.
 - `transferLegs` in `src/lib/plan-projection.ts` works out what a transfer
   withdraws, loses and deposits, for the projection and for
   `src/lib/current-values.ts`; `transferBreakdown` sums it over a projection

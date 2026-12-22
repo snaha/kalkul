@@ -159,8 +159,6 @@ function resolveStartYear(
   birth: Birth | undefined,
 ): number {
   if (cashFlow.start === 'immediately') return planStartYear
-  // 'now' anchors to the real-world current month at projection time.
-  if (cashFlow.start === 'now') return new Date().getFullYear()
   if (cashFlow.start === 'at_specific_date') return cashFlow.start_year ?? planStartYear
   if (cashFlow.start === 'when_age_is' && birth !== undefined && cashFlow.start_age !== undefined)
     return birth.year + cashFlow.start_age
@@ -232,10 +230,6 @@ function activeMonthRange(
   ) {
     startMonth = cashFlow.start_month
   }
-  // 'now' starts at the real-world current month within the start year.
-  if (year === startYear && cashFlow.start === 'now') {
-    startMonth = new Date().getMonth() + 1
-  }
   if (year === endYear && cashFlow.end === 'at_specific_date' && cashFlow.end_month !== undefined) {
     endMonth = cashFlow.end_month
   }
@@ -243,9 +237,7 @@ function activeMonthRange(
   // Schema validation rejects a same-year start month after the end month and
   // stored data is repaired at load, but not every write path validates (e.g.
   // portfolio transfer updates). Treat such a flow as inactive and warn
-  // instead of throwing so the projection keeps rendering. ('now' starts are
-  // excluded — a real-world current month past the end month just means the
-  // flow already ended.)
+  // instead of throwing so the projection keeps rendering.
   if (months <= 0 && cashFlow.start === 'at_specific_date' && cashFlow.end === 'at_specific_date') {
     console.warn(
       `Cash flow start month (${startMonth}) is after end month (${endMonth}) in ${year}; treating it as inactive`,
@@ -533,18 +525,21 @@ export function remainingInstallmentPeriods(liability: ProfileLiability): number
 
 /**
  * Interest a balance earns over `partPeriod` of an installment period (0 to 1)
- * at that period's rate: compounded on a compound loan, a share of it on any
- * other, interest options not set included.
+ * at that period's rate: compounded on a compound loan, a share of it on a
+ * simple one. With no interest type, a compounding frequency means compound.
  */
 function partPeriodInterest(
   balance: Decimal,
   periodRate: Decimal,
   partPeriod: number,
-  liability: Pick<ProfileLiability, 'interest_type'>,
+  liability: Pick<ProfileLiability, 'interest_type' | 'compounding_frequency'>,
 ): Decimal {
   if (!(partPeriod > 0)) return DECIMAL_0
+  const interestType =
+    liability.interest_type ??
+    (liability.compounding_frequency === undefined ? 'simple' : 'compound')
   const rate =
-    liability.interest_type === 'compound'
+    interestType === 'compound'
       ? DECIMAL_1.plus(periodRate).pow(partPeriod).minus(DECIMAL_1)
       : periodRate.mul(partPeriod)
   return balance.mul(rate)
@@ -709,7 +704,7 @@ function monthOf(at: number): { year: number; month: number } {
 
 /**
  * The month an explicitly planned start falls in, or undefined when the start
- * is not planned ('immediately'/'now') or its field was never filled in.
+ * is not planned ('immediately') or its field was never filled in.
  */
 function plannedStartsAt(
   flow: Pick<TimingWindow, 'start' | 'start_year' | 'start_month' | 'start_age'>,
@@ -727,18 +722,13 @@ function plannedStartsAt(
 
 /**
  * The month a standalone liability is taken out, or undefined when it has no
- * planned start and runs from the plan's first month. 'now' is the real-world
- * current month, as for a cash flow.
+ * planned start and runs from the plan's first month.
  */
 export function liabilityStartsAt(
   liability: Pick<ProfileLiability, 'start' | 'start_year' | 'start_month' | 'start_age'>,
   birth: Birth | undefined,
 ): number | undefined {
   if (liability.start === undefined) return undefined
-  if (liability.start === 'now') {
-    const now = new Date()
-    return monthIndex(now.getFullYear(), now.getMonth() + 1)
-  }
   return plannedStartsAt({ ...liability, start: liability.start }, birth)
 }
 
@@ -748,9 +738,9 @@ interface PlannedWindow {
   /** Last year it exists; Infinity when there is no planned exit/sale. */
   exitYear: number
   /**
-   * Whether the asset is bought out of cash when `startYear` arrives. False
-   * for one the user already holds — its balance seeds the projection
-   * instead, which is what the engine did before planned timing.
+   * Whether the asset is bought out of cash when `startsAt` arrives. False
+   * for one the plan opens with: imported from its base, or dated before its
+   * first month. Its balance seeds the projection instead.
    */
   fundsFromCash: boolean
   /** The month it is bought in, or the plan's first month when already held. */
@@ -769,6 +759,8 @@ function plannedWindow(
   /** The plan's first month, so a purchase later that same year is still a purchase. */
   planStartsAt: number,
   birth: Birth | undefined,
+  /** Added by the plan, not imported from its base: bought even when it starts with the plan. */
+  added: boolean,
 ): PlannedWindow {
   const resolvedStart = resolveStartYear(temporal, planStartYear, birth)
   // A planned start is bought once the plan reaches its month — including a
@@ -778,21 +770,108 @@ function plannedWindow(
   const startsAt = plannedStartsAt(temporal, birth)
   const startYear = Math.max(resolvedStart, planStartYear)
   const exitYear = resolveEndYear(temporal, birth)
-  const fundsFromCash =
-    startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt
   let exitMonth = 12
   if (temporal.end === 'at_specific_date' && temporal.end_month !== undefined) {
     exitMonth = temporal.end_month
   } else if (temporal.end === 'when_age_is' && birth !== undefined) {
     exitMonth = birth.month
   }
+  const exitsAt = Number.isFinite(exitYear) ? monthIndex(exitYear, exitMonth) : Infinity
+  const startsWithPlan = temporal.start === 'immediately'
+  // One already sold before the plan starts is never bought.
+  const fundsFromCash =
+    (startsWithPlan && added && exitsAt >= planStartsAt) ||
+    (startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt)
   return {
     startYear,
     exitYear,
     fundsFromCash,
-    startsAt: fundsFromCash ? (startsAt ?? monthIndex(startYear, 1)) : planStartsAt,
-    exitsAt: Number.isFinite(exitYear) ? monthIndex(exitYear, exitMonth) : Infinity,
+    startsAt: fundsFromCash
+      ? (startsAt ?? (startsWithPlan ? planStartsAt : monthIndex(startYear, 1)))
+      : planStartsAt,
+    exitsAt,
   }
+}
+
+/** The plan's first month. */
+function planStartsAtOf(plan: Portfolio): number {
+  return monthIndex(yearOf(plan.start_date), Number(plan.start_date.slice(5, 7)))
+}
+
+// One map for both kinds: investments and tangible assets share the planned
+// buy/sell machinery, so the transfer loop guards them with the same check.
+function assetWindowsOf(plan: Portfolio, birth: Birth | undefined): Map<string, PlannedWindow> {
+  const startYear = yearOf(plan.start_date)
+  const planStartsAt = planStartsAtOf(plan)
+  const importedIds = new Set(
+    [...plan.base.investments, ...plan.base.tangible_assets].map((item) => item.id),
+  )
+  return new Map<string, PlannedWindow>([
+    ...plan.investments.map((i): [string, PlannedWindow] => [
+      i.id,
+      plannedWindow(
+        investmentToTemporal(i),
+        startYear,
+        planStartsAt,
+        birth,
+        !importedIds.has(i.id),
+      ),
+    ]),
+    ...plan.tangible_assets.map((a): [string, PlannedWindow] => [
+      a.id,
+      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth, !importedIds.has(a.id)),
+    ]),
+  ])
+}
+
+// Held from the plan's first month: not bought later, and not already sold
+// before the plan even starts (an exit before it never fires as a one-time
+// transfer, so seeding the balance would strand it forever).
+function isHeldAtPlanStart(window: PlannedWindow | undefined, planStartsAt: number): boolean {
+  if (window === undefined) return true
+  return !window.fundsFromCash && window.exitsAt >= planStartsAt
+}
+
+/**
+ * The months a standalone loan runs in: from its planned start (the plan's
+ * first month when unset or earlier) to its planned pay-off. A pay-off before
+ * the start means the loan never runs, except for debt the plan was created
+ * with, which is settled in its first month.
+ */
+function standaloneLoanSpanOf(
+  liability: ProfileLiability,
+  plan: Portfolio,
+  birth: Birth | undefined,
+): { firstAt: number; settleAt: number | undefined; runs: boolean } {
+  const planStartsAt = planStartsAtOf(plan)
+  const firstAt = Math.max(liabilityStartsAt(liability, birth) ?? planStartsAt, planStartsAt)
+  const payOffAt = liabilityPayOffAt(liability)
+  const imported = plan.base.liabilities.some((l) => l.id === liability.id)
+  const settleAt = payOffAt !== undefined && imported ? Math.max(payOffAt, firstAt) : payOffAt
+  return { firstAt, settleAt, runs: settleAt === undefined || settleAt >= firstAt }
+}
+
+/**
+ * What a plan opens with: the ids of the investments and tangible assets it
+ * holds, and of the loans it owes, in its first month before anything happens.
+ * By the same rules the projection seeds its balances with.
+ */
+export function openingHoldingIds(plan: Portfolio, profile: Profile): Set<string> {
+  const birth = birthOf(profile.birth_date)
+  const planStartsAt = planStartsAtOf(plan)
+  const windows = assetWindowsOf(plan, birth)
+  const held = (id: string) => isHeldAtPlanStart(windows.get(id), planStartsAt)
+  // Owed from the plan's first month: not taken out later, and not already
+  // paid off before the plan starts.
+  const owed = (l: ProfileLiability) => {
+    const { firstAt, runs } = standaloneLoanSpanOf(l, plan, birth)
+    return runs && firstAt === planStartsAt
+  }
+  return new Set([
+    ...plan.investments.filter((i) => i.balance > 0 && held(i.id)).map((i) => i.id),
+    ...plan.tangible_assets.filter((a) => a.value > 0 && held(a.id)).map((a) => a.id),
+    ...plan.liabilities.filter((l) => l.outstanding_balance > 0 && owed(l)).map((l) => l.id),
+  ])
 }
 
 // The synthetic transfers are recognised by id so the year loop can treat
@@ -1469,19 +1548,8 @@ function runPlanProjection(
   const incomes: Income[] = plan.incomes
   const expenses: Expense[] = plan.expenses
 
-  // One map for both kinds: investments and tangible assets share the planned
-  // buy/sell machinery, so the transfer loop guards them with the same check.
-  const planStartsAt = monthIndex(startYear, Number(plan.start_date.slice(5, 7)))
-  const assetWindows = new Map<string, PlannedWindow>([
-    ...investments.map((i): [string, PlannedWindow] => [
-      i.id,
-      plannedWindow(investmentToTemporal(i), startYear, planStartsAt, birth),
-    ]),
-    ...tangibleAssets.map((a): [string, PlannedWindow] => [
-      a.id,
-      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth),
-    ]),
-  ])
+  const planStartsAt = planStartsAtOf(plan)
+  const assetWindows = assetWindowsOf(plan, birth)
 
   // The loan of each financed asset.
   const tangibleAssetLiabilities = tangibleAssets
@@ -1492,23 +1560,13 @@ function runPlanProjection(
     )
 
   const planEndsAt = monthIndex(endYear, 12)
-  // A standalone loan runs from the month of its planned start (the plan's
-  // first month when unset or earlier) to the month of its planned pay-off
-  // (its whole term when unset). A liability the plan was created with is
-  // debt the user already carries: a pay-off dated before the month it begins
-  // here settles it in that month.
   const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
-    const firstAt = Math.max(liabilityStartsAt(liability, birth) ?? planStartsAt, planStartsAt)
-    const payOffAt = liabilityPayOffAt(liability)
-    const settleAt =
-      payOffAt !== undefined && currentDebtIds.has(liability.id)
-        ? Math.max(payOffAt, firstAt)
-        : payOffAt
+    const { firstAt, settleAt, runs } = standaloneLoanSpanOf(liability, plan, birth)
     return {
       liability,
       firstAt,
-      settleAt,
+      runs,
       schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
     }
   })
@@ -1521,9 +1579,9 @@ function runPlanProjection(
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
   const runwaySettings = runwaySettingsOf(profile)
   const borrowedByMonth = new Map<number, Decimal>()
-  for (const { liability, firstAt, settleAt } of standaloneLoans) {
+  for (const { liability, firstAt, runs } of standaloneLoans) {
     if (currentDebtIds.has(liability.id)) continue
-    if (settleAt !== undefined && settleAt < firstAt) continue
+    if (!runs) continue
     const soFar = borrowedByMonth.get(firstAt) ?? DECIMAL_0
     borrowedByMonth.set(firstAt, soFar.plus(new Decimal(liability.outstanding_balance)))
   }
@@ -1555,14 +1613,7 @@ function runPlanProjection(
   // State-based per-asset balance tracking, stepped a month at a time. A
   // future-start investment is not held yet, so it starts at 0 and its
   // synthetic buy (below) pays the balance in when its month arrives.
-  // Held from the plan's first month: not bought later, and not already sold
-  // before the plan even starts (an exit before it never fires as a
-  // one-time transfer, so seeding the balance would strand it forever).
-  function heldAtPlanStart(id: string): boolean {
-    const window = assetWindows.get(id)
-    if (window === undefined) return true
-    return !window.fundsFromCash && window.exitsAt >= planStartsAt
-  }
+  const heldAtPlanStart = (id: string) => isHeldAtPlanStart(assetWindows.get(id), planStartsAt)
   const invBalancesNominal = new Map<string, Decimal>(
     investments.map((i) => [i.id, heldAtPlanStart(i.id) ? new Decimal(i.balance) : DECIMAL_0]),
   )

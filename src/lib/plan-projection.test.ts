@@ -4,6 +4,7 @@ import { getFiPercent } from './financial-totals'
 import { snapshotFinancialData } from './plan-base'
 import {
   installmentAmountForLoan,
+  openingHoldingIds,
   projectPlan,
   summarizeCashFlow,
   termYearsForLoan,
@@ -893,39 +894,6 @@ describe('projectPlan', () => {
     // so matched < baseline in real terms, but still grows.
     expect(matched[5].cash).toBeLessThan(baseline[5].cash)
     expect(matched[5].cash).toBeGreaterThan(matched[0].cash)
-  })
-
-  it("anchors start='now' to the real-world current month at projection time", () => {
-    // Freeze current time so the test is deterministic. Project a yearly
-    // income starting "now" → activeMonthFraction uses the current month.
-    vi.setSystemTime(new Date('2027-04-15'))
-    try {
-      const incomes: Income[] = [
-        {
-          id: 'inc1',
-          name: 'Salary',
-          amount: 1200,
-          schedule: 'recurring',
-          frequency: 'yearly',
-          start: 'now',
-          end: 'never',
-          change_over_time: 'none',
-        },
-      ]
-      const result = project(
-        makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' }),
-        makeProfile({ incomes }),
-      )
-      // Pre-"now" years are inactive; cash stays 0.
-      expect(result[0].cash).toBeCloseTo(0, 6) // 2025
-      expect(result[1].cash).toBeCloseTo(0, 6) // 2026
-      // 2027: 9 months active (Apr..Dec) → 9/12 * 1200 = 900.
-      expect(result[2].cash).toBeCloseTo(900, 6)
-      // 2028: full year, accumulates.
-      expect(result[3].cash).toBeCloseTo(900 + 1200, 6)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('honors when_age_is start with birth_date', () => {
@@ -4759,18 +4727,6 @@ describe('liability start and pay-off', () => {
     expect(result.map((r) => Math.round(r.liabilities))).toEqual([750, 500, 250, 0, 0, 0])
   })
 
-  it("pays a loan starting 'now' in at plan start when the plan starts later", () => {
-    vi.setSystemTime(new Date('2026-04-15'))
-    try {
-      const liabilities: ProfileLiability[] = [{ ...loan, start: 'now' }]
-      const later = makePlan({ start_date: '2028-01-01', end_date: '2033-01-01' })
-      const result = project({ ...later, liabilities }, makeProfile())
-      expect(result.map((r) => Math.round(r.cash))).toEqual([750, 500, 250, 0, 0, 0])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('leaves net worth unchanged by the loan under inflation too', () => {
     const liabilities: ProfileLiability[] = [
       { ...loan, start: 'at_specific_date', start_year: 2027, start_month: 1 },
@@ -4852,20 +4808,6 @@ describe('a loan follows its start and pay-off month', () => {
     )
     expect(result.map((r) => r.liabilities)).toEqual([0, 0, 200, 0, 0, 0])
     expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1000, 200, 0, 0])
-  })
-
-  it("takes a loan starting 'now' out in the current month", () => {
-    vi.setSystemTime(new Date('2026-04-15'))
-    try {
-      const result = project(
-        makePlan({ liabilities: [{ ...monthly, start: 'now' }] }),
-        makeProfile(),
-      )
-      // April to December 2026 is nine installments.
-      expect(result.map((r) => r.liabilities)).toEqual([0, 300, 0, 0, 0, 0])
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   // 1,000 at 12% simple interest, 10 a month: the installment is the interest.
@@ -4971,7 +4913,7 @@ describe('a loan follows its start and pay-off month', () => {
   })
 
   it('counts the start month and the pay-off month as whole months of interest', () => {
-    // Worked example 29: taken out in December 2026 and paid off in January 2027, two months of
+    // Worked example 32: taken out in December 2026 and paid off in January 2027, two months of
     // the year's 120.
     const liabilities: ProfileLiability[] = [
       {
@@ -4994,6 +4936,19 @@ describe('a loan follows its start and pay-off month', () => {
   it('charges simple interest for the part period when interest options are not set', () => {
     const unset: ProfileLiability = { ...yearly, interest_type: undefined }
     expect(yearlyPaidOffIn(6, unset)[0].totalInstallments).toBe(1060)
+  })
+
+  it('compounds the part period when only a compounding frequency is stored', () => {
+    // Half a year at 12% compounded monthly: 1,000 x (1.01^6 - 1) = 61.52.
+    const stored: ProfileLiability = {
+      ...yearly,
+      interest_type: undefined,
+      compounding_frequency: 'monthly',
+    }
+    expect(yearlyPaidOffIn(6, stored)[0].totalInstallments).toBeCloseTo(1061.52, 2)
+    expect(yearlyPaidOffIn(6, stored)).toEqual(
+      yearlyPaidOffIn(6, { ...stored, interest_type: 'compound' }),
+    )
   })
 
   it('ends a term that is not a whole number of periods in its last month', () => {
@@ -6174,5 +6129,169 @@ describe('the cost basis of an investment (average cost, #495)', () => {
     )
     expect(result[1].transferTaxByItem).toEqual([])
     expect(result[1].transfersByItem[0].value).toBeCloseTo(100, 9)
+  })
+})
+
+describe('"Now" in a plan that has started', () => {
+  // docs/product/projections.md, worked example 27: "Now" picked in June 2027
+  // is stored as June 2027.
+  const plan = makePlan({
+    start_date: '2027-01-01',
+    end_date: '2030-01-01',
+    investments: [
+      {
+        id: 'fund',
+        name: 'Investment 1',
+        balance: 1000,
+        apy: 0,
+        start: 'at_specific_date',
+        start_year: 2027,
+        start_month: 6,
+      },
+    ],
+  })
+
+  it('buys the investment from cash in that month', () => {
+    const run = stopping(plan, makeProfile({ cash_amount: 5000 }))
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, investments: 1000 })
+  })
+
+  it('stops there when cash cannot pay for it', () => {
+    const run = stopping(plan, makeProfile({ cash_amount: 0 }))
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 6,
+      sourceId: 'cash',
+      item: { id: 'fund', name: 'Investment 1' },
+    })
+  })
+})
+
+describe('an item a plan adds with "When projection starts"', () => {
+  // docs/product/projections.md, "An asset added in a projection is bought there".
+  const window = { start_date: '2027-01-01', end_date: '2030-01-01' }
+  const fund: ProfileInvestment = {
+    id: 'fund',
+    name: 'Investment 1',
+    balance: 1000,
+    apy: 0,
+    start: 'immediately',
+  }
+  const car: ProfileTangibleAsset = {
+    id: 'car',
+    name: 'Car',
+    value: 1000,
+    status: 'fully_owned',
+    purchase: 'immediately',
+  }
+
+  it('buys an added investment from cash in the first month', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [fund] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, investments: 1000 })
+  })
+
+  it('stops in the first month when cash cannot pay for the investment', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [fund] }),
+      makeProfile({ cash_amount: 0 }),
+    )
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 1,
+      sourceId: 'cash',
+      item: { id: 'fund', name: 'Investment 1' },
+    })
+  })
+
+  it('buys an added investment with no start the same way', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [{ ...fund, start: undefined }] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.years[0]).toMatchObject({ cash: 4000, investments: 1000 })
+  })
+
+  it('keeps an imported investment held at no cost', () => {
+    const run = stopping(makePlan(window), makeProfile({ cash_amount: 5000, investments: [fund] }))
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 5000, investments: 1000 })
+  })
+
+  it('buys an added tangible asset from cash in the first month', () => {
+    const run = stopping(
+      makePlan({ ...window, tangible_assets: [car] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, tangibleAssets: 1000 })
+  })
+
+  it('stops in the first month when cash cannot pay for the tangible asset', () => {
+    const run = stopping(
+      makePlan({ ...window, tangible_assets: [car] }),
+      makeProfile({ cash_amount: 0 }),
+    )
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 1,
+      sourceId: 'cash',
+      item: { id: 'car', name: 'Car' },
+    })
+  })
+
+  it('keeps an imported tangible asset held at no cost', () => {
+    const run = stopping(
+      makePlan(window),
+      makeProfile({ cash_amount: 5000, tangible_assets: [car] }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 5000, tangibleAssets: 1000 })
+  })
+
+  it('takes the entry fee off an added investment', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        investments: [{ ...fund, entry_fee: 10, entry_fee_type: 'percentage' }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.years[0]).toMatchObject({ cash: 4000, investments: 900 })
+  })
+
+  it('never buys an added investment sold before the plan starts', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        investments: [{ ...fund, exit: 'at_specific_date', exit_year: 2026, exit_month: 6 }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years.map((y) => [y.cash, y.investments])).toEqual(run.years.map(() => [5000, 0]))
+  })
+
+  it('never buys an added tangible asset sold before the plan starts', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        tangible_assets: [{ ...car, sale: 'at_specific_date', sale_year: 2026, sale_month: 6 }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years.map((y) => [y.cash, y.tangibleAssets])).toEqual(run.years.map(() => [5000, 0]))
+  })
+
+  it('opens with an imported item and not with an added one', () => {
+    const added = { ...fund, id: 'added' }
+    const profile = makeProfile({ investments: [fund] })
+    const plan = planFrom(profile, makePlan({ ...window, investments: [fund, added] }))
+    expect([...openingHoldingIds(plan, profile)]).toEqual(['fund'])
   })
 })
