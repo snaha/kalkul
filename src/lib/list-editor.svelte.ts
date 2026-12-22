@@ -98,18 +98,53 @@ export function createListEditor<TStored extends { id: string }, TUI extends Lis
   let counter = $state(initial.length)
   let errors = $state<Record<string, string[]>>({})
 
-  /** Returns whether the write actually landed, so callers can retry later. */
-  function save(): boolean {
-    const persisted = items.filter(
+  /** The items that belong in storage: named or valued, and complete. */
+  function storable(): TUI[] {
+    return items.filter(
       (item) =>
         (item.id !== placeholderId || config.hasValue(item) || item.name !== placeholderName) &&
         (item.name.trim().length > 0 || config.hasValue(item)) &&
         (config.isComplete?.(item) ?? true),
     )
+  }
+
+  const toStored = (item: TUI): TStored => config.toStored(item, originals[item.id])
+
+  /** The list as a save would store it, serialized. UI-only fields are not in it. */
+  const serialize = (): string => JSON.stringify(storable().map(toStored))
+
+  /** `serialize()` as of the last load, save or edit seen by the autosave effect. */
+  let serialized = serialize()
+
+  /**
+   * Takes over what the store changed in the `sent` items while saving them,
+   * such as balances carried forward to today. Every other field keeps its
+   * value, and drafts stay as they are.
+   */
+  function takeStored(sent: TStored[]): void {
+    const stored = config.load() ?? []
+    storedIds = stored.map((item) => item.id)
+    for (const next of stored) {
+      originals[next.id] = next
+      const item = items.find((candidate) => candidate.id === next.id)
+      const before = sent.find((candidate) => candidate.id === next.id)
+      if (!item || !before) continue
+      const ui = config.toUI(next)
+      for (const key of Object.keys(ui) as (keyof TStored & keyof TUI)[]) {
+        if (next[key] !== before[key]) item[key] = ui[key]
+      }
+    }
+    serialized = serialize()
+  }
+
+  /** Returns whether the write actually landed, so callers can retry later. */
+  function save(): boolean {
+    const persisted = storable()
+    const sent = persisted.map(toStored)
     try {
       saving = true
-      config.persist(persisted.map((item) => config.toStored(item, originals[item.id])))
-      storedIds = persisted.map((item) => item.id)
+      config.persist(sent)
+      takeStored(sent)
       errors = {}
       return true
     } catch (e) {
@@ -137,8 +172,6 @@ export function createListEditor<TStored extends { id: string }, TUI extends Lis
 
   /** The editor's own save is running: the change it causes is not news. */
   let saving = false
-  /** Set by `reload`, so the autosave effect does not save what was just loaded. */
-  let reloading = false
 
   /**
    * Takes the list as stored now. Drafts that were never stored (the seeded
@@ -153,24 +186,23 @@ export function createListEditor<TStored extends { id: string }, TUI extends Lis
     for (const item of next) originals[item.id] = item
     storedIds = next.map((item) => item.id)
     errors = {}
-    reloading = true
     items.splice(
       0,
       items.length,
       ...next.map((item) => ({ ...config.toUI(item), editing: open.includes(item.id) })),
       ...drafts,
     )
+    serialized = serialize()
   }
 
-  // Auto-save on any edit, debounced so rapid typing does one schema-parse +
-  // localStorage write instead of one per keystroke. Skip the first (mount)
-  // run so merely viewing the page doesn't rewrite the profile (and bump
-  // "last updated") without a real change.
+  // Auto-save on any edit that changes what is stored, debounced so rapid
+  // typing does one schema-parse + localStorage write instead of one per
+  // keystroke.
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   // Set when an edit schedules a save, cleared once that save runs. Without it
   // `onDestroy(editor.flushSave)` would persist on a page the user only
   // viewed, rewriting the profile and bumping "last updated" with no actual
-  // change — the same thing the mount skip below exists to prevent.
+  // change.
   let pendingSave = false
   function flushSave(): void {
     if (saveTimer !== undefined) {
@@ -182,17 +214,10 @@ export function createListEditor<TStored extends { id: string }, TUI extends Lis
     // gets a chance to persist edits that a transient failure held back.
     if (save()) pendingSave = false
   }
-  let autoSaveArmed = false
   $effect(() => {
-    $state.snapshot(items) // track every field so edits re-run this effect
-    if (!autoSaveArmed) {
-      autoSaveArmed = true
-      return
-    }
-    if (reloading) {
-      reloading = false
-      return
-    }
+    const current = serialize() // tracks every stored field
+    if (current === serialized) return
+    serialized = current
     if (saveTimer !== undefined) clearTimeout(saveTimer)
     pendingSave = true
     saveTimer = setTimeout(flushSave, 300)
