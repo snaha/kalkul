@@ -6,27 +6,33 @@
   import TangibleAssetFields from '$lib/components/tangible-asset-fields.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
+  import { investmentStartValid, storedInvestmentStart } from '$lib/investment-form'
   import { rederiveLoanPair } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
-  import { planRangeOf, timingWithinPlan } from '$lib/plan-range'
+  import { planRangeOf } from '$lib/plan-range'
   import type {
     CashFlowEnd,
     CashFlowStart,
     CompoundingFrequency,
-    EntryFeeType,
-    ExitFeeType,
+    FeeType,
     Frequency,
     InterestType,
+    LiabilityPayOff,
     ProfileInvestment,
     ProfileTangibleAsset,
     RemainingTermUnit,
     TangibleAssetStatus,
     ValueOverTime,
   } from '$lib/schemas'
-  import { timingComplete } from '$lib/schemas'
   import { appStore } from '$lib/stores/app.svelte'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
-  import { seededDownPayment, tangibleAssetComplete } from '$lib/tangible-asset-form'
+  import {
+    loanPayOffValid,
+    seededDownPayment,
+    storedPurchase,
+    tangibleAssetComplete,
+    tangibleAssetTimingValid,
+  } from '$lib/tangible-asset-form'
   import { getMonthOptions } from '$lib/utils'
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
@@ -75,9 +81,9 @@
     apy: number | undefined
     ter: number | undefined
     entry_fee: number | undefined
-    entry_fee_type: EntryFeeType
+    entry_fee_type: FeeType
     exit_fee: number | undefined
-    exit_fee_type: ExitFeeType
+    exit_fee_type: FeeType
     start: CashFlowStart
     start_year: number | undefined
     start_month: number | undefined
@@ -95,7 +101,7 @@
     sale_age: number | undefined
     value_over_time: ValueOverTime
     value_rate: number | undefined
-    property_tax_rate: number | undefined
+    property_tax: number | undefined
     // Tangible asset (financed) only: what the purchase cost in cash.
     down_payment: number | undefined
     // Tangible asset (financed) + liability share these
@@ -111,6 +117,11 @@
     // must not switch the loan to another cadence.
     interest_type: InterestType
     compounding_frequency: CompoundingFrequency | undefined
+    // Financed tangible asset: a planned pay-off of the loan while the asset
+    // is kept.
+    pay_off: LiabilityPayOff
+    pay_off_year: number | undefined
+    pay_off_month: number | undefined
   }
 
   let currencyLabel = $derived(appStore.profile.currencyOrDefault)
@@ -139,7 +150,7 @@
       apy: undefined,
       ter: undefined,
       entry_fee: undefined,
-      entry_fee_type: 'ongoing',
+      entry_fee_type: 'fixed',
       exit_fee: undefined,
       exit_fee_type: 'percentage',
       start: 'immediately',
@@ -158,7 +169,7 @@
       sale_age: undefined,
       value_over_time: 'appreciate',
       value_rate: undefined,
-      property_tax_rate: undefined,
+      property_tax: undefined,
       down_payment: undefined,
       outstanding_balance: undefined,
       installment_frequency: 'monthly',
@@ -168,6 +179,9 @@
       remaining_term_unit: 'years',
       interest_type: 'compound',
       compounding_frequency: undefined,
+      pay_off: 'at_term',
+      pay_off_year: undefined,
+      pay_off_month: undefined,
     }
   }
 
@@ -182,7 +196,7 @@
       f.apy = inv.apy > 0 ? inv.apy : undefined
       f.ter = inv.ter !== undefined && inv.ter > 0 ? inv.ter : undefined
       f.entry_fee = inv.entry_fee !== undefined && inv.entry_fee > 0 ? inv.entry_fee : undefined
-      f.entry_fee_type = inv.entry_fee_type ?? 'ongoing'
+      f.entry_fee_type = inv.entry_fee_type ?? 'fixed'
       f.exit_fee = inv.exit_fee !== undefined && inv.exit_fee > 0 ? inv.exit_fee : undefined
       f.exit_fee_type = inv.exit_fee_type ?? 'percentage'
       f.start = inv.start ?? 'immediately'
@@ -209,6 +223,9 @@
       f.remaining_term_unit = a.remaining_term_unit ?? 'years'
       f.interest_type = a.interest_type ?? 'compound'
       f.compounding_frequency = a.compounding_frequency
+      f.pay_off = a.pay_off ?? 'at_term'
+      f.pay_off_year = a.pay_off_year
+      f.pay_off_month = a.pay_off_month
       f.purchase = a.purchase ?? 'immediately'
       f.purchase_year = a.purchase_year
       f.purchase_month = a.purchase_month
@@ -219,7 +236,7 @@
       f.sale_age = a.sale_age
       f.value_over_time = a.value_over_time ?? 'appreciate'
       f.value_rate = a.value_rate
-      f.property_tax_rate = a.property_tax_rate
+      f.property_tax = a.property_tax
       // An asset saved with a term but no installment would otherwise be paid
       // as one lump in its last period; give it the installment on open.
       if (!f.installment_amount) rederiveLoanPair(f, 'term')
@@ -233,16 +250,17 @@
   // it could never take effect.
   const timingWithin = $derived(
     kind === 'investment'
-      ? timingComplete(form.start, form.start_year, form.start_month, form.start_age) &&
-          timingWithinPlan(range, 'start', form.start, form.start_year, form.start_age)
-      : timingComplete(form.purchase, form.purchase_year, form.purchase_month, form.purchase_age) &&
-          timingComplete(form.sale, form.sale_year, form.sale_month, form.sale_age) &&
-          timingWithinPlan(range, 'start', form.purchase, form.purchase_year, form.purchase_age) &&
-          timingWithinPlan(range, 'end', form.sale, form.sale_year, form.sale_age),
+      ? investmentStartValid(range, form, imported)
+      : tangibleAssetTimingValid(range, form, imported),
   )
   // An investment may open empty and be fed by transfers; a tangible asset
   // needs its value, and a financed one what is owed on it.
-  const canSave = $derived(timingWithin && (kind === 'investment' || tangibleAssetComplete(form)))
+  // A pay-off of the financing names its month, not before the plan or the
+  // purchase.
+  const payOffValid = $derived(form.status !== 'financed' || loanPayOffValid(range, form, imported))
+  const canSave = $derived(
+    timingWithin && (kind === 'investment' || (tangibleAssetComplete(form) && payOffValid)),
+  )
   // Re-seed form whenever the dialog opens.
   let wasOpen = false
   $effect(() => {
@@ -258,7 +276,7 @@
 
   function projectInvestment(f: FormState): ProfileInvestment {
     // Persist only the fee fields that the user actually touched; default
-    // values (0 / ongoing / percentage) collapse back to undefined so the
+    // values (0 / fixed / percentage) collapse back to undefined so the
     // stored shape stays minimal and migrations are easier later.
     return {
       id: f.id,
@@ -268,7 +286,7 @@
       ter: f.ter && f.ter > 0 ? f.ter : undefined,
       entry_fee: f.entry_fee && f.entry_fee > 0 ? f.entry_fee : undefined,
       entry_fee_type:
-        f.entry_fee && f.entry_fee > 0 && f.entry_fee_type !== 'ongoing'
+        f.entry_fee && f.entry_fee > 0 && f.entry_fee_type !== 'fixed'
           ? f.entry_fee_type
           : undefined,
       exit_fee: f.exit_fee && f.exit_fee > 0 ? f.exit_fee : undefined,
@@ -276,11 +294,7 @@
         f.exit_fee && f.exit_fee > 0 && f.exit_fee_type !== 'percentage'
           ? f.exit_fee_type
           : undefined,
-      // Defaults collapse to undefined: no planned timing is the norm.
-      start: f.start !== 'immediately' ? f.start : undefined,
-      start_year: f.start !== 'immediately' ? f.start_year : undefined,
-      start_month: f.start !== 'immediately' ? f.start_month : undefined,
-      start_age: f.start !== 'immediately' ? f.start_age : undefined,
+      ...storedInvestmentStart(f, imported),
     }
   }
 
@@ -297,11 +311,8 @@
       installment_amount: f.status === 'financed' ? (f.installment_amount ?? 0) : undefined,
       remaining_term: f.status === 'financed' ? (f.remaining_term ?? 0) : undefined,
       remaining_term_unit: f.status === 'financed' ? f.remaining_term_unit : undefined,
-      // Defaults collapse to undefined: no planned timing is the norm.
-      purchase: f.purchase !== 'immediately' ? f.purchase : undefined,
-      purchase_year: f.purchase !== 'immediately' ? f.purchase_year : undefined,
-      purchase_month: f.purchase !== 'immediately' ? f.purchase_month : undefined,
-      purchase_age: f.purchase !== 'immediately' ? f.purchase_age : undefined,
+      ...storedPurchase(f, imported),
+      // 'never' is the engine default, so it collapses to undefined.
       sale: f.sale !== 'never' ? f.sale : undefined,
       sale_year: f.sale !== 'never' ? f.sale_year : undefined,
       sale_month: f.sale !== 'never' ? f.sale_month : undefined,
@@ -309,11 +320,15 @@
       // The rate only means something once one is entered.
       value_over_time: f.value_rate ? f.value_over_time : undefined,
       value_rate: f.value_rate,
-      property_tax_rate: f.property_tax_rate,
+      property_tax: f.property_tax,
       // Same rule as a standalone liability, scoped to the financing.
       interest_type:
         f.status === 'financed' && f.interest_type !== 'compound' ? f.interest_type : undefined,
       compounding_frequency: f.status === 'financed' ? f.compounding_frequency : undefined,
+      // 'at_term' is the engine default, so it collapses to undefined.
+      ...(f.status === 'financed' && f.pay_off === 'at_specific_date'
+        ? { pay_off: f.pay_off, pay_off_year: f.pay_off_year, pay_off_month: f.pay_off_month }
+        : { pay_off: undefined, pay_off_year: undefined, pay_off_month: undefined }),
     }
   }
 

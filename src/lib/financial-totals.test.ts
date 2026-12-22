@@ -5,6 +5,7 @@ import {
   getAnnualDebtServiceTotal,
   getAnnualExpensesTotal,
   getAnnualIncomeTotal,
+  getAnnualOutflowsTotal,
   getCashTotal,
   getFiNumber,
   getFiPercent,
@@ -246,7 +247,7 @@ function expense(amount: number, frequency: Expense['frequency']): Expense {
     amount,
     schedule: 'recurring',
     frequency,
-    start: 'now',
+    start: 'immediately',
     end: 'never',
     change_over_time: 'none',
   }
@@ -263,6 +264,17 @@ describe('getAnnualExpensesTotal', () => {
       expenses: [expense(100, 'weekly'), expense(100, 'monthly'), expense(100, 'yearly')],
     }
     expect(getAnnualExpensesTotal(profile)).toBeCloseTo(100 * (365.25 / 7) + 1_200 + 100, 6)
+  })
+
+  test('divides by the repeat count: 300 every 3 months is 1,200 a year', () => {
+    const profile: Profile = {
+      ...EMPTY_PROFILE,
+      expenses: [
+        { ...expense(300, 'monthly'), repeat_every: 3 },
+        { ...expense(1000, 'yearly'), repeat_every: 2 },
+      ],
+    }
+    expect(getAnnualExpensesTotal(profile)).toBe(1_700)
   })
 
   // A one-time expense is an event, not a yearly rate: it must not distort the
@@ -332,7 +344,7 @@ function income(amount: number, frequency: Income['frequency']): Income {
     amount,
     schedule: 'recurring',
     frequency,
-    start: 'now',
+    start: 'immediately',
     end: 'never',
     change_over_time: 'none',
   }
@@ -349,6 +361,17 @@ describe('getAnnualIncomeTotal', () => {
       incomes: [income(100, 'weekly'), income(100, 'monthly'), income(100, 'yearly')],
     }
     expect(getAnnualIncomeTotal(profile)).toBeCloseTo(100 * (365.25 / 7) + 1_200 + 100, 6)
+  })
+
+  test('divides by the repeat count: 300 every 3 months is 1,200 a year', () => {
+    const profile: Profile = {
+      ...EMPTY_PROFILE,
+      incomes: [
+        { ...income(300, 'monthly'), repeat_every: 3 },
+        { ...income(1000, 'yearly'), repeat_every: 2 },
+      ],
+    }
+    expect(getAnnualIncomeTotal(profile)).toBe(1_700)
   })
 
   test('skips one-time incomes', () => {
@@ -394,6 +417,18 @@ describe('getSavingsRate', () => {
     const rate = getSavingsRate(SAVER)
     expect(rate?.annualAmount).toBe(9_600)
     expect(rate?.percent).toBeCloseTo(19.047619, 6)
+  })
+
+  test('counts property tax among the outflows', () => {
+    // A house taxed 1,200 a year takes that of the 9,600 left.
+    const rate = getSavingsRate({
+      ...SAVER,
+      tangible_assets: [
+        { id: 't1', name: 'House', value: 120_000, status: 'fully_owned', property_tax: 1_200 },
+      ],
+    })
+    expect(rate?.annualAmount).toBe(8_400)
+    expect(rate?.percent).toBeCloseTo(16.666667, 6)
   })
 
   test('is negative when outflows exceed income', () => {
@@ -469,7 +504,42 @@ describe('getFiPercent', () => {
     expect(getFiPercent(profile)).toBeUndefined()
   })
 
-  test('include loan installments in the outflow denominator', () => {
+  test('leave out the installments of a loan not secured by an asset', () => {
+    // docs/product/financial-independence.md, worked example 5: the 20,000
+    // owed comes off the investable net worth, so its 1,000 a month is no
+    // outflow. Counting both would put FI at 600,000 / 1,300,000 = 46.2%.
+    const withLoan: Profile = {
+      ...workedExample,
+      liabilities: [
+        {
+          id: 'l1',
+          name: 'Car loan',
+          outstanding_balance: 20_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 1_000,
+          remaining_term: 2,
+        },
+      ],
+    }
+    expect(getAnnualOutflowsTotal(withLoan)).toBe(40_000)
+    expect(getFiNumber(withLoan)).toBe(1_000_000)
+    expect(getFiPercent(withLoan)).toBeCloseTo(60, 6)
+  })
+
+  test('count property tax among the outflows', () => {
+    // A house taxed 2,000 a year: outflows 42,000, FI number 1,050,000.
+    const withHouse: Profile = {
+      ...workedExample,
+      tangible_assets: [
+        { id: 't1', name: 'House', value: 200_000, status: 'fully_owned', property_tax: 2_000 },
+      ],
+    }
+    expect(getAnnualOutflowsTotal(withHouse)).toBe(42_000)
+    expect(getFiPercent(withHouse)).toBeCloseTo((620_000 / 1_050_000) * 100, 6)
+  })
+
+  test('include the installments of a loan secured by an asset', () => {
     // Financed house adds 790/month = 9,480/yr of non-optional debt service:
     // outflows 40,000 → 49,480, but investable NW is unchanged.
     const withMortgage: Profile = {

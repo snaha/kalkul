@@ -52,11 +52,13 @@ interface AnnualFlows {
  */
 function netAnnualCashFlow(profile: Profile): Decimal {
   const income = (profile.incomes ?? []).reduce<Decimal>(
-    (sum, i) => sum.plus(annualizedAmount(new Decimal(i.amount), i.frequency ?? 'monthly')),
+    (sum, i) =>
+      sum.plus(annualizedAmount(new Decimal(i.amount), i.frequency ?? 'monthly', i.repeat_every)),
     DECIMAL_0,
   )
   const expenses = (profile.expenses ?? []).reduce<Decimal>(
-    (sum, e) => sum.plus(annualizedAmount(new Decimal(e.amount), e.frequency ?? 'monthly')),
+    (sum, e) =>
+      sum.plus(annualizedAmount(new Decimal(e.amount), e.frequency ?? 'monthly', e.repeat_every)),
     DECIMAL_0,
   )
   // A loan is serviced for as long as it still has a balance to pay off.
@@ -90,8 +92,11 @@ function netAnnualCashFlow(profile: Profile): Decimal {
  * that split as their own word on the balances.
  *
  * The source loses the full amount and the destination receives what is left
- * after the exit fee on the way out and the upfront entry fee on the way in,
- * charged with `plan-projection`'s own helpers so the two agree. Transfers
+ * after the exit fee on the way out and the entry fee on the way in,
+ * charged with `plan-projection`'s own helpers. A percentage fee then agrees
+ * with the projection; a fixed one does not, as it is charged once a year
+ * here and in every month the transfer runs there
+ * (docs/product/projections.md, open questions). Transfers
  * only ever run between cash and investments, which is what the editor
  * offers, so anything pointing elsewhere — including at an asset the profile
  * no longer holds — is skipped rather than half-applied. So is one whose
@@ -121,7 +126,11 @@ function annualFlows(profile: Profile): AnnualFlows {
     if (transfer.schedule !== 'recurring' || transfer.transfer_all) continue
     if (!hasEndpoint(transfer.from_asset_id) || !hasEndpoint(transfer.to_asset_id)) continue
 
-    const amount = annualizedAmount(new Decimal(transfer.amount), transfer.frequency ?? 'monthly')
+    const amount = annualizedAmount(
+      new Decimal(transfer.amount),
+      transfer.frequency ?? 'monthly',
+      transfer.repeat_every,
+    )
     if (amount.isZero()) continue
     // No tax: the window is the time since the balances were recorded, and
     // the gain is counted from a plan's cost basis.
@@ -268,6 +277,9 @@ interface AmortizedLoan {
  * continuously over the window, so a loan that pays off partway through keeps
  * draining cash to the end of it. That residual is small at this granularity
  * and not worth threading a payoff date through the accrual for.
+ *
+ * The loan is paid on its schedule whether or not cash could cover it; cash
+ * running short is reported apart (`cashRunsShort`).
  */
 function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): AmortizedLoan {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
@@ -325,11 +337,27 @@ function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): Amort
  * the latest one is dated today (or, defensively, in the future).
  */
 export function getCurrentProfile(profile: Profile, today: Date): Profile {
-  const snapshot = latestSnapshot(profile.snapshots)
-  if (!snapshot) return profile
+  return carryForward(profile, today).profile
+}
 
-  const todayDate = toDateOnlyString(today)
-  if (snapshot.date >= todayDate) return profile
+/**
+ * Whether cash could not cover what was paid out of it since the last record:
+ * the flows running on it take it below zero by today. The dashboard then
+ * shows "Missing funds" in place of the cash figure, as a projection stops at
+ * what cash cannot pay (docs/product/projections.md); every figure worked out
+ * from `getCurrentProfile` counts cash as 0.
+ */
+export function cashRunsShort(profile: Profile, today: Date): boolean {
+  return carryForward(profile, today).cashShort
+}
+
+/** The profile carried forward to `asOf`, and whether cash ran short on the way. */
+function carryForward(profile: Profile, asOf: Date): { profile: Profile; cashShort: boolean } {
+  const snapshot = latestSnapshot(profile.snapshots)
+  if (!snapshot) return { profile, cashShort: false }
+
+  const todayDate = toDateOnlyString(asOf)
+  if (snapshot.date >= todayDate) return { profile, cashShort: false }
 
   const yearFraction = new Decimal(daysBetween(snapshot.date, todayDate)).div(DAYS_PER_YEAR)
 
@@ -351,14 +379,19 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
   ])
   const after = settleTransfers(before, flows.transfers, yearFraction)
   // Cash outrun by expenses stops at zero rather than going into overdraft —
-  // the shortfall is not modelled as debt. Transfers never take a balance
-  // below zero on their own; see `settleTransfers`.
+  // the shortfall is not modelled as debt, and is reported as `cashShort`.
+  // Transfers never take a balance below zero on their own; see
+  // `settleTransfers`.
   const balance = (id: string) =>
     Decimal.max(after.get(id) ?? DECIMAL_0, DECIMAL_0)
       .toDecimalPlaces(MONEY_DECIMALS)
       .toNumber()
+  // Judged on the figure as shown: a fraction of a unit short is not short.
+  const cashShort = (after.get(CASH_ENDPOINT) ?? DECIMAL_0)
+    .toDecimalPlaces(MONEY_DECIMALS)
+    .lessThan(0)
 
-  return {
+  const carried: Profile = {
     ...profile,
     cash_amount: balance(CASH_ENDPOINT),
     investments: profile.investments?.map((investment) => ({
@@ -377,6 +410,7 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
       return { ...asset, ...amortizeLoan(financing, yearFraction) }
     }),
   }
+  return { profile: carried, cashShort }
 }
 
 /** One numeric field per item, by id, for comparing two versions of a list. */

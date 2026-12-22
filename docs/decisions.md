@@ -10,6 +10,263 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-21 An item added with "When projection starts" is bought in the first month
+
+**Context.** An investment or tangible asset a plan added itself with a start
+or purchase of "When projection starts" was held from the plan's first month
+without any cash leaving: a plan from January 2027 with 5,000 of cash that
+added an investment of 1,000 ended 2027 with 5,000 of cash and 1,000
+invested, money from nowhere. That contradicted the rule that an asset added
+in a projection is bought there.
+
+**Decision.** Such an item is bought with cash in the plan's first month, as a
+purchase dated that month is. When cash cannot pay for it the projection stops
+there. An imported item with the same start stays held at no cost, since it is
+in the balances the plan opens with.
+
+**Why.** A start the user did not date is the plan's first month, and an
+added item is a purchase. Treating it as already owned but missing from
+financial data was weighed; that is what a date before the plan's first month
+already expresses, and it would leave the default start conjuring money.
+Removing "When projection starts" from the asset dialogs was weighed too; it
+departs from Figma, where it is the default.
+
+## 2026-12-21 "Now" is not a stored start
+
+**Context.** A plan item could start "When projection starts" or "Now", the
+month the projection ran in, worked out each time the plan was opened. On the
+day an item was added the two were the same, since a new plan starts on the
+first of the next month. Afterwards "Now" moved: a plan from January 2027
+taking on 1,200 at 0% at 100 a month from "Now" owed 100 at the end of 2027
+when opened in February and 500 when opened in June. In a plan that had
+already started, an investment or asset added with "Now" was held from the
+first month without being paid for, though an asset added in a projection is
+bought there. Financial data could carry `now` too, meaning the same as
+`immediately`.
+
+**Decision.** `now` is no longer a start. "Now" stays in the Start and
+Purchase fields, as in Figma, and picking it stores the current month as a
+date; a start dated in the current month shows as "Now". A stored `now`
+becomes `immediately`, in financial data and in plans.
+
+**Why.** Every start is then a month that does not move, and an investment
+or asset added in a plan that has started is bought with cash. Dropping "Now"
+from the dialogs was weighed; it departs from Figma and the shortcut costs
+nothing once it is stored as a date. So was storing "Now" as a date and
+keeping `now` for items copied from financial data, which left two meanings
+for one value.
+
+## 2026-12-18 A change to a loan is a pay-off and a new loan
+
+**Context.** Loans change over their life: a mortgage fixed at 5% for three
+years moves to 3%, 20% of what is owed is repaid after five years, the
+installment is raised or lowered, a 20-year mortgage is refinanced to 30. A
+loan in Kalkul has one rate, one installment and one term. A list of dated
+changes on the loan (a new rate, an extra repayment, a new installment), and
+Extend and Refinance actions, had been drafted and built for a projection
+(#534 and an earlier draft of this record; neither merged). The team went
+through the cases on a mortgage and a two-year term loan and chose not to add
+them.
+
+**Decision.** A loan has no dated changes and no workflow for changing it.
+A new rate, an extra repayment, a new installment and a refinancing are all
+modelled the same way: the old loan is paid off in a month, and a new loan is
+taken out that month for what is still owed, on the new conditions. An extra
+repayment is a new loan smaller than what was owed. Extending a loan with
+nothing else changed is editing its term. The loan behind a financed asset
+gets a Pay-off date for this, as a liability has, and the asset is kept when
+it is paid off. How a fee for extending or refinancing is entered is not
+decided; a one-time expense stands for it.
+
+**Why.** Scope. For the MVP the team wanted these cases covered without a
+workflow of its own for each, and one model covers all of them: a rate
+change, an extra repayment, a new installment and a refinancing on new terms
+are each a loan paid off and a loan taken out.
+
+**Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
+new entry that names this one.
+
+## 2026-12-18 The dashboard says "Missing funds" when cash cannot cover what was paid
+
+**Context.** The dashboard carries the balances forward from the last record
+to today. When the expenses and installments of those days came to more than
+cash held, cash was shown as 0, with no sign that anything was wrong, while
+each loan was still paid down on its schedule. Keeping that had been drafted
+(an earlier draft of this record, not merged). The team took the case of 100,000 owed at 1,000 a month,
+expenses of 1,000 a month, no income and 2,500 of cash, opened three months
+later.
+
+**Decision.** The loan follows its schedule: 97,000 is owed. Cash has no
+figure. The Cash row of the net worth card reads "Missing funds", and an
+alert above the cards says cash cannot cover the expenses and installments
+since the last record, with the Quick update button; it takes the place of
+the "Last updated" notice and cannot be dismissed. Every other figure counts
+cash as 0, as before. A projection that cannot pay for a loan stops, as
+decided on 2026-12-04; the dashboard uses the same words for the same thing.
+
+**Why.** Consistency with a projection. A projection that cannot pay for a
+loan stops and says so (2026-12-04). The dashboard shows one day and cannot
+stop, so it shows the same error in place of a cash figure.
+
+**Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
+new entry that names this one.
+
+## 2026-12-18 Stored data the app cannot read is kept until the user decides
+
+**Context.** When the data in `kalkul-data` was not JSON or failed the
+schema, the app logged the error and opened empty, and its first save
+overwrote the only copy of the user's data (#99). Earlier drafts kept copies
+under extra storage keys, versioned the stored shape and salvaged valid
+records; that is more machinery than a pre-production app needs.
+
+**Decision.** The app keeps the unreadable text in memory and saves nothing
+while it holds it. A dialog that cannot be closed any other way offers two
+actions: download the text exactly as stored, or discard it, which deletes it
+from the browser and lets the app start over. Importing a backup, or another
+tab saving readable data, replaces it like any other data. When another tab
+saves text this one cannot read either, it holds that newer text instead, so
+the download and the discard act on what storage holds. Nothing is copied
+to another key and nothing is salvaged. A tab that already holds readable
+data ignores a save it cannot read and overwrites it with its own next save;
+that is left to data versioning (#14).
+
+**Why.** The user is the one who knows whether the data matters. Blocking
+saves is enough to make the loss impossible without a choice, and a download
+keeps the copy outside the browser, where storage limits and other tabs cannot
+reach it.
+
+## 2026-12-18 A dialog saves fields that belong together as one group
+
+**Context.** A dialog applied the fields it changed one by one (2026-10-19).
+When another tab or an MCP tool changed the same item meanwhile, fields that
+depend on each other came from both sides: a balance from one, an installment
+worked out for another, or a timing at a date with no year, which the schema
+rejects and the dialog failed to save without a word (#377).
+
+**Decision.** Fields that belong together are written as a group: a loan's
+terms (with a tangible asset's status, price and down payment), each timing
+with its year, month and age, a one-time item's year and month, and a fee with
+its type. When the dialog changed any field of a group, the whole group is taken from the
+dialog; a group it left alone keeps the change made elsewhere. This refines
+"2026-10-19 A dialog saves only the fields it changed".
+
+## 2026-12-17 Hovering an item in the left sidebar highlights its years on the chart
+
+**Context.** The left sidebar lists what a plan is made of and the chart shows
+what it adds up to, with nothing between them: to see when an expense runs or
+how much of the investments one fund is, the user opened the item or read the
+right sidebar a year at a time. #476 tried a highlight on hover as an
+experiment, first for cash flows and then for investments, tangible assets,
+loans and Cash.
+
+**Decision.** The highlight stays. Hovering an item keeps the colours of the
+years it is active in and fades the rest; a holding also keeps only its share
+of its category's bar, and a financed asset its loan's share of the
+liabilities. An investment, a tangible asset or a loan the plan opens with is
+active in the plan's first year, and what the plan opens with is decided by
+the projection's own rule for its opening balances, not worked out a second
+time. It is a mouse's hover only: no tap, no keyboard focus. The rule is in
+`docs/product/projections.md`, "The left sidebar lists what the plan is made
+of".
+
+**Why.** It answers "when" and "how much of this" without opening anything,
+and it reads the projection that is already drawn, so it can not disagree
+with the chart. Keyboard focus was left out because a dialog that closes
+returns focus to its row and would leave the highlight on; a tap was left out
+because a row that opens nothing, as on the Current projection, would never
+drop it.
+
+## 2026-12-10 A term ends in the month it runs out
+
+**Context.** A term that was not a whole number of periods ended with a last
+payment at the end of the period it ran into, with that whole period's
+interest, while a pay-off within that period was charged interest only to the
+end of the term. 1,000 at 12% simple, 120 a year, 18 months from January 2025:
+a pay-off in June, August or November 2026 paid 1,060, one in December or none
+at all 1,120.
+
+**Decision.** A loan ends in the month its term runs out, which settles what
+is left with the interest of the part period, as a pay-off does. In that
+example it pays 1,060 in June 2026 whatever the pay-off.
+
+**Why.** It follows the term the user typed. Running the loan to the end of
+the period, with interest by the months passed, was weighed.
+
+## 2026-12-10 Interest options not set are simple interest
+
+**Context.** A loan stored without an interest type compounds at its
+installment frequency, which for whole periods is the same as simple
+interest, so the dialog shows it as Simple and writes `simple` on save. The
+interest of a part period differs: 1,000 at 12%, 120 a year, paid off in June
+2025, paid 1,058.30 as stored and 1,060 once the dialog had been opened and
+saved with nothing changed.
+
+**Decision.** A loan without an interest type or a compounding frequency is
+simple interest in every respect, part periods included. One with a
+compounding frequency and no interest type, which is how the asset dialog
+stores compound interest, compounds in every respect.
+
+**Why.** One rule, and re-saving changes nothing. Keeping the type unset in
+the dialog was weighed.
+
+## 2026-12-09 Existing debt has no start
+
+**Context.** A loan copied from financial data could be given a future start
+in a plan. Until that month nothing was owed or paid, and since it is existing
+debt nothing was paid into cash when it began, so net worth was overstated by
+the whole balance in the years before (#458). The dialog for an imported
+liability has not offered Start since the local-override redesign
+(2026-11-13); a start already stored was still read. A tangible asset copied
+from financial data was in the same position: a purchase date stored on it
+(old data or an MCP tool) made the plan buy it again, and abandon it when the
+down payment was more than the cash, while its dialog hid Purchase and still
+refused to save it. So was an investment copied from financial data, with a
+stored start its dialog hid.
+
+**Decision.** Debt the user already carries, a liability whose id is in
+`base.liabilities`, is owed from the projection's first month. A start stored
+on the plan's copy of it is not read, does not stop the dialog saving, and is
+dropped when the dialog saves. The same holds for the purchase of a tangible
+asset whose id is in `base.tangible_assets`: it is owned, and its loan runs,
+from the projection's first month, and nothing leaves cash for it. Its sale
+date is still read. And for the start of an investment whose id is in
+`base.investments`: it is held from the projection's first month.
+
+**Why.** A start says when money is borrowed, and this money was borrowed
+before the plan began. A purchase says when an asset is bought, and an
+imported asset or investment was bought before the plan began. No dialog
+shows the field, so a stored value is one the user cannot see or change. Selling an
+imported asset is a change the plan makes, so its sale stays.
+
+## 2026-12-09 A loan follows its start and pay-off month
+
+**Context.** The projection has run month by month since 2026-11-25, and a
+purchase or sale has followed its month since then, its birthday month since
+2026-12-03. Loans were left out both times: a loan the plan takes on began in
+January of its start year and a pay-off settled in December, whatever month
+the dialog recorded. A loan from December paid twelve installments that year,
+and an interest-only loan paid off in January paid a year of interest first
+(#456).
+
+**Decision.** A loan the plan takes on begins in its start month: the month
+of its date or the birthday month of an age. A pay-off settles in its pay-off month, after that month's installment. A
+pay-off between two installments pays the interest of the part of the period
+that has run, a share of it on simple interest and compounded otherwise.
+Existing debt with a pay-off dated before the plan's first month is settled
+in the first month, and the dialog no longer accepts such a date. Nor does it
+accept a pay-off before a loan's own start month, which would mean the loan
+is never taken out.
+
+**Why.** The dialog asks for a month, so the projection uses it, as it does
+for every other dated item. With pay-offs in December only, a pay-off always
+fell on an installment; in any month, a yearly loan would otherwise be
+settled up to eleven months interest-free. Existing debt is in the balances
+the plan opens with, so it cannot be gone before the plan starts: dropping it
+unpaid overstated net worth by the whole balance, and settling it at the
+start is how a start before the plan is already read. Supersedes "a
+standalone loan timed by an age stays in January until its months are read"
+in the 2026-12-03 entry.
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried
@@ -162,6 +419,116 @@ months are read (#456).
 purchase, sale or loan timed by age is still a whole-year event" in the
 2026-11-25 entry on ages.
 
+## 2026-12-02 The Snapshots table marks given and calculated figures as the tooltip does
+
+**Context.** The History chart's tooltip shows a given figure bold and a
+calculated one at regular weight (2026-12-02). The Snapshots table under the
+chart printed the same dates with every figure alike.
+
+**Decision.** The table marks its figures the same way. Total assets and
+net worth are bold when cash, investments and tangible assets are all given
+on the date, FI when cash and investments are, and liabilities always.
+
+**Why.** The table and the tooltip state the same figures for the same
+dates, so one of them marking an estimate and the other not would read as
+two different figures. With nothing unknown every figure in the table is
+bold, which departs from the table's Figma frame.
+
+## 2026-12-02 The History tooltip shows a given figure bold and a calculated one at regular weight
+
+**Context.** A snapshot can hold a figure as unknown, and History calculates
+it between the known ones (2026-11-05, 2026-11-27). The chart's tooltip
+printed every figure alike, so a straight-line estimate could not be told
+from a figure the user gave. #412 had left this out of scope, following the
+2026-11-05 decision on #372 to store unknowns and mark them only in Quick
+update.
+
+**Decision.** In the tooltip net worth is bold when every figure behind it
+was given on the date: cash, every investment and every asset value. Runway
+and FI are bold when cash and investments were. The projected point after the
+newest snapshot is at regular weight throughout.
+
+**Why.** Quick update already shows a typed figure bold and an estimate at
+regular weight, so the mark means the same in both places. A total is only
+as known as its parts, so one unknown item makes net worth calculated.
+Runway and FI are measured on cash and investments, so an unknown property
+value does not touch them. The chart's line and dots are left as they were;
+whether they mark a calculated figure stays an open question.
+
+## 2026-11-27 A recurring flow repeats every N months or years
+
+**Context.** A recurring income, expense or transfer had a Frequency select
+with three values: weekly, monthly, yearly. A quarterly or a two-yearly
+payment had to be converted by hand (#498).
+
+**Decision.** "Repeat every" takes a count and a unit, months or years. The
+count is stored as `repeat_every` beside the existing `frequency`, which is
+now the unit; an absent count is 1, so stored data is unchanged. Weeks are no
+longer offered. A flow already stored as weekly keeps "weeks" as its unit
+until the user picks another, so no stored amount is rewritten. The unit
+after an amount carries the count ("EUR/3m"). A snapshot records the count
+with the frequency. The projection still spreads a flow's yearly total evenly
+over the months; paying it on its own cadence is #490.
+
+**Why.** Months and years with a count cover every real cadence the three
+fixed values could not, in one control.
+
+## 2026-11-27 Property tax is a yearly amount, not a rate
+
+**Context.** A tangible asset's property tax was `property_tax_rate`, a
+percentage of the asset's value. Property tax in the countries we target is
+assessed on a cadastral or assessed value, so a percentage of the price can be
+far from the real bill, which the owner knows (#503, #491).
+
+**Decision.** The user enters the yearly amount (`property_tax`), in financial
+data and in a projection, for a financed or a fully owned asset. The
+projection pays that amount as entered, neither inflated nor following the
+asset's value. When it is paid does not change: every year the asset is held.
+Stored data with a rate is converted to the amount the rate came to.
+Supersedes the percentage.
+
+**Why.** People know their bill; a rate made them work backwards to a number
+that was then wrong as soon as the asset's value moved.
+
+## 2026-11-27 A financial-data card opens from its header and keeps less-used fields in sections
+
+**Context.** A card in financial data (and in the initial setup, which uses the
+same cards) had its open/close chevrons as a button at the left, renamed the
+item by a click on its title or a pencil button, and revealed its less-used
+fields with an "Advanced options" entry in the card's menu (#501).
+
+**Decision.** The whole header opens and closes the card, with the chevrons as
+an icon at its right. An open card has one "..." menu (Duplicate, Delete) and
+a Label field as its first field, which is how the item is renamed. The
+less-used fields are always there, in the same collapsible sections the
+projection dialogs use: Fees on an investment, Financing details and Value &
+tax on a tangible asset, Interest on a liability. A section starts open when
+it holds a value that is not the default; Financing details is open whenever
+the asset is financed. Supersedes the click-to-rename title and the "Advanced
+options" menu entry.
+
+**Why.** The same way to open, rename and reach the less-used fields in
+financial data as in a projection's dialogs and the sidebar.
+
+## 2026-11-27 An entry fee is Fixed or Percentage, like an exit fee
+
+**Context.** An investment's entry fee was a percentage with a payment type:
+Upfront took it off each deposit, Ongoing took it off the yearly growth
+instead, and 40 / 60 split it between the two. The exit fee beside it was a
+plain Fixed or Percentage (#500).
+
+**Decision.** The entry fee has the same two types as the exit fee. Fixed, the
+default, takes an amount off a deposit; Percentage takes a share of it. How
+often a fixed fee is due on a recurring transfer is not part of this decision:
+the engine charges it in each month the transfer runs, and the question is
+open in `docs/product/projections.md`. No
+entry fee is taken off the growth any more, which is the TER's job. Stored
+data with an old payment type is read as Percentage. Supersedes the three
+payment types.
+
+**Why.** One model for both fees that says what a deposit costs. Ongoing was a
+second TER under another name, and 40 / 60 a split few users could place.
+
 ## 2026-11-27 An added item's less-used fields are sections, not a switch
 
 **Context.** An imported asset or liability kept its less-used fields in
@@ -181,6 +548,93 @@ the amount moves right under the name, before the schedule and the start
 **Why.** One way to reach the fields in every dialog, each group under its own
 title, and nothing the user set is hidden when the item is opened again. The
 amount is what the user comes to enter, so it comes first.
+
+## 2026-11-27 A property or car value can be unknown, and reads its next known value before the first
+
+**Context.** A snapshot could hold cash or an investment as unknown
+(2026-11-05), but an asset entry had to state a value. Backfilled history
+knows a flat's purchase price and what it is worth today, and nothing in
+between, so every date between had to carry a guess entered as a figure.
+
+**Decision.** A tangible asset entry with no `value` is unknown and is
+calculated on read by the same straight line between its nearest known
+values. With no earlier number it takes its next known value, where cash and
+an investment read 0. Debts stay numbers, on a financed asset and on a
+liability. The app never writes an unknown asset value: it comes from an AI
+client or a restored backup.
+
+**Why.** A guess stored as a figure cannot be told from one the user gave,
+and it does not move when a real figure arrives beside it. The leading rule
+differs because of how the things come to be held: cash and an investment
+build up from nothing, while an asset is bought whole, so 0 on the first
+dates after a purchase would draw a net worth that drops by the price and
+climbs back. Holding the next known value also matches how asset values are
+carried to today, unchanged until edited. The asset's own yearly change was
+set aside: it is a planning assumption, and between two known values it
+would miss the later one. Debts were left out because a missing asset debt
+already means owned outright, so an unknown one needs a marker of its own.
+
+## 2026-11-27 An unknown figure puts no invented number on the profile and follows its snapshot's date
+
+**Context.** Review of the unknown figures of 2026-11-05 found two cases where
+one became a wrong number. A rewind onto an unknown with no number before it
+set the profile's cash and balances to 0. A re-dated or duplicated snapshot
+showed the value calculated for its old date, and History then calculated
+another for the new one. The review also asked whether a missing `cash_amount`
+is unknown on snapshots the app did not write.
+
+**Decision.** A rewind leaves the profile's figure as it is when the unknown
+has no number before it. The snapshot dialog shows an unknown figure at the
+value History calculates on the date being saved, and the figure stays unknown
+when its snapshot is re-dated or duplicated. A missing `cash_amount` is unknown
+in every snapshot, whoever wrote it; no cash is `cash_amount: 0`. The rule of
+2026-11-05 that a number on today's snapshot survives a second Confirm that day
+is dropped.
+
+**Why.** The 0 an unknown reads as without an earlier number is a placeholder
+on History, still open on #372, and not a figure to project from. Saving the
+displayed estimate as a number would turn a guess into a checked figure, which
+is what unknown prevents. The app always writes cash, so only an imported
+history omits it, and that is the case #372 was opened for. Quick update does
+not open on a day that already has a snapshot, so the second Confirm cannot
+happen.
+
+## 2026-11-26 FI % and runway are one calculation each, on investable net worth
+
+**Context.** The same figure was "Current portfolio value" in the FI dialog
+and "FIRE portfolio" in a projection's right sidebar. FI % divided by
+different outflows on the two: the dashboard by the recurring flows
+annualized, the sidebar by whatever the year paid, one-time expenses and loan
+pay-offs included. The runway was a drawdown on the dashboard and a ratio in
+the sidebar (#462). And a loan not secured by an asset was counted twice in
+FI %: its balance came off the numerator and its installments went into the
+outflows. A survey of FIRE blogs, calculators and tracking apps (2026-11-26)
+found "investable net worth" in use for this figure, no use of "portfolio
+value" for a figure net of debt, and no source that counts a loan on both
+sides.
+
+**Decision.** The figure is "Investable net worth" everywhere. FI % is the
+investable net worth over the yearly outflow level × 100 / the withdrawal
+rate, where the level is the recurring expenses, property tax and the
+installments of loans secured by an asset; the installments of other loans
+are left out. Runway is the drawdown everywhere, and it pays property tax like an expense,
+as the savings rate now does. A projection year computes
+both as the dashboard would on the year's closing balances and the flows
+still running as it closes, with the withdrawal rate and the runway settings
+saved on the dashboard.
+
+**Why.** One name and one calculation mean the dashboard and a projection
+give the same answer for the same balances and flows, and a year's FI % no
+longer jumps because of a one-time purchase or a loan's pay-off. Property tax recurs like an expense, so it
+belongs in the level. A mortgage's installments stay in the level; whether to
+carry a mortgage by its balance instead is left open in
+`docs/product/financial-independence.md`.
+
+**Supersedes.** The 2026-11-19 names ("portfolio value" in the UI,
+"investable net worth" in the code) and the 2026-11-20 label "FIRE
+portfolio"; the part of the 2026-11-05 runway decision that kept a ratio for
+projections; and the 2026-11-26 scaling of a partial first year's outflows,
+which the yearly level makes unnecessary. Closes #462 and #469.
 
 ## 2026-11-26 A transfer's tax is on the gain above the cost basis, by average cost
 
@@ -446,6 +900,51 @@ below the interest, and it is listed in `projections.md` as an open question.
 **Supersedes.** Nothing written; the engine's unstated reading of a term of 0
 as a finished loan.
 
+## 2026-11-17 Saving the newest snapshot writes its cash flows onto the profile
+
+**Context.** #286: the snapshot dialog let the user correct an income or
+expense, but saving only recorded it on the snapshot, so the History table
+moved while the dashboard and projections kept the old figure. Editing the
+newest row had the mirror problem: it opened at the flows it recorded, which
+lag the profile's whenever a flow changed in Financial data, since that
+records no snapshot. #228 had made every snapshot save leave the profile's
+flows alone, because writing them back undid such a raise.
+
+**Decision.** A row that will be the newest once saved opens its cash flows at
+the profile's figures, and saving it records them and writes them onto the
+profile. Every other row opens at, and saves, what it recorded, and leaves the
+profile alone. Deleting a snapshot never touches the profile's flows. So the
+newest snapshot's cash flows are the profile's as of the last save, not
+history: a June row saved after a raise records the raise, and one saved after
+a rent increase records the new rent and moves its Financial independence.
+
+Two narrower write-backs were tried in the PR and dropped. Writing back the
+flows that differ from the previous newest snapshot let Duplicate or a re-dated
+older row put an old salary back over a raise. Writing back only the flows that
+differ from what the dialog opened at fixed that, but such a row then became
+the newest while still recording the old salary, and the newest row re-dated
+behind another kept today's flows under its old date.
+
+**Why.** A field whose save writes onto the profile has to show the value it
+will overwrite. Opened at what June recorded, its salary field would let the
+user correct 4,000 to 4,500 without seeing that the profile is at 5,000, and
+the raise would be lost. Opening at the profile's figures also makes an
+untouched field mean "keep what runs now" on every path to the newest date.
+The cost is that the newest row is not history: it shows what it recorded until
+it is next saved, and then takes the profile's flows even when the save only
+corrected another figure. Keeping the newest row as history, opening at what it
+recorded and writing back only typed fields, stays an open question in
+`docs/product/snapshots.md`.
+
+**Supersedes.** #228's rule that saving a snapshot never writes the profile's
+cash flows. Deleting one still does not. It also narrows two rules to rows that
+are not saved as the newest: "A snapshot's unrecorded cash flows stay
+unrecorded" (2026-11-05), since the newest row's flows open at the profile's
+figures and are recorded on any save, and "an edit saves only what was typed"
+(2026-11-12), since an edit of the newest row saves every cash flow. Saving
+only the typed ones would leave the row recording a figure the dialog did not
+show, and that figure would be written over the profile's.
+
 ## 2026-11-16 An investment has no Exit field
 
 **Context.** The plan dialog let an investment be given an exit date, which
@@ -622,6 +1121,32 @@ as a net figure, which is now the amount itself. (#406 follow-up)
 work out the tax, not the other way round. Grossing up for the fees as well
 would be consistent but changes a rule older than the tax switch, so it is
 left as it is for now; showing what actually arrives with fees on is #413.
+
+## 2026-11-05 A figure Quick update did not get from the user is stored as unknown
+
+**Context.** Quick update saved its own prediction for every row the user left
+alone, so a guess and a checked figure looked the same in the history. A
+snapshot could not say "I don't know this figure" (#372).
+
+**Decision.** A cash or investment row left untouched or erased in Quick update
+is stored with no number. History calculates it on read, linearly by date
+between the nearest known values, and the newest date reads the profile. An
+unknown just before an investment is sold keeps its last known value. A number
+on today's snapshot stays a number when a later Confirm that day leaves it
+untouched. The dialog shows a typed figure and its change in bold and an
+estimate at regular weight. Nothing else changes: no estimated or incomplete
+state on the chart or in the table, no unknown control in the snapshot dialog,
+and other figures stay recorded as numbers. An unknown with no earlier number
+reading as 0, and the marking of calculated figures, stay open on #372.
+
+**Why.** No marker is needed: a missing number already says the figure was not
+given, and a stored prediction would go stale once a later figure arrives.
+Linear works for cash, which has no APY, and always meets both known values.
+A sale is a jump, so sloping towards the 0 after it would show a dip in net
+worth that never happened. Confirming again the same day says nothing new about
+a figure already given that day, so it must not lose it.
+This replaces the rule proposed in the issue that the newest snapshot states
+every figure; the profile states them instead.
 
 ## 2026-11-05 A transfer deducts an estimated tax on its gain
 

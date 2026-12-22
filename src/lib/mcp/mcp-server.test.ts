@@ -194,4 +194,38 @@ describe('createKalkulMcpServer', () => {
     expect(run.years[0]?.year).toBe(2026)
     expect(run.error).toBeUndefined()
   })
+
+  it('get_projection gives no runway without outflows and null when the money never runs out', async () => {
+    type Run = { years: Record<string, unknown>[] }
+    const flow = {
+      schedule: 'recurring',
+      frequency: 'yearly',
+      start: 'immediately',
+      end: 'never',
+      change_over_time: 'none',
+    }
+    const empty = json(await call('get_projection', { portfolio_id: 'p1' })) as Run
+    expect('runwayYears' in empty.years[0]).toBe(false)
+    expect('fiPercent' in empty.years[0]).toBe(false)
+
+    await call('upsert_plan_item', {
+      portfolio_id: 'p1',
+      list: 'expenses',
+      item: { ...flow, id: 'rent', name: 'Rent', amount: 12_000 },
+    })
+    await call('upsert_plan_item', {
+      portfolio_id: 'p1',
+      list: 'incomes',
+      item: { ...flow, id: 'salary', name: 'Salary', amount: 30_000 },
+    })
+    // The first year closes on 18,000 of cash; without income counted that
+    // pays the 12,000 a year for a year and a half.
+    const draining = json(await call('get_projection', { portfolio_id: 'p1' })) as Run
+    expect(draining.years[0].runwayYears).toBe(1.5)
+
+    await call('update_profile', { runway_include_income: true })
+    const covered = json(await call('get_projection', { portfolio_id: 'p1' })) as Run
+    // JSON has no Infinity: a runway that never ends is serialised as null.
+    expect(covered.years[0].runwayYears).toBeNull()
+  })
 })

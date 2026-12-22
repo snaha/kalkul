@@ -9,6 +9,8 @@
     inflationAdjusted?: boolean
     hasInsufficientFunds?: boolean
     onClick?: () => void
+    // Told when a mouse pointer enters and leaves the row.
+    onHover?: (hovering: boolean) => void
   }
 
   export interface PlanItemGroup {
@@ -20,6 +22,8 @@
     onAdd?: () => void
     // A group that is a single thing (Cash): the row itself opens it.
     onClick?: () => void
+    // Told when a mouse pointer enters and leaves the group's own row (Cash).
+    onHover?: (hovering: boolean) => void
     // The group itself is what ran short (Cash).
     hasInsufficientFunds?: boolean
   }
@@ -63,6 +67,17 @@
   let open = $state<Record<string, boolean>>({})
   const isOpen = (id: string, fallback: boolean) => open[id] ?? fallback
 
+  // Hovering is for a pointer that can hover. A tap enters too, and a row
+  // with nothing to click (the Current projection) would keep the highlight.
+  function hoverOf(onHover: ((hovering: boolean) => void) | undefined) {
+    return {
+      onpointerenter: (event: PointerEvent) => {
+        if (event.pointerType !== 'touch') onHover?.(true)
+      },
+      onpointerleave: () => onHover?.(false),
+    }
+  }
+
   const rowClass =
     'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm leading-none'
 </script>
@@ -97,7 +112,12 @@
     <button
       {...props}
       type="button"
-      onclick={row.onClick}
+      onclick={() => {
+        // The dialog takes over: drop the hover, which would otherwise
+        // outlive it.
+        row.onHover?.(false)
+        row.onClick?.()
+      }}
       class={cn(rowClass, 'hover:bg-sidebar-accent', failing)}
     >
       {@render rowCells(row)}
@@ -128,7 +148,15 @@
   {@const hover = 'hover:bg-sidebar-accent'}
   {@const short = g.hasInsufficientFunds ? 'bg-destructive/10 text-destructive' : undefined}
   {#if g.onClick}
-    <button type="button" onclick={g.onClick} class={cn(rowBase, hover, 'w-full text-left', short)}>
+    <button
+      type="button"
+      onclick={() => {
+        g.onHover?.(false)
+        g.onClick?.()
+      }}
+      {...hoverOf(g.onHover)}
+      class={cn(rowBase, hover, 'w-full text-left', short)}
+    >
       <span class="min-w-0 flex-1 truncate">{g.label}</span>
       {#if g.hasInsufficientFunds}
         <span class="sr-only">{$_('page.plan.missingFunds.title')}</span>
@@ -138,7 +166,7 @@
     <!-- Nothing to open: no chevron and no highlight, since only the + acts.
          A group that can be added to keeps its label in the column of the
          others; one that cannot (Cash, read-only) stays flush left. -->
-    <div class={cn(rowBase, g.onAdd && 'pl-8', short)}>
+    <div {...hoverOf(g.onHover)} class={cn(rowBase, g.onAdd && 'pl-8', short)}>
       <span class="min-w-0 flex-1 truncate">{g.label}</span>
       {@render addButton(g)}
     </div>
@@ -166,7 +194,7 @@
             {@const failing = row.hasInsufficientFunds
               ? 'bg-destructive/10 text-destructive'
               : undefined}
-            <li>
+            <li {...hoverOf(row.onHover)}>
               <!-- A red row is one the "Missing funds" summary above names. -->
               {@render itemRow(row, failing, {})}
             </li>
