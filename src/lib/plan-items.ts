@@ -46,16 +46,52 @@ export function removePlanItem(key: PlanListKey, id: string, plan: PortfolioStor
   plan.update({ [key]: next } as Partial<Omit<Portfolio, 'id'>>)
 }
 
+/** A timing and the fields that place it: `start` with `start_year`, `start_month`, `start_age`. */
+const timing = (name: string): string[] => [name, `${name}_year`, `${name}_month`, `${name}_age`]
+
+/**
+ * Fields a dialog works out together, so one is only right beside the others
+ * it was saved with. A name an item's type lacks is simply absent on it.
+ */
+const FIELD_GROUPS: readonly (readonly string[])[] = [
+  // A loan's terms, on a liability or a financed tangible asset: the dialog
+  // re-derives the installment or the term from the rest, and an asset's
+  // balance owed from its price less the down payment.
+  [
+    'status',
+    'value',
+    'down_payment',
+    'outstanding_balance',
+    'annual_rate',
+    'installment_frequency',
+    'interest_type',
+    'compounding_frequency',
+    'remaining_term',
+    'remaining_term_unit',
+    'installment_amount',
+  ],
+  timing('start'),
+  timing('end'),
+  timing('exit'),
+  timing('purchase'),
+  timing('sale'),
+  timing('pay_off'),
+  ['transaction_year', 'transaction_month'],
+  ['entry_fee', 'entry_fee_type'],
+  ['exit_fee', 'exit_fee_type'],
+]
+
 /**
  * Save an item a plan dialog edited. `opened` is the item as stored when the
  * dialog opened (undefined for a new item). Only the fields where `edited`
  * differs from it are applied onto the item as stored now, so a change made
  * meanwhile elsewhere (another tab, an MCP tool) to a field the dialog left
- * alone is kept. A field the dialog merely normalises (a legacy term in
- * months shown in years) differs too, so it is written together with the
- * fields that belong to it. Fields merge one by one, so when both sides
- * changed fields that depend on each other (a loan's balance, rate, term and
- * installment; a timing and its year, month and age), the result mixes them.
+ * alone is kept. Fields that belong together (`FIELD_GROUPS`: a loan's terms,
+ * a timing and its year, month and age, a fee and its type) are written as a group: when the
+ * dialog changed any of them, all of them are taken from `edited`, so the
+ * item never mixes a group from both sides. That also writes a field the
+ * dialog merely normalises (a legacy term in months shown in years) with the
+ * edited one beside it.
  */
 export function saveEditedPlanItem<K extends PlanListKey>(
   key: K,
@@ -64,9 +100,19 @@ export function saveEditedPlanItem<K extends PlanListKey>(
   plan: PortfolioStore,
 ): void {
   const stored = list(plan, key).find((it) => it.id === edited.id)
-  const item =
-    stored !== undefined && opened !== undefined
-      ? { ...stored, ...changedFields(opened, edited) }
-      : edited
-  upsertPlanItem(key, item, plan)
+  if (stored === undefined || opened === undefined) {
+    upsertPlanItem(key, edited, plan)
+    return
+  }
+  const changed: Record<string, unknown> = changedFields(opened, edited)
+  const from: Record<string, unknown> = edited
+  const item: Record<string, unknown> = { ...stored, ...changed }
+  for (const group of FIELD_GROUPS) {
+    if (!group.some((field) => field in changed)) continue
+    for (const field of group) {
+      if (field in from) item[field] = from[field]
+      else delete item[field]
+    }
+  }
+  upsertPlanItem(key, item as PlanListItem<K>, plan)
 }

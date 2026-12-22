@@ -10,6 +10,21 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-18 A dialog saves fields that belong together as one group
+
+**Context.** A dialog applied the fields it changed one by one (2026-10-19).
+When another tab or an MCP tool changed the same item meanwhile, fields that
+depend on each other came from both sides: a balance from one, an installment
+worked out for another, or a timing at a date with no year, which the schema
+rejects and the dialog failed to save without a word (#377).
+
+**Decision.** Fields that belong together are written as a group: a loan's
+terms (with a tangible asset's status, price and down payment), each timing
+with its year, month and age, a one-time item's year and month, and a fee with
+its type. When the dialog changed any field of a group, the whole group is taken from the
+dialog; a group it left alone keeps the change made elsewhere. This refines
+"2026-10-19 A dialog saves only the fields it changed".
+
 ## 2026-12-17 Hovering an item in the left sidebar highlights its years on the chart
 
 **Context.** The left sidebar lists what a plan is made of and the chart shows
