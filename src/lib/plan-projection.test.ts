@@ -4,6 +4,7 @@ import { getFiPercent } from './financial-totals'
 import { snapshotFinancialData } from './plan-base'
 import {
   installmentAmountForLoan,
+  openingHoldingIds,
   projectPlan,
   summarizeCashFlow,
   termYearsForLoan,
@@ -5985,5 +5986,47 @@ describe('an item a plan adds with "When projection starts"', () => {
     )
     expect(run.error).toBeUndefined()
     expect(run.years[0]).toMatchObject({ year: 2027, cash: 5000, tangibleAssets: 1000 })
+  })
+
+  it('takes the entry fee off an added investment', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        investments: [{ ...fund, entry_fee: 10, entry_fee_type: 'percentage' }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.years[0]).toMatchObject({ cash: 4000, investments: 900 })
+  })
+
+  it('never buys an added investment sold before the plan starts', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        investments: [{ ...fund, exit: 'at_specific_date', exit_year: 2026, exit_month: 6 }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years.map((y) => [y.cash, y.investments])).toEqual(run.years.map(() => [5000, 0]))
+  })
+
+  it('never buys an added tangible asset sold before the plan starts', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        tangible_assets: [{ ...car, sale: 'at_specific_date', sale_year: 2026, sale_month: 6 }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years.map((y) => [y.cash, y.tangibleAssets])).toEqual(run.years.map(() => [5000, 0]))
+  })
+
+  it('opens with an imported item and not with an added one', () => {
+    const added = { ...fund, id: 'added' }
+    const profile = makeProfile({ investments: [fund] })
+    const plan = planFrom(profile, makePlan({ ...window, investments: [fund, added] }))
+    expect([...openingHoldingIds(plan, profile)]).toEqual(['fund'])
   })
 })
