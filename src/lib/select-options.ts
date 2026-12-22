@@ -1,8 +1,7 @@
 import type { SelectFieldItem } from '$lib/components/select-field.svelte'
 import {
   type CompoundingFrequency,
-  type EntryFeeType,
-  type ExitFeeType,
+  type FeeType,
   type Frequency,
   type InterestType,
   type LiabilityPayOff,
@@ -10,8 +9,7 @@ import {
   type TangibleAssetStatus,
   type ValueOverTime,
   compoundingFrequencySchema,
-  entryFeeTypeSchema,
-  exitFeeTypeSchema,
+  feeTypeSchema,
   frequencySchema,
   interestTypeSchema,
   liabilityPayOffSchema,
@@ -53,27 +51,20 @@ export function getLiabilityPayOffItems($_: Translator): SelectFieldItem<Liabili
   return liabilityPayOffSchema.options.map((value) => ({ value, label: labels[value] }))
 }
 
-export function getFrequencyShortLabel($_: Translator, frequency: Frequency): string {
-  if (frequency === 'monthly') return $_('page.financialData.frequency.short.monthly')
-  if (frequency === 'weekly') return $_('page.financialData.frequency.short.weekly')
-  return $_('page.financialData.frequency.short.yearly')
+/** "m" for monthly, "3m" for every 3 months: the unit after "EUR/". */
+export function getFrequencyShortLabel($_: Translator, frequency: Frequency, every = 1): string {
+  const count = every > 1 ? String(every) : ''
+  if (frequency === 'monthly') return count + $_('page.financialData.frequency.short.monthly')
+  if (frequency === 'weekly') return count + $_('page.financialData.frequency.short.weekly')
+  return count + $_('page.financialData.frequency.short.yearly')
 }
 
-export function getEntryFeeTypeItems($_: Translator): SelectFieldItem<EntryFeeType>[] {
+export function getFeeTypeItems($_: Translator): SelectFieldItem<FeeType>[] {
   const labels = {
-    ongoing: $_('page.plan.entryFeeOngoing'),
-    upfront: $_('page.plan.entryFeeUpfront'),
-    'forty-sixty': $_('page.plan.entryFeeFortySixty'),
-  } satisfies Record<EntryFeeType, string>
-  return entryFeeTypeSchema.options.map((value) => ({ value, label: labels[value] }))
-}
-
-export function getExitFeeTypeItems($_: Translator): SelectFieldItem<ExitFeeType>[] {
-  const labels = {
-    percentage: $_('page.plan.exitFeePercentage'),
-    fixed: $_('page.plan.exitFeeFixed'),
-  } satisfies Record<ExitFeeType, string>
-  return exitFeeTypeSchema.options.map((value) => ({ value, label: labels[value] }))
+    percentage: $_('page.plan.feePercentage'),
+    fixed: $_('page.plan.feeFixed'),
+  } satisfies Record<FeeType, string>
+  return feeTypeSchema.options.map((value) => ({ value, label: labels[value] }))
 }
 
 export function getInterestTypeItems($_: Translator): SelectFieldItem<InterestType>[] {

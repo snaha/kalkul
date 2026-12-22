@@ -19,11 +19,15 @@ import {
   captureSnapshot,
   hasSameBalances,
   latestSnapshot,
+  resolveSnapshots,
   upsertSnapshot,
   withDeletedSnapshot,
-  withLatestTermsRecorded,
+  withLoansDated,
+  withLoansOn,
+  withOwnDebts,
   withSavedSnapshot,
   withSeededSnapshot,
+  withUnknownBalances,
 } from '$lib/snapshots'
 import storageKeys from '$lib/storage-keys'
 import {
@@ -159,14 +163,21 @@ function enrichProfile({
  * profile whose values legitimately did not move can never clear the staleness
  * banner.
  */
-function shouldRecordSnapshot(profile: Profile, todayDate: string, force: boolean): boolean {
+function shouldRecordSnapshot(stored: Profile, profile: Profile, force: boolean): boolean {
   // Nothing to record for a profile that has never held a balance — that gate
   // is there to keep all-zero snapshots out of an empty profile's history. Once
   // a baseline exists, though, going to zero is a real move (the user spent
   // their cash and owns nothing else) and has to be recorded like any other.
   if (!hasAnyFinancialData(profile) && (profile.snapshots ?? []).length === 0) return false
   if (force) return true
-  return !hasSameBalances(latestSnapshot(profile.snapshots), captureSnapshot(profile, todayDate))
+  const baseline = resolveSnapshots({ ...stored, snapshots: profile.snapshots }).at(-1)
+  if (!baseline) return true
+  // Loans are compared by what they owed on the baseline's date.
+  const { date } = baseline
+  return !hasSameBalances(
+    withOwnDebts(baseline, withLoansOn(stored, date)),
+    captureSnapshot(withLoansOn(profile, date), date),
+  )
 }
 
 const DEFAULT_PROFILE: Profile = {
@@ -185,14 +196,22 @@ function parseStoredData(json: string): StoredData {
   return storedDataSchema.parse(repairStoredData(JSON.parse(json)))
 }
 
-function loadData(): StoredData {
+/**
+ * Reads the stored data. `unreadable` is the stored text when there is some
+ * but it is not JSON or fails the schema (written by another app version, or
+ * damaged); the data is then the empty default.
+ */
+function loadData(): { data: StoredData; unreadable: string | undefined } {
+  const empty = { lastUpdated: 0, profile: { ...DEFAULT_PROFILE }, portfolios: [] }
+  let raw: string | undefined
   try {
-    const raw = localStorage.getItem(storageKeys.DATA)
-    if (raw) return parseStoredData(raw)
+    raw = localStorage.getItem(storageKeys.DATA) ?? undefined
+    if (raw) return { data: parseStoredData(raw), unreadable: undefined }
   } catch (e) {
     console.error('Failed to load data from localStorage', e)
+    return { data: empty, unreadable: raw }
   }
-  return { lastUpdated: 0, profile: { ...DEFAULT_PROFILE }, portfolios: [] }
+  return { data: empty, unreadable: undefined }
 }
 
 /**
@@ -213,6 +232,10 @@ function withAppStore() {
   let portfolios = $state<PortfolioStore[]>([])
   let loading = $state(true)
   let lastUpdated = $state(0)
+  // Stored text this tab could not read. Saves are held back while it is set,
+  // so the only copy of the user's data is not overwritten before they have
+  // downloaded or discarded it.
+  let unreadableData = $state<string | undefined>(undefined)
   let dataListeners: ((change: DataChange) => void)[] = []
 
   function emitChange(source: DataChange['source']): void {
@@ -221,7 +244,8 @@ function withAppStore() {
   }
 
   function loadFromStorage(): void {
-    const data = loadData()
+    const { data, unreadable } = loadData()
+    unreadableData = unreadable
     // Data saved before snapshots existed gets its baseline from the last
     // write. Derived on every load rather than written back, so opening the
     // app never mutates stored data on its own.
@@ -253,7 +277,7 @@ function withAppStore() {
   }
 
   function persist(): void {
-    if (demo) return
+    if (demo || unreadableData !== undefined) return
     const now = Date.now()
     const stored: StoredData = {
       lastUpdated: now,
@@ -274,20 +298,6 @@ function withAppStore() {
   }
 
   /**
-   * The balances a confirmation states outright: everything Quick update's
-   * dialog puts in front of the user. They are persisted exactly as submitted,
-   * including a value typed back to the stored figure — that is a correction,
-   * not an untouched field. Everything the payload leaves out (loans, asset
-   * values) is carried forward by the clock read here rather than the page's.
-   */
-  function explicitBalancesOf(updates: Partial<Profile>): ExplicitBalances {
-    return {
-      cash: updates.cash_amount !== undefined,
-      investmentIds: new Set((updates.investments ?? []).map((i) => i.id)),
-    }
-  }
-
-  /**
    * How a write treats history. 'auto' records today's figures when they moved,
    * 'confirm' always records them, and 'manage' leaves history exactly as the
    * caller supplied it — the History page settles the snapshot list itself, and
@@ -295,17 +305,25 @@ function withAppStore() {
    */
   type HistoryMode = 'auto' | 'confirm' | 'manage'
 
-  function writeProfile(updates: Partial<Profile>, history: HistoryMode): void {
+  function writeProfile(
+    updates: Partial<Profile>,
+    history: HistoryMode,
+    entered?: ExplicitBalances,
+  ): void {
     const today = new Date()
     const todayDate = toDateOnlyString(today)
-    const stored = profile.toJSON()
+    // Undated loans, from before loans had a date, count from the snapshot the
+    // stored balances are from; dated before that snapshot can move.
+    const held = profile.toJSON()
+    const recordedOn = latestSnapshot(held.snapshots)?.date
+    const stored = recordedOn ? withLoansDated(held, held, recordedOn) : held
     const next = { ...stored, ...updates }
 
     // The History page hands over a profile whose snapshots it has already
     // settled, balances re-baselined and all. Nothing to record, and nothing to
     // carry forward — the figures it supplies are the ones to keep.
     if (history === 'manage') {
-      profile = enrichProfile(profileSchema.parse(next))
+      profile = enrichProfile(profileSchema.parse(withLoansDated(stored, next, todayDate)))
       persist()
       return
     }
@@ -313,33 +331,34 @@ function withAppStore() {
     // Asked against the stored balances, which the latest snapshot matches by
     // construction — so the only differences it can see are the ones `updates`
     // introduces.
-    const recording = shouldRecordSnapshot(next, todayDate, history === 'confirm')
+    const recording = shouldRecordSnapshot(
+      stored,
+      withLoansDated(stored, next, todayDate),
+      history === 'confirm',
+    )
+    // A loan that comes with the snapshot it is recorded in is from that date.
+    const enteredOn = recording ? todayDate : (latestSnapshot(next.snapshots)?.date ?? todayDate)
+    const dated = withLoansDated(stored, next, enteredOn)
 
     // Recording re-dates the baseline the dashboard projects from, so balances
     // the edit left alone have to reach today before that happens. An edit that
     // records nothing keeps the old baseline, and so has to keep the stored
     // balances matching it.
     const validated = profileSchema.parse(
-      recording
-        ? withBalancesCarriedForward(
-            stored,
-            next,
-            today,
-            history === 'confirm' ? explicitBalancesOf(updates) : undefined,
-          )
-        : next,
+      recording ? withBalancesCarriedForward(stored, dated, today, entered) : dated,
     )
 
+    const captured = captureSnapshot(withLoansOn(validated, todayDate), todayDate)
     profile = enrichProfile(
       recording
         ? {
             ...validated,
-            snapshots: upsertSnapshot(validated.snapshots, captureSnapshot(validated, todayDate)),
+            snapshots: upsertSnapshot(
+              validated.snapshots,
+              entered ? withUnknownBalances(captured, entered) : captured,
+            ),
           }
-        : // Nothing recorded, but a loan term may still have changed — it moves
-          // no balance — and the newest snapshot has to state it, or the next
-          // History-page save would re-baseline the old one back.
-          withLatestTermsRecorded(validated),
+        : validated,
     )
     persist()
 
@@ -386,8 +405,26 @@ function withAppStore() {
     get hasData() {
       return !loading && !!profile.name
     },
+    /**
+     * The stored text this tab could not read, kept until the user downloads
+     * or discards it; undefined when the data loaded or none was stored.
+     */
+    get unreadableData() {
+      return unreadableData
+    },
+    /** Deletes the data this tab could not read and lets saves through again. */
+    discardUnreadableData() {
+      unreadableData = undefined
+      try {
+        localStorage.removeItem(storageKeys.DATA)
+      } catch (e) {
+        console.error('Failed to clear data from localStorage', e)
+        storageErrorStore.setError()
+      }
+    },
     clear() {
       demo = false
+      unreadableData = undefined
       reset()
       try {
         localStorage.removeItem(storageKeys.DATA)
@@ -458,10 +495,11 @@ function withAppStore() {
      * Same as `updateProfile`, but for an explicit "these are my balances as of
      * today" confirmation (Quick update's Confirm). Always stamps a snapshot
      * dated today, even when the confirmed values equal the stored ones — the
-     * date is the whole point of the action.
+     * date is the whole point of the action. Cash and investment figures not in
+     * `entered` are carried forward and recorded as unknown.
      */
-    confirmBalances(updates: Partial<Profile>) {
-      writeProfile(updates, 'confirm')
+    confirmBalances(updates: Partial<Profile>, entered: ExplicitBalances) {
+      writeProfile(updates, 'confirm', entered)
       trackUsage(EVENTS.BALANCES_CONFIRMED)
     },
 
@@ -479,8 +517,13 @@ function withAppStore() {
       // through the snapshot's figures while the sold position keeps its
       // balance, and the plan sells it a second time. Carried to a date that
       // is not later, nothing has elapsed and the profile is unchanged.
-      const carried = getCurrentProfile(profile.toJSON(), parseDateOnly(snapshot.date))
-      writeProfile(withSavedSnapshot(carried, snapshot, originalDate), 'manage')
+      // Loans are not carried: they count from their own date.
+      const stored = profile.toJSON()
+      const { cash_amount, investments } = getCurrentProfile(stored, parseDateOnly(snapshot.date))
+      writeProfile(
+        withSavedSnapshot({ ...stored, cash_amount, investments }, snapshot, originalDate),
+        'manage',
+      )
     },
 
     /** Deletes the snapshot dated `date`, unless `canDeleteSnapshot` refuses. */
@@ -512,6 +555,7 @@ function withAppStore() {
         if (demo || event.key !== storageKeys.DATA) return
         // Another tab removed the data.
         if (!event.newValue) {
+          unreadableData = undefined
           reset()
           emitChange('other-tab')
           return
@@ -524,9 +568,14 @@ function withAppStore() {
           profile = enrichProfile(data.profile)
           portfolios = enrichAll(data.portfolios)
           lastUpdated = data.lastUpdated
+          // The other tab has already replaced what this one could not read.
+          unreadableData = undefined
           emitChange('other-tab')
         } catch {
-          // Ignore malformed data from other tabs
+          // Data this tab cannot read. While it already holds some, it follows
+          // the newer text, so what the user downloads, and then discards, is
+          // what storage holds now. Otherwise it is ignored.
+          if (unreadableData !== undefined) unreadableData = event.newValue
         }
       }
 
@@ -566,6 +615,8 @@ function withAppStore() {
       profile = enrichProfile(withSeededSnapshot(validated.profile, new Date()))
       portfolios = enrichAll(validated.portfolios)
       loading = false
+      // Importing is a deliberate replacement of the stored data, readable or not.
+      unreadableData = undefined
       persist()
     },
 

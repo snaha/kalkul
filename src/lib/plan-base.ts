@@ -1,16 +1,22 @@
 import type { PlanData, Portfolio, Profile } from '$lib/schemas'
+import { asLastRecorded } from '$lib/snapshots'
+
+const undated = <T extends object>(loan: T): T => ({ ...loan, balance_date: undefined })
 
 /**
  * A copy of what the user has today: what a new plan starts from and what it
  * keeps as its `base`. A deep copy, so the plan never shares an object with
  * financial data (JSON-safe by construction: the data is schema-validated).
+ * Loans are copied as of the last record, like every other balance, and without
+ * a date of their own: a plan's loans stand as of its start.
  */
-export function snapshotFinancialData(profile: Profile): PlanData {
+export function snapshotFinancialData(source: Profile): PlanData {
+  const profile = asLastRecorded(source)
   const data: PlanData = {
     cash_amount: profile.cash_amount ?? 0,
     investments: profile.investments ?? [],
-    tangible_assets: profile.tangible_assets ?? [],
-    liabilities: profile.liabilities ?? [],
+    tangible_assets: (profile.tangible_assets ?? []).map(undated),
+    liabilities: (profile.liabilities ?? []).map(undated),
     incomes: profile.incomes ?? [],
     expenses: profile.expenses ?? [],
     transfers: profile.transfers ?? [],

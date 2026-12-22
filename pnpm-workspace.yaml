@@ -10,17 +10,30 @@ allowBuilds:
   esbuild: true
   es5-ext: false
 
-# What `pnpm audit` still reports, each accepted for the reason beside it. The
-# audit gates the production deploy (.github/workflows/audit.yaml), so an
-# advisory missing from this list stops it: update or override the package, or
-# add the advisory here with why it does not reach what ships. The audit job
-# fails on an entry that is no longer reported, so a fix taken deletes its
-# entries in the same PR.
+# Security fixes for transitive dependencies, each an exact release at least a
+# week old. An exact target also holds back every later release, so delete an
+# entry once its parents have caught up.
+overrides:
+  cross-spawn@^7: 7.1.2
+  # happy-dom's copy follows the version package.json names.
+  ws@^8: $ws
+
+# What `pnpm audit` still reports once the overrides above are applied, each
+# accepted for the reason beside it. A pull request that brings in an advisory
+# missing from this list fails (.github/workflows/audit-pr.yaml): override the
+# package above, or add the advisory here with why it does not reach what
+# ships. A pull request that leaves an entry nothing reports fails as well, so
+# a fix taken deletes its entries in the same PR. What upstream changes under
+# `main` is listed in a tracking issue instead (audit-drift.yaml).
+#
+# scripts/audit/dependency-audit.ts reads this block and takes one form only:
+# the `ignoreGhsas` key, with one `- GHSA-…` entry per line.
 auditConfig:
   ignoreGhsas:
     # esbuild 0.19 under svelte-i18n, used only by its CLI, which nothing here
     # runs. The advisory is about esbuild's dev server.
     - GHSA-67mh-4wv8-2f99
-    # minimatch 10 under eslint: lint tooling, fed only this repo's own globs.
-    # Fixed only in 11.
+    # minimatch 9 and 10 under eslint and prettier plugins: lint tooling, fed
+    # only this repo's own globs. Fixed only in 11.
     - GHSA-g3hv-75wg-m249
+    - GHSA-c859-jr93-m5j4

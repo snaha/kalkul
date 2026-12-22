@@ -3,17 +3,20 @@
   import { _ } from 'svelte-i18n'
 
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
+  import Percent from '@lucide/svelte/icons/percent'
   import Plus from '@lucide/svelte/icons/plus'
 
+  import BalanceDateField from '$lib/components/balance-date-field.svelte'
   import EditableItemCard from '$lib/components/editable-item-card.svelte'
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
+  import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
-  import { Separator } from '$lib/components/ui/separator'
   import { createListEditor } from '$lib/list-editor.svelte'
+  import { enterBalance, keepUntouchedLoans } from '$lib/loan-balance'
   import { rederiveLoanPair } from '$lib/loan-pair'
   import type {
     CompoundingFrequency,
@@ -28,12 +31,15 @@
     getInterestTypeItems,
     getRemainingTermUnitItems,
   } from '$lib/select-options'
+  import { asLastRecorded, latestSnapshot } from '$lib/snapshots'
   import { appStore } from '$lib/stores/app.svelte'
+  import { toDateOnlyString } from '$lib/utils'
 
   interface LiabilityUI {
     id: string
     name: string
     outstanding_balance: number | undefined
+    balance_date: string | undefined
     installment_frequency: Frequency
     annual_rate: number | undefined
     installment_amount: number | undefined
@@ -41,11 +47,10 @@
     remaining_term_unit: RemainingTermUnit
     interest_type: InterestType
     // Absent until the user picks one: the engine's default is to compound at
-    // the installment frequency, and merely revealing the advanced block must
+    // the installment frequency, and merely opening the Interest section must
     // not silently switch the loan to another cadence.
     compounding_frequency: CompoundingFrequency | undefined
-    // UI-only: whether the interest options are revealed, toggled from the
-    // card menu.
+    // UI-only: whether the Interest section starts open.
     showAdvanced: boolean
     editing: boolean
     // UI-only: which of Installment amount / Remaining term the user last
@@ -54,12 +59,15 @@
     derivedFrom: 'amount' | 'term'
   }
 
+  const today = () => toDateOnlyString(new Date())
+
   const editor = createListEditor<ProfileLiability, LiabilityUI>({
-    load: () => appStore.profile.liabilities ?? [],
+    load: () => asLastRecorded(appStore.profile.toJSON()).liabilities ?? [],
     toUI: (l) => ({
       id: l.id,
       name: l.name,
       outstanding_balance: l.outstanding_balance > 0 ? l.outstanding_balance : undefined,
+      balance_date: l.balance_date,
       installment_frequency: l.installment_frequency,
       annual_rate: l.annual_rate > 0 ? l.annual_rate : undefined,
       installment_amount: l.installment_amount > 0 ? l.installment_amount : undefined,
@@ -70,9 +78,9 @@
       // otherwise simple is the exact equivalent.
       interest_type: l.interest_type ?? (l.compounding_frequency ? 'compound' : 'simple'),
       compounding_frequency: l.compounding_frequency,
-      // Reveal the options when the liability already has them, so values set
-      // in the plan dialog are not hidden here.
-      showAdvanced: l.interest_type !== undefined || l.compounding_frequency !== undefined,
+      // Open the section when the liability holds something other than the
+      // default, simple interest, which every saved liability stores.
+      showAdvanced: l.interest_type === 'compound' || l.compounding_frequency !== undefined,
       editing: false,
       derivedFrom: 'term',
     }),
@@ -80,6 +88,7 @@
       id: crypto.randomUUID(),
       name: $_('page.setup.liabilities.defaultName', { values: { index } }),
       outstanding_balance: undefined,
+      balance_date: today(),
       installment_frequency: 'monthly',
       annual_rate: undefined,
       installment_amount: undefined,
@@ -100,6 +109,7 @@
       id: l.id,
       name: l.name,
       outstanding_balance: l.outstanding_balance ?? 0,
+      balance_date: l.balance_date,
       installment_frequency: l.installment_frequency,
       annual_rate: l.annual_rate ?? 0,
       installment_amount: l.installment_amount ?? 0,
@@ -116,7 +126,11 @@
     onChange: (listener) => appStore.onDataChange(listener),
     persist: (data) =>
       appStore.updateProfile({
-        liabilities: data,
+        liabilities: keepUntouchedLoans(
+          appStore.profile.liabilities,
+          data,
+          latestSnapshot(appStore.profile.snapshots)?.date,
+        ),
       }),
   })
   onDestroy(editor.flushSave)
@@ -166,10 +180,6 @@
       <EditableItemCard
         item={liability}
         collapsedValue={formatBalance(liability.outstanding_balance)}
-        advancedChecked={liability.showAdvanced}
-        onAdvancedChange={(checked) => {
-          liability.showAdvanced = checked
-        }}
         onToggleEditing={() => {
           liability.editing = !liability.editing
         }}
@@ -177,20 +187,23 @@
         onDelete={() => editor.remove(liability)}
       >
         {#snippet expandedContent()}
-          <div class="flex flex-col gap-2">
-            <Label for="outstandingBalance-{liability.id}"
-              >{$_('page.setup.liabilities.outstandingBalance')}</Label
-            >
-            <SuffixedInput
-              id="outstandingBalance-{liability.id}"
-              value={liability.outstanding_balance}
-              suffix={currencyLabel}
-              formatNumber={appStore.formatNumber}
-              onValueChange={(v) => {
-                liability.outstanding_balance = v
-                onLoanInputChange(liability)
-              }}
-            />
+          <div class="flex items-end gap-2">
+            <div class="flex flex-1 flex-col gap-2">
+              <Label for="outstandingBalance-{liability.id}"
+                >{$_('page.setup.liabilities.outstandingBalance')}</Label
+              >
+              <SuffixedInput
+                id="outstandingBalance-{liability.id}"
+                value={liability.outstanding_balance}
+                suffix={currencyLabel}
+                formatNumber={appStore.formatNumber}
+                onValueChange={(v) => {
+                  enterBalance(liability, v, today())
+                  onLoanInputChange(liability)
+                }}
+              />
+            </div>
+            <BalanceDateField id="balanceDate-{liability.id}" bind:value={liability.balance_date} />
           </div>
 
           <div class="flex items-center gap-2">
@@ -270,9 +283,11 @@
             </div>
           </div>
 
-          {#if liability.showAdvanced}
-            <Separator />
-
+          <FormSection
+            icon={Percent}
+            title={$_('page.plan.interest')}
+            open={liability.showAdvanced}
+          >
             <div class="flex items-end gap-2">
               <div class="flex flex-1 flex-col gap-2">
                 <Label for="interestType-{liability.id}">{$_('page.plan.interestType')}</Label>
@@ -311,7 +326,7 @@
               {/if}
               <HelpTooltip text={$_('page.plan.interestDescription')} class="mb-2" />
             </div>
-          {/if}
+          </FormSection>
         {/snippet}
       </EditableItemCard>
       <EditorItemErrors messages={editor.errors[liability.id]} />

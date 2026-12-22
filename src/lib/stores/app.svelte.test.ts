@@ -7,6 +7,7 @@ import { getCurrentProfile } from '$lib/current-values'
 import { createPlan } from '$lib/plan-defaults'
 import type { Profile, StoredData } from '$lib/schemas'
 import { buildSnapshotSections, seedSnapshotOn, snapshotFromFields } from '$lib/snapshot-form'
+import { asLastRecorded } from '$lib/snapshots'
 import storageKeys from '$lib/storage-keys'
 import { toDateOnlyString } from '$lib/utils'
 
@@ -267,20 +268,51 @@ describe('appStore.confirmBalances', () => {
     vi.useRealTimers()
   })
 
+  it('records figures that were not entered as unknown', () => {
+    appStore.updateProfile({
+      cash_amount: 15_000,
+      investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
+      snapshots: [{ ...STALE, investments: [{ id: 'inv1', balance: 100_000 }] }],
+    })
+    const stored = appStore.profile.toJSON()
+
+    appStore.confirmBalances(
+      { cash_amount: 16_000, investments: stored.investments },
+      { cash: true, investmentIds: new Set() },
+    )
+
+    const recorded = appStore.profile.snapshots?.at(-1)
+    expect(recorded?.cash_amount).toBe(16_000)
+    expect(recorded?.investments).toEqual([{ id: 'inv1' }])
+    expect(appStore.profile.investments?.[0].balance).toBe(184_974)
+  })
+
+  it('does not read an unknown baseline figure as a moved balance', () => {
+    appStore.updateProfile({ cash_amount: 15_000, snapshots: [STALE] })
+    appStore.confirmBalances({}, { cash: false, investmentIds: new Set() })
+    const dates = appStore.profile.snapshots?.map((s) => s.date)
+    expect(appStore.profile.snapshots?.at(-1)?.cash_amount).toBeUndefined()
+
+    appStore.updateProfile({ name: 'Renamed' })
+
+    expect(appStore.profile.snapshots?.map((s) => s.date)).toEqual(dates)
+    expect(appStore.profile.snapshots?.at(-1)?.cash_amount).toBeUndefined()
+  })
+
   it('re-dates the baseline to today even when no balance changed', () => {
     appStore.updateProfile({ cash_amount: 15_000, snapshots: [STALE] })
     // Nothing moved, so the plain update left the stale baseline alone.
     expect(appStore.profile.snapshots?.map((s) => s.date)).toEqual(['2020-01-01'])
 
-    appStore.confirmBalances({ cash_amount: 15_000 })
+    appStore.confirmBalances({ cash_amount: 15_000 }, { cash: true })
 
     expect(appStore.profile.snapshots).toEqual([STALE, { ...STALE, date: TODAY }])
   })
 
   it('records edited values under today, replacing an existing entry for today', () => {
     appStore.updateProfile({ cash_amount: 15_000, snapshots: [STALE] })
-    appStore.confirmBalances({ cash_amount: 15_000 })
-    appStore.confirmBalances({ cash_amount: 16_000 })
+    appStore.confirmBalances({ cash_amount: 15_000 }, { cash: true })
+    appStore.confirmBalances({ cash_amount: 16_000 }, { cash: true })
 
     expect(appStore.profile.snapshots).toEqual([
       STALE,
@@ -292,9 +324,8 @@ describe('appStore.confirmBalances', () => {
 
 describe('appStore.updateProfile on a stale profile', () => {
   // Balances confirmed on 2026-01-01 and untouched since, read on 2026-06-15:
-  // 165 elapsed days for cash to accrue and the ETF to compound, and five
-  // monthly installments, due on the 1st of February to June, to come off the
-  // loan.
+  // 165 elapsed days for cash to accrue, the ETF to compound and five monthly
+  // installments to come off the loan.
   const STALE_PROFILE: Profile = {
     name: 'Alice',
     email: 'a@example.com',
@@ -364,10 +395,9 @@ describe('appStore.updateProfile on a stale profile', () => {
   })
 
   it('carries the balances an edit did not mention forward to today', () => {
-    // Adding an investment re-dates the baseline to today. Cash, the existing
-    // ETF and the loan have to arrive there as the dashboard was showing them —
-    // left at their January values they would give back five months of accrual,
-    // growth and amortization the moment an unrelated edit landed.
+    // Adding an investment re-dates the baseline to today. Cash and the existing
+    // ETF have to arrive there as the dashboard was showing them. The loan keeps
+    // its balance and the date it is from.
     appStore.updateProfile({
       investments: [
         ...(STALE_PROFILE.investments ?? []),
@@ -378,7 +408,10 @@ describe('appStore.updateProfile on a stale profile', () => {
     expect(appStore.profile.cash_amount).toBe(24_842)
     expect(appStore.profile.investments?.[0].balance).toBe(104_400)
     expect(appStore.profile.investments?.[1].balance).toBe(5_000)
-    expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(5_118)
+    expect(appStore.profile.liabilities?.[0]).toMatchObject({
+      outstanding_balance: 6_000,
+      balance_date: '2026-01-01',
+    })
   })
 
   it('records the carried-forward balances in the new snapshot', () => {
@@ -404,24 +437,17 @@ describe('appStore.updateProfile on a stale profile', () => {
     // The user looked at the Quick update suggestion, decided their cash really
     // is still 15,000 and typed it back. That is a statement about today, so it
     // has to be persisted verbatim rather than replaced by the projection.
-    appStore.confirmBalances({
-      cash_amount: 15_000,
-      investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
-    })
+    appStore.confirmBalances(
+      {
+        cash_amount: 15_000,
+        investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
+      },
+      { cash: true, investmentIds: new Set(['inv1']) },
+    )
 
     expect(appStore.profile.cash_amount).toBe(15_000)
     expect(appStore.profile.investments?.[0].balance).toBe(100_000)
     expect(appStore.profile.snapshots?.at(-1)?.cash_amount).toBe(15_000)
-  })
-
-  it('amortizes loans the confirmation does not mention with its own clock', () => {
-    appStore.confirmBalances({
-      cash_amount: 15_000,
-      investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
-    })
-
-    expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(5_118)
-    expect(appStore.profile.liabilities?.[0].remaining_term).toBe(2.58)
   })
 
   it('leaves the baseline alone when only a cash flow changed', () => {
@@ -486,6 +512,119 @@ describe('appStore.updateProfile persistence', () => {
 
     const persisted = JSON.parse(backing.get(storageKeys.DATA) ?? '{}').profile
     expect(persisted.terms_accepted).toBe(true)
+  })
+})
+
+describe('appStore with stored data it cannot read', () => {
+  // Valid JSON in a shape the schema rejects, as an older or newer app version
+  // would have written it.
+  const UNREADABLE = JSON.stringify({ lastUpdated: 1, clients: [{ name: 'Jane' }] })
+
+  beforeEach(() => {
+    stubLocalStorage()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    backing.set(storageKeys.DATA, UNREADABLE)
+    appStore.load()
+  })
+
+  afterEach(() => {
+    appStore.clear()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the unreadable text and opens empty', () => {
+    expect(appStore.unreadableData).toBe(UNREADABLE)
+    expect(appStore.hasData).toBe(false)
+  })
+
+  it('reports text that is not JSON at all', () => {
+    backing.set(storageKeys.DATA, '{"profile":')
+    appStore.load()
+
+    expect(appStore.unreadableData).toBe('{"profile":')
+  })
+
+  it('does not overwrite it while the user has not decided', () => {
+    appStore.updateProfile({ name: 'John' })
+    appStore.addPortfolio(
+      createPlan(appStore.profile, {
+        name: 'Plan',
+        start_date: '2026-01-01',
+        end_date: '2060-01-01',
+        inflation_rate: 2,
+      }),
+    )
+
+    expect(backing.get(storageKeys.DATA)).toBe(UNREADABLE)
+  })
+
+  it('removes it once discarded, and saves again', () => {
+    appStore.discardUnreadableData()
+
+    expect(appStore.unreadableData).toBeUndefined()
+    expect(backing.has(storageKeys.DATA)).toBe(false)
+
+    appStore.updateProfile({ name: 'John' })
+    const stored: StoredData = JSON.parse(backing.get(storageKeys.DATA) ?? '{}')
+    expect(stored.profile.name).toBe('John')
+  })
+
+  it('is replaced by an imported backup', () => {
+    appStore.importBackup(JSON.stringify({ profile: { name: 'John', email: '' }, portfolios: [] }))
+
+    expect(appStore.unreadableData).toBeUndefined()
+    const stored: StoredData = JSON.parse(backing.get(storageKeys.DATA) ?? '{}')
+    expect(stored.profile.name).toBe('John')
+  })
+
+  it('is forgotten once readable data loads', () => {
+    backing.set(
+      storageKeys.DATA,
+      JSON.stringify({ lastUpdated: 5, profile: { name: 'John', email: '' }, portfolios: [] }),
+    )
+    appStore.load()
+
+    expect(appStore.unreadableData).toBeUndefined()
+    expect(appStore.profile.name).toBe('John')
+  })
+
+  it('is forgotten once another tab saves over it', () => {
+    const tab = new EventTarget()
+    vi.stubGlobal('window', tab)
+    const stopSync = appStore.startSync()
+    const saved = { lastUpdated: 42, profile: { name: 'John', email: '' }, portfolios: [] }
+    tab.dispatchEvent(
+      Object.assign(new Event('storage'), {
+        key: storageKeys.DATA,
+        newValue: JSON.stringify(saved),
+      }),
+    )
+    stopSync()
+
+    expect(appStore.unreadableData).toBeUndefined()
+    expect(appStore.profile.name).toBe('John')
+  })
+
+  it('follows another tab that saves data this tab cannot read either', () => {
+    const tab = new EventTarget()
+    vi.stubGlobal('window', tab)
+    const stopSync = appStore.startSync()
+    const newer = JSON.stringify({ lastUpdated: 42, clients: [{ name: 'Jane Doe' }] })
+    tab.dispatchEvent(
+      Object.assign(new Event('storage'), { key: storageKeys.DATA, newValue: newer }),
+    )
+    stopSync()
+
+    // What the user downloads, and then discards, is what storage holds now.
+    expect(appStore.unreadableData).toBe(newer)
+  })
+
+  it('is not reported when nothing is stored', () => {
+    backing.delete(storageKeys.DATA)
+    appStore.load()
+
+    expect(appStore.unreadableData).toBeUndefined()
   })
 })
 
@@ -679,11 +818,7 @@ describe('appStore snapshot editing', () => {
     expect(appStore.profile.cash_amount).toBe(1_000)
   })
 
-  it('rewinds onto a snapshot that predates an asset being financed', () => {
-    // The house was owned outright when JAN was recorded and financed since.
-    // Rewinding restores the state the snapshot records: the debt the profile
-    // carries today did not exist on that date, so the asset goes back to being
-    // owned outright rather than keeping a balance the baseline never held.
+  it('rewinds the value of a financed asset and keeps its loan', () => {
     const house = {
       id: 't1',
       name: 'House',
@@ -706,36 +841,14 @@ describe('appStore snapshot editing', () => {
     expect(appStore.profile.snapshots?.map((s) => s.date)).toEqual(['2026-01-01'])
     expect(appStore.profile.tangible_assets?.[0]).toMatchObject({
       value: 250_000,
-      status: 'fully_owned',
-      outstanding_balance: undefined,
-    })
-
-    // And the profile now matches its newest snapshot again, so an unrelated
-    // edit records nothing rather than stamping today onto January's figures.
-    const rewound = appStore.profile.snapshots
-    appStore.updateProfile({ name: 'Bob' })
-    expect(appStore.profile.snapshots).toEqual(rewound)
-  })
-
-  it('rewinds onto a snapshot that predates an asset being paid off', () => {
-    // The mirror case: financed when JAN was recorded, paid off since and
-    // marked fully owned, which clears every financing field. Rewinding has to
-    // restore the debt the snapshot records and still hand the schema a valid
-    // financed asset, or the delete is rejected and silently does nothing.
-    appStore.updateProfile({
-      tangible_assets: [{ id: 't1', name: 'House', value: 300_000, status: 'fully_owned' }],
-      snapshots: [
-        { ...JAN, tangible_assets: [{ id: 't1', value: 250_000, outstanding_balance: 120_000 }] },
-        { ...JUN, tangible_assets: [{ id: 't1', value: 300_000 }] },
-      ],
-    })
-    appStore.deleteSnapshot('2026-06-01')
-    expect(appStore.profile.snapshots?.map((s) => s.date)).toEqual(['2026-01-01'])
-    expect(appStore.profile.tangible_assets?.[0]).toMatchObject({
-      value: 250_000,
       status: 'financed',
       outstanding_balance: 120_000,
     })
+
+    // The debt January does not record is no edit: a rename records nothing.
+    const rewound = appStore.profile.snapshots
+    appStore.updateProfile({ name: 'Bob' })
+    expect(appStore.profile.snapshots).toEqual(rewound)
   })
 
   it('leaves the only snapshot in place while anything is held', () => {
@@ -931,7 +1044,7 @@ describe('appStore saving a snapshot the History dialog produced', () => {
 describe('appStore re-baselining a loan', () => {
   // 12 monthly installments of 1,000 against 12,000 at 0%: the balance and the
   // term come off together, one for one. Recorded on 2026-01-15 and read on
-  // 2026-06-15: five installments due, on the 1st of February to June.
+  // 2026-06-15 — 151 days, four whole installments.
   const LOAN_PROFILE: Profile = {
     name: 'Alice',
     email: 'a@example.com',
@@ -977,105 +1090,86 @@ describe('appStore re-baselining a loan', () => {
     vi.useRealTimers()
   })
 
-  it('shortens the term with the balance when Quick update confirms today', () => {
-    appStore.confirmBalances({ cash_amount: 5_000 })
-    expect(loan()?.outstanding_balance).toBe(7_000)
-    expect(loan()?.remaining_term).toBe(7)
-  })
+  /** What the loan owes today, as the dashboard shows it. */
+  const owedToday = () =>
+    getCurrentProfile(appStore.profile.toJSON(), new Date()).liabilities?.[0].outstanding_balance
 
-  it('shortens it the same way when the History page saves a snapshot for today', () => {
-    // 'manage' mode bypasses the carry-forward, so the term has to travel in
-    // the snapshot itself. Leaving it at 12 against a balance of 7,000 would
-    // restart the loan's clock on every snapshot the user records.
+  /** Saves a snapshot dated today with `debt` typed for the loan. */
+  function saveToday(debt?: number): void {
     const stored = appStore.profile.toJSON()
     const seed = seedSnapshotOn(stored, TODAY)
+    const typed = debt === undefined ? {} : { 'liabilities:l1': debt }
     appStore.saveSnapshot(
-      snapshotFromFields(seed, buildSnapshotSections(stored, seed, TODAY), {}, TODAY),
+      snapshotFromFields(seed, buildSnapshotSections(stored, seed, TODAY), typed, TODAY),
     )
-    expect(loan()?.outstanding_balance).toBe(7_000)
-    expect(loan()?.remaining_term).toBe(7)
-  })
-
-  it('puts the term back with the balance when the newest snapshot is deleted', () => {
-    // The inverse: rewinding to January restores 12,000 outstanding, so it has
-    // to restore the twelve installments that pay it off — a rewound balance
-    // against a shortened term would end the loan on a balloon payment.
-    appStore.confirmBalances({ cash_amount: 5_000 })
-    appStore.deleteSnapshot(TODAY)
-    expect(loan()?.outstanding_balance).toBe(12_000)
-    expect(loan()?.remaining_term).toBe(12)
-  })
-})
-
-describe('appStore confirming Quick update every month', () => {
-  // Cash 100,000 and a loan of 120,000 at 0% paid 1,000 a month over 120
-  // months, recorded on 1 January 2026.
-  const LOAN_PROFILE: Profile = {
-    name: 'Alice',
-    email: 'a@example.com',
-    cash_amount: 100_000,
-    liabilities: [
-      {
-        id: 'l1',
-        name: 'Loan',
-        outstanding_balance: 120_000,
-        installment_frequency: 'monthly',
-        annual_rate: 0,
-        installment_amount: 1_000,
-        remaining_term: 120,
-        remaining_term_unit: 'months',
-      },
-    ],
-    snapshots: [
-      {
-        date: '2026-01-01',
-        cash_amount: 100_000,
-        investments: [],
-        tangible_assets: [],
-        liabilities: [{ id: 'l1', outstanding_balance: 120_000, remaining_term: 120 }],
-        incomes: [],
-        expenses: [],
-      },
-    ],
   }
 
-  /** Confirms the cash Quick update suggests on each date in turn. */
-  function confirmSuggestedOn(dates: Date[]): void {
-    for (const date of dates) {
-      vi.setSystemTime(date)
-      const suggested = getCurrentProfile(appStore.profile.toJSON(), date)
-      appStore.confirmBalances({ cash_amount: suggested.cash_amount })
+  it('keeps the loan and records what it owes when Quick update confirms today', () => {
+    appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
+    expect(loan()).toMatchObject({
+      outstanding_balance: 12_000,
+      remaining_term: 12,
+      balance_date: '2026-01-15',
+    })
+    expect(appStore.profile.snapshots?.at(-1)?.liabilities).toEqual([
+      { id: 'l1', outstanding_balance: 7_000, remaining_term: 7, remaining_term_unit: 'months' },
+    ])
+    expect(owedToday()).toBe(7_000)
+  })
+
+  it('repays the loan however often the balances are confirmed', () => {
+    for (let days = 20; days <= 200; days += 20) {
+      vi.setSystemTime(new Date(2026, 5, 15 + days))
+      appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
     }
-  }
-
-  beforeEach(() => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date(2026, 0, 1, 12))
-    stubLocalStorage()
-    appStore.clear()
-    appStore.updateProfile(LOAN_PROFILE)
+    // 1 January 2027: eleven installments since 15 January 2026.
+    expect(owedToday()).toBe(1_000)
   })
 
-  afterEach(() => {
-    appStore.clear()
-    vi.unstubAllGlobals()
-    vi.useRealTimers()
+  it('keeps the loan when the History page saves a snapshot for today', () => {
+    saveToday()
+    expect(loan()).toMatchObject({ outstanding_balance: 12_000, balance_date: '2026-01-15' })
+    expect(owedToday()).toBe(7_000)
   })
 
-  it('pays twelve installments confirmed on the 1st of every month for a year', () => {
-    confirmSuggestedOn(Array.from({ length: 12 }, (_, i) => new Date(2026, i + 1, 1, 12)))
-    expect(appStore.profile.cash_amount).toBe(88_000)
-    expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(108_000)
-    expect(appStore.profile.liabilities?.[0].remaining_term).toBe(108)
+  it('records a debt typed in a snapshot without changing the loan', () => {
+    saveToday(9_000)
+    expect(appStore.profile.snapshots?.at(-1)?.liabilities?.[0].outstanding_balance).toBe(9_000)
+    expect(owedToday()).toBe(7_000)
   })
 
-  it('pays twelve installments confirmed every 29 days for a year', () => {
-    // The thirteenth confirmation is on 13 January 2027.
-    confirmSuggestedOn(
-      Array.from({ length: 13 }, (_, i) => new Date(2026, 0, 1 + 29 * (i + 1), 12)),
-    )
-    expect(appStore.profile.cash_amount).toBe(88_000)
-    expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(108_000)
+  it('records no snapshot for a rename after a debt was typed in one', () => {
+    saveToday(9_000)
+    const recorded = appStore.profile.snapshots
+    vi.setSystemTime(new Date(2026, 7, 20))
+    appStore.updateProfile({ name: 'Renamed' })
+    expect(appStore.profile.snapshots).toEqual(recorded)
+  })
+
+  it('keeps the loan when the newest snapshot is deleted', () => {
+    appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
+    appStore.deleteSnapshot(TODAY)
+    expect(loan()).toMatchObject({ outstanding_balance: 12_000, balance_date: '2026-01-15' })
+    expect(owedToday()).toBe(7_000)
+  })
+
+  it('records no snapshot when a card saves a new rate', () => {
+    appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
+    const recorded = appStore.profile.snapshots
+    vi.setSystemTime(new Date(2026, 7, 20))
+    // The card holds the loan as of the last record.
+    const shown = asLastRecorded(appStore.profile.toJSON()).liabilities![0]
+    appStore.updateProfile({ liabilities: [{ ...shown, annual_rate: 5 }] })
+    expect(loan()).toMatchObject({ outstanding_balance: 7_000, annual_rate: 5 })
+    expect(appStore.profile.snapshots).toEqual(recorded)
+  })
+
+  it('dates a new balance today, or on the day given with it', () => {
+    const edited = { ...LOAN_PROFILE.liabilities![0], outstanding_balance: 7_500 }
+    appStore.updateProfile({ liabilities: [edited] })
+    expect(loan()?.balance_date).toBe(TODAY)
+    appStore.updateProfile({ liabilities: [{ ...edited, balance_date: '2026-06-01' }] })
+    expect(loan()?.balance_date).toBe('2026-06-01')
   })
 })
 

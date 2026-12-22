@@ -1,10 +1,9 @@
 import {
   addDays as dfnsAddDays,
+  addMonths as dfnsAddMonths,
   formatDate as dfnsFormatDate,
   differenceInCalendarDays,
-  differenceInCalendarMonths,
-  differenceInCalendarWeeks,
-  differenceInCalendarYears,
+  differenceInMonths,
   parseISO,
 } from 'date-fns'
 
@@ -31,25 +30,12 @@ export function addDays(dateOnly: string, days: number): string {
   return formatDate(dfnsAddDays(parseISO(dateOnly), days))
 }
 
-/**
- * How many fixed due dates fall after `from` and on or before `to`, both
- * date-only ISO strings: the 1st of each month for `monthly`, 1 January for
- * `yearly`, each Monday for `weekly`. Zero when `to` is not after `from`.
- */
-export function dueDatesBetween(
-  from: string,
-  to: string,
-  frequency: 'weekly' | 'monthly' | 'yearly',
-): number {
-  const start = parseISO(from)
-  const end = parseISO(to)
-  if (end <= start) return 0
-  switch (frequency) {
-    case 'weekly':
-      return differenceInCalendarWeeks(end, start, { weekStartsOn: 1 })
-    case 'monthly':
-      return differenceInCalendarMonths(end, start)
-    case 'yearly':
-      return differenceInCalendarYears(end, start)
-  }
+/** Whole calendar months between two date-only ISO strings; the 31st to a month's last day is one. */
+export function wholeMonthsBetween(from: string, to: string): number {
+  return differenceInMonths(parseISO(to), parseISO(from))
+}
+
+/** `months` after a date-only ISO string, on the month's last day when it has no such day. */
+export function addMonths(dateOnly: string, months: number): string {
+  return formatDate(dfnsAddMonths(parseISO(dateOnly), months))
 }

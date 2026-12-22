@@ -1,5 +1,5 @@
 import { formatDate } from '$lib/@snaha/kalkul-maths'
-import { getCurrentProfile } from '$lib/current-values'
+import { getOpeningProfile } from '$lib/current-values'
 import { snapshotFinancialData } from '$lib/plan-base'
 import { DEFAULT_INFLATION_RATE, defaultPlanStart } from '$lib/plan-defaults'
 import type { Portfolio, Profile } from '$lib/schemas'
@@ -29,10 +29,10 @@ const CURRENT_PROJECTION_YEARS = 20
  * a copy of it, like a saved plan is at creation.
  *
  * `profile` is the stored one, with the balances as last recorded. They are
- * carried forward to the start here: income, expenses, growth and transfers
- * by the day, loans by the installments due after the record and before the
- * start. The installment due on the start is the first month's. Passing a
- * profile already carried to today would carry it twice.
+ * carried forward to the start here, so the projection opens with what the
+ * user will have on that day and no day falls between the balances and the
+ * first month it pays. A loan installment due on the start itself is left to
+ * that month. Passing a profile already carried to today would carry it twice.
  */
 export function buildCurrentProjectionPlan(
   profile: Profile,
@@ -40,7 +40,8 @@ export function buildCurrentProjectionPlan(
   endDate?: string,
 ): Portfolio {
   const start = defaultPlanStart(today)
-  const atStart = getCurrentProfile(profile, start, { includeDueToday: false })
+  // Without its snapshots: the loans are as of the start, not of the last record.
+  const atStart = { ...getOpeningProfile(profile, start), snapshots: undefined }
   const end = new Date(start.getFullYear() + CURRENT_PROJECTION_YEARS, start.getMonth(), 1)
   return {
     id: CURRENT_PROJECTION_ID,

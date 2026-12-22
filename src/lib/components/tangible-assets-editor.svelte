@@ -3,17 +3,21 @@
   import { _ } from 'svelte-i18n'
 
   import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
+  import HandCoins from '@lucide/svelte/icons/hand-coins'
+  import Percent from '@lucide/svelte/icons/percent'
   import Plus from '@lucide/svelte/icons/plus'
 
+  import BalanceDateField from '$lib/components/balance-date-field.svelte'
   import EditableItemCard from '$lib/components/editable-item-card.svelte'
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
+  import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
-  import { Separator } from '$lib/components/ui/separator'
   import { createListEditor } from '$lib/list-editor.svelte'
+  import { enterBalance, keepUntouchedLoans } from '$lib/loan-balance'
   import { rederiveLoanPair } from '$lib/loan-pair'
   import type { ProfileTangibleAsset } from '$lib/schemas'
   import {
@@ -22,11 +26,15 @@
     getTangibleAssetStatusItems,
     getValueOverTimeItems,
   } from '$lib/select-options'
+  import { asLastRecorded, latestSnapshot } from '$lib/snapshots'
   import { appStore } from '$lib/stores/app.svelte'
   import { type TangibleAssetUI, toStoredTangibleAsset } from '$lib/tangible-asset-form'
+  import { toDateOnlyString } from '$lib/utils'
+
+  const today = () => toDateOnlyString(new Date())
 
   const editor = createListEditor<ProfileTangibleAsset, TangibleAssetUI>({
-    load: () => appStore.profile.tangible_assets ?? [],
+    load: () => asLastRecorded(appStore.profile.toJSON()).tangible_assets ?? [],
     toUI: (a) => {
       const ui: TangibleAssetUI = {
         id: a.id,
@@ -37,6 +45,7 @@
           a.outstanding_balance !== undefined && a.outstanding_balance > 0
             ? a.outstanding_balance
             : undefined,
+        balance_date: a.status === 'financed' ? a.balance_date : today(),
         installment_frequency: a.installment_frequency ?? 'monthly',
         annual_rate: a.annual_rate !== undefined && a.annual_rate > 0 ? a.annual_rate : undefined,
         installment_amount:
@@ -50,10 +59,10 @@
         compounding_frequency: a.compounding_frequency,
         value_over_time: a.value_over_time ?? 'appreciate',
         value_rate: a.value_rate,
-        property_tax_rate: a.property_tax_rate,
-        // Reveal the options when the asset already has them set, so values are
-        // not hidden here.
-        showAdvanced: a.value_rate !== undefined || a.property_tax_rate !== undefined,
+        property_tax: a.property_tax,
+        // Open the Value & tax section when the asset already has them set;
+        // a stored 0 is the same as unset.
+        showAdvanced: (a.value_rate ?? 0) > 0 || (a.property_tax ?? 0) > 0,
         editing: false,
         derivedFrom: 'term',
       }
@@ -68,6 +77,7 @@
       value: undefined,
       status: 'fully_owned',
       outstanding_balance: undefined,
+      balance_date: today(),
       installment_frequency: 'monthly',
       annual_rate: undefined,
       installment_amount: undefined,
@@ -75,7 +85,7 @@
       remaining_term_unit: 'years',
       value_over_time: 'appreciate',
       value_rate: undefined,
-      property_tax_rate: undefined,
+      property_tax: undefined,
       showAdvanced: false,
       editing: true,
       derivedFrom: 'term',
@@ -89,7 +99,11 @@
     onChange: (listener) => appStore.onDataChange(listener),
     persist: (data) =>
       appStore.updateProfile({
-        tangible_assets: data,
+        tangible_assets: keepUntouchedLoans(
+          appStore.profile.tangible_assets,
+          data,
+          latestSnapshot(appStore.profile.snapshots)?.date,
+        ),
       }),
   })
   onDestroy(editor.flushSave)
@@ -117,10 +131,6 @@
         item={asset}
         collapsedValue={formatValue(asset.value)}
         badge={asset.status === 'financed' ? $_('page.setup.tangibleAssets.financed') : undefined}
-        advancedChecked={asset.showAdvanced}
-        onAdvancedChange={(checked) => {
-          asset.showAdvanced = checked
-        }}
         onToggleEditing={() => {
           asset.editing = !asset.editing
         }}
@@ -157,105 +167,108 @@
           </div>
 
           {#if asset.status === 'financed'}
-            <div class="flex flex-col gap-2">
-              <Label for="outstandingBalance-{asset.id}"
-                >{$_('page.setup.tangibleAssets.outstandingBalance')}</Label
-              >
-              <SuffixedInput
-                id="outstandingBalance-{asset.id}"
-                value={asset.outstanding_balance}
-                suffix={currencyLabel}
-                formatNumber={appStore.formatNumber}
-                onValueChange={(v) => {
-                  asset.outstanding_balance = v
-                  rederiveLoanPair(asset, asset.derivedFrom)
-                }}
-              />
-            </div>
-            <div class="flex items-center gap-2">
-              <div class="flex flex-1 flex-col gap-2">
-                <Label for="installmentFrequency-{asset.id}"
-                  >{$_('page.setup.tangibleAssets.installmentFrequency')}</Label
-                >
-                <SelectField
-                  id="installmentFrequency-{asset.id}"
-                  value={asset.installment_frequency}
-                  items={frequencyItems}
-                  onValueChange={(v) => {
-                    asset.installment_frequency = v
-                    rederiveLoanPair(asset, asset.derivedFrom)
-                  }}
-                />
-              </div>
-              <div class="flex flex-1 flex-col gap-2">
-                <Label for="annualRate-{asset.id}"
-                  >{$_('page.setup.tangibleAssets.annualRate')}</Label
-                >
-                <SuffixedInput
-                  id="annualRate-{asset.id}"
-                  value={asset.annual_rate}
-                  suffix="%"
-                  formatNumber={appStore.formatNumber}
-                  onValueChange={(v) => {
-                    asset.annual_rate = v
-                    rederiveLoanPair(asset, asset.derivedFrom)
-                  }}
-                />
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <div class="flex flex-1 flex-col gap-2">
-                <Label for="installmentAmount-{asset.id}"
-                  >{$_('page.setup.tangibleAssets.installmentAmount')}</Label
-                >
-                <SuffixedInput
-                  id="installmentAmount-{asset.id}"
-                  value={asset.installment_amount}
-                  suffix={currencyLabel}
-                  formatNumber={appStore.formatNumber}
-                  onValueChange={(v) => {
-                    asset.installment_amount = v
-                    asset.derivedFrom = 'amount'
-                    rederiveLoanPair(asset, asset.derivedFrom)
-                  }}
-                />
-              </div>
-              <span class="inline-flex h-8 items-center text-muted-foreground">
-                <ArrowLeftRight class="size-4" />
-              </span>
-              <div class="flex flex-1 flex-col gap-2">
-                <Label for="remainingTerm-{asset.id}"
-                  >{$_('page.setup.tangibleAssets.remainingTerm')}</Label
-                >
-                <div class="flex items-center gap-2">
+            <FormSection icon={HandCoins} title={$_('page.plan.financingDetails')} open>
+              <div class="flex items-end gap-2">
+                <div class="flex flex-1 flex-col gap-2">
+                  <Label for="outstandingBalance-{asset.id}"
+                    >{$_('page.setup.tangibleAssets.outstandingBalance')}</Label
+                  >
                   <SuffixedInput
-                    id="remainingTerm-{asset.id}"
-                    value={asset.remaining_term}
+                    id="outstandingBalance-{asset.id}"
+                    value={asset.outstanding_balance}
+                    suffix={currencyLabel}
                     formatNumber={appStore.formatNumber}
-                    class="w-24"
                     onValueChange={(v) => {
-                      asset.remaining_term = v
-                      asset.derivedFrom = 'term'
+                      enterBalance(asset, v, today())
                       rederiveLoanPair(asset, asset.derivedFrom)
                     }}
                   />
+                </div>
+                <BalanceDateField id="balanceDate-{asset.id}" bind:value={asset.balance_date} />
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="flex flex-1 flex-col gap-2">
+                  <Label for="installmentFrequency-{asset.id}"
+                    >{$_('page.setup.tangibleAssets.installmentFrequency')}</Label
+                  >
                   <SelectField
-                    id="remainingTermUnit-{asset.id}"
-                    value={asset.remaining_term_unit}
-                    items={remainingTermUnitItems}
+                    id="installmentFrequency-{asset.id}"
+                    value={asset.installment_frequency}
+                    items={frequencyItems}
                     onValueChange={(v) => {
-                      if (v) asset.remaining_term_unit = v
+                      asset.installment_frequency = v
+                      rederiveLoanPair(asset, asset.derivedFrom)
+                    }}
+                  />
+                </div>
+                <div class="flex flex-1 flex-col gap-2">
+                  <Label for="annualRate-{asset.id}"
+                    >{$_('page.setup.tangibleAssets.annualRate')}</Label
+                  >
+                  <SuffixedInput
+                    id="annualRate-{asset.id}"
+                    value={asset.annual_rate}
+                    suffix="%"
+                    formatNumber={appStore.formatNumber}
+                    onValueChange={(v) => {
+                      asset.annual_rate = v
                       rederiveLoanPair(asset, asset.derivedFrom)
                     }}
                   />
                 </div>
               </div>
-            </div>
+              <div class="flex items-center gap-2">
+                <div class="flex flex-1 flex-col gap-2">
+                  <Label for="installmentAmount-{asset.id}"
+                    >{$_('page.setup.tangibleAssets.installmentAmount')}</Label
+                  >
+                  <SuffixedInput
+                    id="installmentAmount-{asset.id}"
+                    value={asset.installment_amount}
+                    suffix={currencyLabel}
+                    formatNumber={appStore.formatNumber}
+                    onValueChange={(v) => {
+                      asset.installment_amount = v
+                      asset.derivedFrom = 'amount'
+                      rederiveLoanPair(asset, asset.derivedFrom)
+                    }}
+                  />
+                </div>
+                <span class="inline-flex h-8 items-center text-muted-foreground">
+                  <ArrowLeftRight class="size-4" />
+                </span>
+                <div class="flex flex-1 flex-col gap-2">
+                  <Label for="remainingTerm-{asset.id}"
+                    >{$_('page.setup.tangibleAssets.remainingTerm')}</Label
+                  >
+                  <div class="flex items-center gap-2">
+                    <SuffixedInput
+                      id="remainingTerm-{asset.id}"
+                      value={asset.remaining_term}
+                      formatNumber={appStore.formatNumber}
+                      class="w-24"
+                      onValueChange={(v) => {
+                        asset.remaining_term = v
+                        asset.derivedFrom = 'term'
+                        rederiveLoanPair(asset, asset.derivedFrom)
+                      }}
+                    />
+                    <SelectField
+                      id="remainingTermUnit-{asset.id}"
+                      value={asset.remaining_term_unit}
+                      items={remainingTermUnitItems}
+                      onValueChange={(v) => {
+                        if (v) asset.remaining_term_unit = v
+                        rederiveLoanPair(asset, asset.derivedFrom)
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </FormSection>
           {/if}
 
-          {#if asset.showAdvanced}
-            <Separator />
-
+          <FormSection icon={Percent} title={$_('page.plan.valueAndTax')} open={asset.showAdvanced}>
             <div class="flex items-end gap-2">
               <div class="flex flex-1 flex-col gap-2">
                 <Label for="valueOverTime-{asset.id}">{$_('page.plan.valueOverTime')}</Label>
@@ -287,17 +300,17 @@
                 <Label for="propertyTax-{asset.id}">{$_('page.plan.propertyTax')}</Label>
                 <SuffixedInput
                   id="propertyTax-{asset.id}"
-                  value={asset.property_tax_rate}
-                  suffix="%"
+                  value={asset.property_tax}
+                  suffix={currencyLabel}
                   formatNumber={appStore.formatNumber}
                   onValueChange={(v) => {
-                    asset.property_tax_rate = v
+                    asset.property_tax = v
                   }}
                 />
               </div>
               <HelpTooltip text={$_('page.plan.propertyTaxDescription')} class="mb-2" />
             </div>
-          {/if}
+          </FormSection>
         {/snippet}
       </EditableItemCard>
       <EditorItemErrors messages={editor.errors[asset.id]} />

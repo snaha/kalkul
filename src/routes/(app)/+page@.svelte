@@ -10,7 +10,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Progress } from '$lib/components/ui/progress'
   import { Separator } from '$lib/components/ui/separator'
-  import { getCurrentProfile } from '$lib/current-values'
+  import { cashRunsShort, getCurrentProfile } from '$lib/current-values'
   import { getFiPercent, hasAnyFinancialData } from '$lib/financial-totals'
   import { buildHistorySeries } from '$lib/history-series'
   import routes from '$lib/routes'
@@ -24,6 +24,7 @@
   import HistorySection from './history-section.svelte'
   import Landing from './landing.svelte'
   import MetricCard from './metric-card.svelte'
+  import MissingFundsAlert from './missing-funds-alert.svelte'
   import NetWorthCard from './net-worth-card.svelte'
   import ProjectionsPanel from './projections-panel.svelte'
   import QuickUpdateDialog from './quick-update-dialog.svelte'
@@ -43,6 +44,9 @@
   // The stored balances are as of the last snapshot; everything on this page
   // shows them carried forward to today.
   const currentProfile = $derived(getCurrentProfile(storedProfile, today))
+  // Cash that could not cover what was paid since then is not shown as a
+  // figure: the page says "Missing funds" instead, and counts it as 0.
+  const cashShort = $derived(cashRunsShort(storedProfile, today))
 
   // Only stale once the balances predate today — a snapshot taken today needs
   // no projection and no nudge to update.
@@ -84,7 +88,12 @@
         {#if hasFinancialData}
           <div class="flex min-h-0 flex-1 flex-col gap-8 px-8 pb-8">
             <div class="flex flex-col gap-2">
-              {#if staleSince}
+              {#if staleSince && cashShort}
+                <MissingFundsAlert
+                  lastUpdated={staleSince}
+                  onQuickUpdate={() => (quickUpdateOpen = true)}
+                />
+              {:else if staleSince}
                 <StaleDataAlert
                   lastUpdated={staleSince}
                   onQuickUpdate={() => (quickUpdateOpen = true)}
@@ -92,7 +101,7 @@
               {/if}
 
               <div class="flex items-stretch gap-2">
-                <NetWorthCard profile={currentProfile} projectedFrom={staleSince} />
+                <NetWorthCard profile={currentProfile} projectedFrom={staleSince} {cashShort} />
 
                 <div class="flex min-w-0 flex-1 flex-col justify-center gap-2">
                   <SavingsRateCard profile={currentProfile} />
