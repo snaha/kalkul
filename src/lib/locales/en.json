@@ -759,7 +759,16 @@
       "other": "Other"
     },
     "currency": "Currency",
-    "notImplemented": "Not implemented yet"
+    "notImplemented": "Not implemented yet",
+    "unreadableData": {
+      "title": "Your saved data can't be read",
+      "description": "Kalkul found data saved in this browser that it cannot open. It may have been saved by a different version of Kalkul, or it may be damaged.",
+      "discardWarning": "Download it to keep a copy before you discard it. Discarding deletes it from this browser for good.",
+      "downloaded": "A copy has been downloaded. You can import it later into a version of Kalkul that can read it. You can now start over.",
+      "download": "Download data",
+      "discard": "Discard data",
+      "startOver": "Start over"
+    }
   },
   "theme": {
     "light": "Light",
@@ -833,6 +842,7 @@
     "outside_plan": "Must be within the projection ({start}–{end})",
     "start_after_plan": "Starts after the projection ends ({end})",
     "end_before_plan": "Ends before the projection starts ({start})",
+    "pay_off_before_start": "Pay-off is before the liability starts",
     "required_when_financed": "Required when asset is financed",
     "required_when_pay_off_at_specific_date": "Required when pay-off is at a specific date",
     "required_when_compound": "Required when interest type is compound",

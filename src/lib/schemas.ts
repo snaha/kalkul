@@ -11,7 +11,7 @@ export const frequencySchema = z.enum(['monthly', 'yearly', 'weekly'])
 // flow ("Repeat every 3 months"). Absent means every period.
 const repeatEverySchema = z.number().int().min(1).optional()
 
-export const cashFlowStartSchema = z.enum(['immediately', 'now', 'at_specific_date', 'when_age_is'])
+export const cashFlowStartSchema = z.enum(['immediately', 'at_specific_date', 'when_age_is'])
 
 export const cashFlowEndSchema = z.enum(['never', 'at_specific_date', 'when_age_is'])
 
@@ -222,7 +222,7 @@ function repairZeroMonths(item: unknown): void {
  * make `loadData()` fall back to the empty default profile and overwrite the
  * user's entire dataset on the next persist.
  *
- * Six repairs today. Data persisted before the same-year month-order rule
+ * Seven repairs today. Data persisted before the same-year month-order rule
  * existed may hold a cash flow whose start month is after its end month, which
  * `storedDataSchema` now rejects; the two months are swapped, so both
  * user-entered values survive and the flow spans the range the user visibly
@@ -232,7 +232,8 @@ function repairZeroMonths(item: unknown): void {
  * (`repairZeroMonths`). A transfer stored with an empty endpoint, from before
  * the schema required both (#305), is dropped. An entry fee's old payment type
  * becomes a percentage, and a property tax stored as a rate becomes the yearly
- * amount it came to. And a plan without a `base` gets its copy of financial
+ * amount it came to. A start of 'now', which moved with the calendar, starts
+ * with the projection. And a plan without a `base` gets its copy of financial
  * data (`materializePlans`).
  */
 export function repairStoredData(data: unknown, today = new Date()): unknown {
@@ -249,6 +250,18 @@ export function repairStoredData(data: unknown, today = new Date()): unknown {
     for (const key of PLAN_LIST_KEYS) {
       const items = owner[key]
       if (Array.isArray(items)) for (const item of items) repairZeroMonths(item)
+    }
+  }
+  // A start of 'now' was the month the projection ran in; it starts with the
+  // projection.
+  for (const owner of [...owners, ...owners.map((o) => (isRecord(o) ? o.base : undefined))]) {
+    if (!isRecord(owner)) continue
+    for (const key of PLAN_LIST_KEYS) {
+      const field = PLANNED_TIMING[key].start
+      const items = owner[key]
+      if (Array.isArray(items))
+        for (const item of items)
+          if (isRecord(item) && item[field] === 'now') item[field] = 'immediately'
     }
   }
   // The payment types an entry fee had before it became Fixed / Percentage
@@ -359,7 +372,7 @@ function stripPlannedTiming(
         return false
       }
       const flow = key === 'incomes' || key === 'expenses' || key === 'transfers'
-      if (item[start] !== undefined && item[start] !== 'now') {
+      if (item[start] !== undefined && item[start] !== 'immediately') {
         if (flow) item[start] = 'immediately'
         else delete item[start]
       }
@@ -634,7 +647,7 @@ export const interestTypeSchema = z.enum(['compound', 'simple'])
 export const compoundingFrequencySchema = z.enum(['daily', 'monthly', 'yearly'])
 
 // When a liability is settled. Absent (or 'at_term') amortizes it for its whole
-// term; 'at_specific_date' pays whatever is left in that year.
+// term; 'at_specific_date' pays whatever is left in that month.
 export const liabilityPayOffSchema = z.enum(['at_term', 'at_specific_date'])
 
 export const profileTangibleAssetSchema = z
@@ -734,13 +747,13 @@ export const profileLiabilitySchema = z
     remaining_term: z.number(),
     remaining_term_unit: remainingTermUnitSchema.optional(),
     // Planned timing. An absent start means the loan runs from the plan's first
-    // year (the pre-timing behaviour); a future start defers it until then.
+    // month; a later start defers it until its month.
     start: cashFlowStartSchema.optional(),
     start_year: z.number().optional(),
     start_month: z.number().optional(),
     start_age: z.number().optional(),
     // When the loan is settled. Absent/'at_term' amortizes for the whole term;
-    // 'at_specific_date' pays the remaining balance off in that year.
+    // 'at_specific_date' pays the remaining balance off in that month.
     pay_off: liabilityPayOffSchema.optional(),
     pay_off_year: z.number().optional(),
     pay_off_month: z.number().optional(),
@@ -1077,7 +1090,7 @@ export type PlanListKey = (typeof PLAN_LIST_KEYS)[number]
 
 /**
  * Per list, the fields that carry planned timing and the end value that means
- * no end. A profile item may only be running: start 'immediately' or 'now',
+ * no end. A profile item may only be running: start 'immediately',
  * end at `openEnd`, no dated fields, never one-time
  * (docs/product/projections.md). `profileSchema` checks it; `repairStoredData`
  * strips it from stored data.

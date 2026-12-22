@@ -247,7 +247,7 @@ function expense(amount: number, frequency: Expense['frequency']): Expense {
     amount,
     schedule: 'recurring',
     frequency,
-    start: 'now',
+    start: 'immediately',
     end: 'never',
     change_over_time: 'none',
   }
@@ -344,7 +344,7 @@ function income(amount: number, frequency: Income['frequency']): Income {
     amount,
     schedule: 'recurring',
     frequency,
-    start: 'now',
+    start: 'immediately',
     end: 'never',
     change_over_time: 'none',
   }

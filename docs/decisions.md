@@ -10,6 +10,233 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-21 An item added with "When projection starts" is bought in the first month
+
+**Context.** An investment or tangible asset a plan added itself with a start
+or purchase of "When projection starts" was held from the plan's first month
+without any cash leaving: a plan from January 2027 with 5,000 of cash that
+added an investment of 1,000 ended 2027 with 5,000 of cash and 1,000
+invested, money from nowhere. That contradicted the rule that an asset added
+in a projection is bought there.
+
+**Decision.** Such an item is bought with cash in the plan's first month, as a
+purchase dated that month is. When cash cannot pay for it the projection stops
+there. An imported item with the same start stays held at no cost, since it is
+in the balances the plan opens with.
+
+**Why.** A start the user did not date is the plan's first month, and an
+added item is a purchase. Treating it as already owned but missing from
+financial data was weighed; that is what a date before the plan's first month
+already expresses, and it would leave the default start conjuring money.
+Removing "When projection starts" from the asset dialogs was weighed too; it
+departs from Figma, where it is the default.
+
+## 2026-12-21 "Now" is not a stored start
+
+**Context.** A plan item could start "When projection starts" or "Now", the
+month the projection ran in, worked out each time the plan was opened. On the
+day an item was added the two were the same, since a new plan starts on the
+first of the next month. Afterwards "Now" moved: a plan from January 2027
+taking on 1,200 at 0% at 100 a month from "Now" owed 100 at the end of 2027
+when opened in February and 500 when opened in June. In a plan that had
+already started, an investment or asset added with "Now" was held from the
+first month without being paid for, though an asset added in a projection is
+bought there. Financial data could carry `now` too, meaning the same as
+`immediately`.
+
+**Decision.** `now` is no longer a start. "Now" stays in the Start and
+Purchase fields, as in Figma, and picking it stores the current month as a
+date; a start dated in the current month shows as "Now". A stored `now`
+becomes `immediately`, in financial data and in plans.
+
+**Why.** Every start is then a month that does not move, and an investment
+or asset added in a plan that has started is bought with cash. Dropping "Now"
+from the dialogs was weighed; it departs from Figma and the shortcut costs
+nothing once it is stored as a date. So was storing "Now" as a date and
+keeping `now` for items copied from financial data, which left two meanings
+for one value.
+
+## 2026-12-18 The dashboard says "Missing funds" when cash cannot cover what was paid
+
+**Context.** The dashboard carries the balances forward from the last record
+to today. When the expenses and installments of those days came to more than
+cash held, cash was shown as 0, with no sign that anything was wrong, while
+each loan was still paid down on its schedule. Keeping that had been drafted
+(an earlier draft of this record, not merged). The team took the case of 100,000 owed at 1,000 a month,
+expenses of 1,000 a month, no income and 2,500 of cash, opened three months
+later.
+
+**Decision.** The loan follows its schedule: 97,000 is owed. Cash has no
+figure. The Cash row of the net worth card reads "Missing funds", and an
+alert above the cards says cash cannot cover the expenses and installments
+since the last record, with the Quick update button; it takes the place of
+the "Last updated" notice and cannot be dismissed. Every other figure counts
+cash as 0, as before. A projection that cannot pay for a loan stops, as
+decided on 2026-12-04; the dashboard uses the same words for the same thing.
+
+**Why.** Consistency with a projection. A projection that cannot pay for a
+loan stops and says so (2026-12-04). The dashboard shows one day and cannot
+stop, so it shows the same error in place of a cash figure.
+
+**Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
+new entry that names this one.
+
+## 2026-12-18 Stored data the app cannot read is kept until the user decides
+
+**Context.** When the data in `kalkul-data` was not JSON or failed the
+schema, the app logged the error and opened empty, and its first save
+overwrote the only copy of the user's data (#99). Earlier drafts kept copies
+under extra storage keys, versioned the stored shape and salvaged valid
+records; that is more machinery than a pre-production app needs.
+
+**Decision.** The app keeps the unreadable text in memory and saves nothing
+while it holds it. A dialog that cannot be closed any other way offers two
+actions: download the text exactly as stored, or discard it, which deletes it
+from the browser and lets the app start over. Importing a backup, or another
+tab saving readable data, replaces it like any other data. When another tab
+saves text this one cannot read either, it holds that newer text instead, so
+the download and the discard act on what storage holds. Nothing is copied
+to another key and nothing is salvaged. A tab that already holds readable
+data ignores a save it cannot read and overwrites it with its own next save;
+that is left to data versioning (#14).
+
+**Why.** The user is the one who knows whether the data matters. Blocking
+saves is enough to make the loss impossible without a choice, and a download
+keeps the copy outside the browser, where storage limits and other tabs cannot
+reach it.
+
+## 2026-12-18 A dialog saves fields that belong together as one group
+
+**Context.** A dialog applied the fields it changed one by one (2026-10-19).
+When another tab or an MCP tool changed the same item meanwhile, fields that
+depend on each other came from both sides: a balance from one, an installment
+worked out for another, or a timing at a date with no year, which the schema
+rejects and the dialog failed to save without a word (#377).
+
+**Decision.** Fields that belong together are written as a group: a loan's
+terms (with a tangible asset's status, price and down payment), each timing
+with its year, month and age, a one-time item's year and month, and a fee with
+its type. When the dialog changed any field of a group, the whole group is taken from the
+dialog; a group it left alone keeps the change made elsewhere. This refines
+"2026-10-19 A dialog saves only the fields it changed".
+
+## 2026-12-17 Hovering an item in the left sidebar highlights its years on the chart
+
+**Context.** The left sidebar lists what a plan is made of and the chart shows
+what it adds up to, with nothing between them: to see when an expense runs or
+how much of the investments one fund is, the user opened the item or read the
+right sidebar a year at a time. #476 tried a highlight on hover as an
+experiment, first for cash flows and then for investments, tangible assets,
+loans and Cash.
+
+**Decision.** The highlight stays. Hovering an item keeps the colours of the
+years it is active in and fades the rest; a holding also keeps only its share
+of its category's bar, and a financed asset its loan's share of the
+liabilities. An investment, a tangible asset or a loan the plan opens with is
+active in the plan's first year, and what the plan opens with is decided by
+the projection's own rule for its opening balances, not worked out a second
+time. It is a mouse's hover only: no tap, no keyboard focus. The rule is in
+`docs/product/projections.md`, "The left sidebar lists what the plan is made
+of".
+
+**Why.** It answers "when" and "how much of this" without opening anything,
+and it reads the projection that is already drawn, so it can not disagree
+with the chart. Keyboard focus was left out because a dialog that closes
+returns focus to its row and would leave the highlight on; a tap was left out
+because a row that opens nothing, as on the Current projection, would never
+drop it.
+
+## 2026-12-10 A term ends in the month it runs out
+
+**Context.** A term that was not a whole number of periods ended with a last
+payment at the end of the period it ran into, with that whole period's
+interest, while a pay-off within that period was charged interest only to the
+end of the term. 1,000 at 12% simple, 120 a year, 18 months from January 2025:
+a pay-off in June, August or November 2026 paid 1,060, one in December or none
+at all 1,120.
+
+**Decision.** A loan ends in the month its term runs out, which settles what
+is left with the interest of the part period, as a pay-off does. In that
+example it pays 1,060 in June 2026 whatever the pay-off.
+
+**Why.** It follows the term the user typed. Running the loan to the end of
+the period, with interest by the months passed, was weighed.
+
+## 2026-12-10 Interest options not set are simple interest
+
+**Context.** A loan stored without an interest type compounds at its
+installment frequency, which for whole periods is the same as simple
+interest, so the dialog shows it as Simple and writes `simple` on save. The
+interest of a part period differs: 1,000 at 12%, 120 a year, paid off in June
+2025, paid 1,058.30 as stored and 1,060 once the dialog had been opened and
+saved with nothing changed.
+
+**Decision.** A loan without an interest type or a compounding frequency is
+simple interest in every respect, part periods included. One with a
+compounding frequency and no interest type, which is how the asset dialog
+stores compound interest, compounds in every respect.
+
+**Why.** One rule, and re-saving changes nothing. Keeping the type unset in
+the dialog was weighed.
+
+## 2026-12-09 Existing debt has no start
+
+**Context.** A loan copied from financial data could be given a future start
+in a plan. Until that month nothing was owed or paid, and since it is existing
+debt nothing was paid into cash when it began, so net worth was overstated by
+the whole balance in the years before (#458). The dialog for an imported
+liability has not offered Start since the local-override redesign
+(2026-11-13); a start already stored was still read. A tangible asset copied
+from financial data was in the same position: a purchase date stored on it
+(old data or an MCP tool) made the plan buy it again, and abandon it when the
+down payment was more than the cash, while its dialog hid Purchase and still
+refused to save it. So was an investment copied from financial data, with a
+stored start its dialog hid.
+
+**Decision.** Debt the user already carries, a liability whose id is in
+`base.liabilities`, is owed from the projection's first month. A start stored
+on the plan's copy of it is not read, does not stop the dialog saving, and is
+dropped when the dialog saves. The same holds for the purchase of a tangible
+asset whose id is in `base.tangible_assets`: it is owned, and its loan runs,
+from the projection's first month, and nothing leaves cash for it. Its sale
+date is still read. And for the start of an investment whose id is in
+`base.investments`: it is held from the projection's first month.
+
+**Why.** A start says when money is borrowed, and this money was borrowed
+before the plan began. A purchase says when an asset is bought, and an
+imported asset or investment was bought before the plan began. No dialog
+shows the field, so a stored value is one the user cannot see or change. Selling an
+imported asset is a change the plan makes, so its sale stays.
+
+## 2026-12-09 A loan follows its start and pay-off month
+
+**Context.** The projection has run month by month since 2026-11-25, and a
+purchase or sale has followed its month since then, its birthday month since
+2026-12-03. Loans were left out both times: a loan the plan takes on began in
+January of its start year and a pay-off settled in December, whatever month
+the dialog recorded. A loan from December paid twelve installments that year,
+and an interest-only loan paid off in January paid a year of interest first
+(#456).
+
+**Decision.** A loan the plan takes on begins in its start month: the month
+of its date or the birthday month of an age. A pay-off settles in its pay-off month, after that month's installment. A
+pay-off between two installments pays the interest of the part of the period
+that has run, a share of it on simple interest and compounded otherwise.
+Existing debt with a pay-off dated before the plan's first month is settled
+in the first month, and the dialog no longer accepts such a date. Nor does it
+accept a pay-off before a loan's own start month, which would mean the loan
+is never taken out.
+
+**Why.** The dialog asks for a month, so the projection uses it, as it does
+for every other dated item. With pay-offs in December only, a pay-off always
+fell on an installment; in any month, a yearly loan would otherwise be
+settled up to eleven months interest-free. Existing debt is in the balances
+the plan opens with, so it cannot be gone before the plan starts: dropping it
+unpaid overstated net worth by the whole balance, and settling it at the
+start is how a start before the plan is already read. Supersedes "a
+standalone loan timed by an age stays in January until its months are read"
+in the 2026-12-03 entry.
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried
