@@ -88,7 +88,8 @@ const plan = {
   end_date: '2030-01-01',
   inflation_rate: 0,
   ...data,
-  base: data,
+  // The boat is bought in the plan.
+  base: { ...data, tangible_assets: [] },
 } as Portfolio
 const projection = projectPlan(plan, profile).years
 
@@ -174,8 +175,8 @@ describe('activeYearsOfItem', () => {
       ],
       transfers: [],
     }
-    const base = snapshotFinancialData(later)
-    const buying = { ...plan, ...base, base } as Portfolio
+    const data = snapshotFinancialData(later)
+    const buying = { ...plan, ...data, base: { ...data, investments: [] } } as Portfolio
     const years = projectPlan(buying, later).years
     expect(years.map((y) => y.investments)).toEqual([0, 0, 0, 5000, 5000, 5000])
     expect([...activeYearsOfItem(years, 'bonds', openingHoldingIds(buying, later))]).toEqual([
@@ -233,8 +234,8 @@ describe('activeYearsOfItem', () => {
         },
       ],
     }
-    const base = snapshotFinancialData(financed)
-    const buying = { ...plan, ...base, base } as Portfolio
+    const data = snapshotFinancialData(financed)
+    const buying = { ...plan, ...data, base: { ...data, tangible_assets: [] } } as Portfolio
     const { years, error } = projectPlan(buying, financed)
     expect(error).toBeUndefined()
     expect([...activeYearsOfItem(years, 'flat', openingHoldingIds(buying, financed))]).toEqual([
@@ -336,8 +337,9 @@ describe('holdingShareOfItem', () => {
     ],
     transfers: [],
   }
-  const base = snapshotFinancialData(two)
-  const years = projectPlan({ ...plan, ...base, base } as Portfolio, two).years
+  const data = snapshotFinancialData(two)
+  const base = { ...data, tangible_assets: [] }
+  const years = projectPlan({ ...plan, ...data, base } as Portfolio, two).years
 
   it('gives an investment its part of the investments of each year', () => {
     const share = holdingShareOfItem(years, 'etf')

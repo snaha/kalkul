@@ -659,14 +659,18 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
   }
 }
 
-export function investmentToTemporal(investment: ProfileInvestment): CashFlowTemporal {
+export function investmentToTemporal(
+  investment: ProfileInvestment,
+  imported = false,
+): CashFlowTemporal {
   // An investment without timing behaves like one held from day one and never
-  // sold, which is what the engine did before planned timing existed.
+  // sold, which is what the engine did before planned timing existed. An
+  // imported investment is already held: a start on it is not read.
   return {
-    start: investment.start ?? 'immediately',
-    start_year: investment.start_year,
-    start_month: investment.start_month,
-    start_age: investment.start_age,
+    start: imported ? 'immediately' : (investment.start ?? 'immediately'),
+    start_year: imported ? undefined : investment.start_year,
+    start_month: imported ? undefined : investment.start_month,
+    start_age: imported ? undefined : investment.start_age,
     end: investment.exit ?? 'never',
     end_year: investment.exit_year,
     end_month: investment.exit_month,
@@ -675,14 +679,15 @@ export function investmentToTemporal(investment: ProfileInvestment): CashFlowTem
   }
 }
 
-function tangibleToTemporal(asset: ProfileTangibleAsset): CashFlowTemporal {
+function tangibleToTemporal(asset: ProfileTangibleAsset, imported: boolean): CashFlowTemporal {
   // Mirrors investmentToTemporal: an asset without timing is owned from day
   // one and never sold, which is what the engine did before planned timing.
+  // An imported asset is already owned: a purchase on it is not read.
   return {
-    start: asset.purchase ?? 'immediately',
-    start_year: asset.purchase_year,
-    start_month: asset.purchase_month,
-    start_age: asset.purchase_age,
+    start: imported ? 'immediately' : (asset.purchase ?? 'immediately'),
+    start_year: imported ? undefined : asset.purchase_year,
+    start_month: imported ? undefined : asset.purchase_month,
+    start_age: imported ? undefined : asset.purchase_age,
     end: asset.sale ?? 'never',
     end_year: asset.sale_year,
     end_month: asset.sale_month,
@@ -810,7 +815,7 @@ function assetWindowsOf(plan: Portfolio, birth: Birth | undefined): Map<string, 
     ...plan.investments.map((i): [string, PlannedWindow] => [
       i.id,
       plannedWindow(
-        investmentToTemporal(i),
+        investmentToTemporal(i, importedIds.has(i.id)),
         startYear,
         planStartsAt,
         birth,
@@ -819,7 +824,13 @@ function assetWindowsOf(plan: Portfolio, birth: Birth | undefined): Map<string, 
     ]),
     ...plan.tangible_assets.map((a): [string, PlannedWindow] => [
       a.id,
-      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth, !importedIds.has(a.id)),
+      plannedWindow(
+        tangibleToTemporal(a, importedIds.has(a.id)),
+        startYear,
+        planStartsAt,
+        birth,
+        !importedIds.has(a.id),
+      ),
     ]),
   ])
 }
@@ -833,10 +844,11 @@ function isHeldAtPlanStart(window: PlannedWindow | undefined, planStartsAt: numb
 }
 
 /**
- * The months a standalone loan runs in: from its planned start (the plan's
- * first month when unset or earlier) to its planned pay-off. A pay-off before
- * the start means the loan never runs, except for debt the plan was created
- * with, which is settled in its first month.
+ * The months a standalone loan runs in, up to its planned pay-off. Debt the
+ * plan was created with is owed from the plan's first month: a start on it is
+ * not read, and a pay-off before that month settles it there. A loan the plan
+ * takes on runs from its planned start (the plan's first month when unset or
+ * earlier), and never runs with a pay-off before it.
  */
 function standaloneLoanSpanOf(
   liability: ProfileLiability,
@@ -844,9 +856,10 @@ function standaloneLoanSpanOf(
   birth: Birth | undefined,
 ): { firstAt: number; settleAt: number | undefined; runs: boolean } {
   const planStartsAt = planStartsAtOf(plan)
-  const firstAt = Math.max(liabilityStartsAt(liability, birth) ?? planStartsAt, planStartsAt)
-  const payOffAt = liabilityPayOffAt(liability)
   const imported = plan.base.liabilities.some((l) => l.id === liability.id)
+  const plannedAt = imported ? undefined : liabilityStartsAt(liability, birth)
+  const firstAt = Math.max(plannedAt ?? planStartsAt, planStartsAt)
+  const payOffAt = liabilityPayOffAt(liability)
   const settleAt = payOffAt !== undefined && imported ? Math.max(payOffAt, firstAt) : payOffAt
   return { firstAt, settleAt, runs: settleAt === undefined || settleAt >= firstAt }
 }
@@ -1571,11 +1584,10 @@ function runPlanProjection(
     }
   })
   // The month each loan the plan takes on pays its principal into cash (#322):
-  // that is new money, whereas a liability the plan was created with is debt
-  // the user already carries, so that money is already in today's balances,
-  // however the plan has edited it since. A start before the plan pays in at
-  // plan start. A planned pay-off before that start means the schedule above
-  // never goes live, so nothing is borrowed either.
+  // that is new money, whereas the money of existing debt is already in
+  // today's balances. A start before the plan pays in at plan start. A planned
+  // pay-off before that start means the schedule above never goes live, so
+  // nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
   const runwaySettings = runwaySettingsOf(profile)
   const borrowedByMonth = new Map<number, Decimal>()

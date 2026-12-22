@@ -1,13 +1,17 @@
 import Decimal from 'decimal.js'
 
-import type {
-  CompoundingFrequency,
-  Frequency,
-  InterestType,
-  ProfileTangibleAsset,
-  RemainingTermUnit,
-  TangibleAssetStatus,
-  ValueOverTime,
+import { type PlanRange, timingWithinPlan } from '$lib/plan-range'
+import {
+  type CashFlowEnd,
+  type CashFlowStart,
+  type CompoundingFrequency,
+  type Frequency,
+  type InterestType,
+  type ProfileTangibleAsset,
+  type RemainingTermUnit,
+  type TangibleAssetStatus,
+  type ValueOverTime,
+  timingComplete,
 } from '$lib/schemas'
 
 const atLeastZero = (a: number, b: number): number =>
@@ -53,6 +57,62 @@ export function tangibleAssetComplete(asset: {
     (asset.outstanding_balance ?? 0) > 0 &&
     ((asset.installment_amount ?? 0) > 0 || (asset.remaining_term ?? 0) > 0)
   )
+}
+
+/** When an asset is bought and sold, as the plan's asset dialog holds it. */
+export interface TangibleAssetTiming {
+  purchase: CashFlowStart
+  purchase_year: number | undefined
+  purchase_month: number | undefined
+  purchase_age: number | undefined
+  sale: CashFlowEnd
+  sale_year: number | undefined
+  sale_month: number | undefined
+  sale_age: number | undefined
+}
+
+/**
+ * Whether the plan dialog may save the asset's purchase and sale: each date
+ * needs its year and month, a purchase has to fall by the plan's last year and
+ * a sale cannot be before the plan. An imported asset is already owned: a
+ * purchase left on it is not checked.
+ */
+export function tangibleAssetTimingValid(
+  range: PlanRange,
+  f: TangibleAssetTiming,
+  imported = false,
+): boolean {
+  const purchaseValid =
+    imported ||
+    (timingComplete(f.purchase, f.purchase_year, f.purchase_month, f.purchase_age) &&
+      timingWithinPlan(range, 'start', f.purchase, f.purchase_year, f.purchase_age))
+  return (
+    purchaseValid &&
+    timingComplete(f.sale, f.sale_year, f.sale_month, f.sale_age) &&
+    timingWithinPlan(range, 'end', f.sale, f.sale_year, f.sale_age)
+  )
+}
+
+type PurchaseTiming = Pick<
+  TangibleAssetTiming,
+  'purchase' | 'purchase_year' | 'purchase_month' | 'purchase_age'
+>
+
+/**
+ * The purchase fields a saved asset stores: none for an imported asset or for
+ * 'immediately', which the engine reads from an absent purchase.
+ */
+export function storedPurchase(
+  f: PurchaseTiming,
+  imported: boolean,
+): Partial<Pick<ProfileTangibleAsset, keyof PurchaseTiming>> {
+  if (imported || f.purchase === 'immediately') return {}
+  return {
+    purchase: f.purchase,
+    purchase_year: f.purchase === 'at_specific_date' ? f.purchase_year : undefined,
+    purchase_month: f.purchase === 'at_specific_date' ? f.purchase_month : undefined,
+    purchase_age: f.purchase === 'when_age_is' ? f.purchase_age : undefined,
+  }
 }
 
 /** Editable shape of a tangible asset on the financial-data card. */
