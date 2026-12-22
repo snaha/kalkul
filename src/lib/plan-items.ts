@@ -77,6 +77,8 @@ const FIELD_GROUPS: readonly (readonly string[])[] = [
   timing('sale'),
   timing('pay_off'),
   ['transaction_year', 'transaction_month'],
+  ['entry_fee', 'entry_fee_type'],
+  ['exit_fee', 'exit_fee_type'],
 ]
 
 /**
@@ -85,7 +87,7 @@ const FIELD_GROUPS: readonly (readonly string[])[] = [
  * differs from it are applied onto the item as stored now, so a change made
  * meanwhile elsewhere (another tab, an MCP tool) to a field the dialog left
  * alone is kept. Fields that belong together (`FIELD_GROUPS`: a loan's terms,
- * a timing and its year, month and age) are written as a group: when the
+ * a timing and its year, month and age, a fee and its type) are written as a group: when the
  * dialog changed any of them, all of them are taken from `edited`, so the
  * item never mixes a group from both sides. That also writes a field the
  * dialog merely normalises (a legacy term in months shown in years) with the

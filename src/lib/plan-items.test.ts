@@ -206,6 +206,16 @@ describe('saveEditedPlanItem', () => {
       expect(plan.investments).toEqual([{ ...opened, ...start, ...exit }])
     })
 
+    it.each(['entry_fee', 'exit_fee'] as const)('takes %s with its type', (fee) => {
+      const opened: ProfileInvestment = { ...inv('i1'), [fee]: 500, [`${fee}_type`]: 'fixed' }
+      const plan = makePlan({
+        investments: [{ ...opened, [fee]: 5, [`${fee}_type`]: 'percentage' }],
+      })
+      const edited: ProfileInvestment = { ...opened, [fee]: 600 }
+      saveEditedPlanItem('investments', edited, opened, plan)
+      expect(plan.investments).toEqual([edited])
+    })
+
     it("takes a one-time item's year and month together", () => {
       const opened: Expense = {
         id: 'e1',

@@ -20,8 +20,8 @@ rejects and the dialog failed to save without a word (#377).
 
 **Decision.** Fields that belong together are written as a group: a loan's
 terms (with a tangible asset's status, price and down payment), each timing
-with its year, month and age, and a one-time item's year and month. When the
-dialog changed any field of a group, the whole group is taken from the
+with its year, month and age, a one-time item's year and month, and a fee with
+its type. When the dialog changed any field of a group, the whole group is taken from the
 dialog; a group it left alone keeps the change made elsewhere. This refines
 "2026-10-19 A dialog saves only the fields it changed".
 
