@@ -10,6 +10,32 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-18 A yearly installment falls on the loan's anniversary
+
+**Context.** A projection paid a yearly installment in every twelfth month a
+loan ran, so a loan taken on in January paid that December. The dashboard
+counted whole years from the day the balances were last recorded, so every
+Quick update restarted the year. Moving both to 1 January had been drafted
+(#533 and an earlier draft of this record; neither merged). The team decided on the date a lender uses.
+
+**Decision.** A yearly installment falls on the anniversary of the loan, in a
+projection and on the dashboard alike. A loan a projection takes on counts
+from its start month, the loan of an asset it buys from the purchase month,
+and its first installment is a year later. Debt the user already carries
+counts from a Loan start, a year and a month on the loan in financial data,
+asked for while the installment frequency is Yearly. It is a date of the
+contract, not planned timing, so "Financial data carries no planned timing"
+stands. Without it such a loan keeps the earlier dates: the twelfth month
+from a projection's start, and a year after the last record on the
+dashboard. Monthly and weekly installments do not change.
+
+**Why.** The dashboard and a projection have to pay a yearly installment at
+the same time, and they did not. Of the dates both can use, the team chose
+the loan's anniversary.
+
+**Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
+new entry that names this one.
+
 ## 2026-12-04 The projection stops at its first error
 
 **Context.** A plan that could not pay for something skipped it and carried
