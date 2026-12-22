@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { type ListEditor, createListEditor } from './list-editor.svelte'
+import { loanAnchors, rederiveLoanPair } from './loan-pair'
 import type { Profile, ProfileInvestment, ProfileLiability, ProfileTangibleAsset } from './schemas'
 import storageKeys from './storage-keys'
 import { appStore } from './stores/app.svelte'
@@ -779,5 +780,88 @@ describe('createListEditor over appStore', () => {
     settle()
     expect(appStore.profile.investments?.[0]).toMatchObject({ name: 'Renamed', balance: grown })
     cleanup()
+  })
+
+  describe('with edited loans', () => {
+    type LoanUI = ProfileLiability & { editing: boolean; derivedFrom: 'amount' | 'term' }
+
+    function editLoans() {
+      let editor!: ListEditor<LoanUI>
+      const cleanup = $effect.root(() => {
+        editor = createListEditor<ProfileLiability, LoanUI>({
+          load: () => appStore.profile.liabilities,
+          toUI: (l) => ({ ...l, editing: false, derivedFrom: 'term' }),
+          makeBlank: () => ({ ...liability, editing: true, derivedFrom: 'term' }),
+          copyName: (name) => name,
+          hasValue: () => true,
+          toStored: ({ editing: _editing, derivedFrom: _derivedFrom, ...l }) => l,
+          persist: (liabilities, ui) => appStore.updateProfile({ liabilities }, loanAnchors(ui)),
+          onChange: (listener) => appStore.onDataChange(listener),
+        })
+      })
+      flushSync()
+      const change = (index: number, fields: Partial<LoanUI>) => {
+        Object.assign(editor.items[index], fields)
+        rederiveLoanPair(editor.items[index], editor.items[index].derivedFrom)
+        flushSync()
+        vi.advanceTimersByTime(300)
+        flushSync()
+      }
+      return { editor, change, cleanup }
+    }
+
+    const two: ProfileLiability = {
+      ...liability,
+      outstanding_balance: 2000,
+      installment_amount: 500,
+    }
+
+    it('stores and shows 600 a year for 3 years when 2,000 becomes 1,800', () => {
+      store({ liabilities: [two] })
+      const { editor, change, cleanup } = editLoans()
+      change(0, { outstanding_balance: 1800 })
+      const expected = { outstanding_balance: 1800, installment_amount: 600, remaining_term: 3 }
+      expect(appStore.profile.liabilities?.[0]).toMatchObject(expected)
+      expect(editor.items[0]).toMatchObject(expected)
+      cleanup()
+    })
+
+    it('records the balances of today when only the term is typed', () => {
+      store({ liabilities: [two] })
+      const { change, cleanup } = editLoans()
+      change(0, { remaining_term: 5 })
+      expect(appStore.profile.liabilities?.[0]).toMatchObject({
+        outstanding_balance: 1500,
+        installment_amount: 300,
+        remaining_term: 5,
+      })
+      expect(appStore.profile.snapshots?.at(-1)?.date).toBe('2026-02-01')
+      cleanup()
+    })
+
+    it('keeps a term derived back to the stored number', () => {
+      store({ liabilities: [two] })
+      const { change, cleanup } = editLoans()
+      // 1,500 at 375 a year takes 4 years, the term as stored.
+      change(0, { installment_amount: 375, derivedFrom: 'amount' })
+      expect(appStore.profile.liabilities?.[0]).toMatchObject({
+        outstanding_balance: 1500,
+        installment_amount: 375,
+        remaining_term: 4,
+      })
+      cleanup()
+    })
+
+    it('keeps the installment of the other loans', () => {
+      store({ liabilities: [two, { ...two, id: 'm', installment_amount: 450 }] })
+      const { change, cleanup } = editLoans()
+      change(0, { outstanding_balance: 1800 })
+      expect(appStore.profile.liabilities?.[1]).toMatchObject({
+        outstanding_balance: 1550,
+        installment_amount: 450,
+        remaining_term: 3,
+      })
+      cleanup()
+    })
   })
 })

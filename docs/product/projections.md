@@ -113,6 +113,32 @@ dialog offers no Start, and a start stored on the plan's copy of it is not
 read. Saving the dialog drops such a start (`storedLiabilityStart` in
 `src/lib/liability-form.ts`).
 
+### A loan has one installment for its whole remaining duration
+
+The Financial data forms keep a loan's Installment amount and Remaining term in
+agreement on what is owed: one follows from the other. This holds for a
+liability and for the loan of a financed asset.
+
+- Editing a loan after installments fell due since the last record works from
+  the loan as it stands today, with those installments off its balance and its
+  term.
+- Editing the balance, the rate or the frequency keeps the remaining term, and
+  so the payoff date. The installment is derived from it.
+- A typed installment applies to the whole remaining loan. The term is derived
+  from it, also when the balance, rate or frequency is edited afterwards on the
+  same visit to the page.
+- A typed term is counted from today and is not shortened by the installments
+  already due. The installment is derived from it.
+- Such an edit records the balances as of today, even when it changed no
+  balance.
+- A loan the user did not edit keeps its installment.
+
+A loan of 2,000 at 0%, repaid at 500 a year with 4 years left, has had one
+installment fall due since the last record. Changing the balance to 1,800
+stores 600 a year for 3 years. Typing an installment of 750 instead stores
+1,500 owed for 2 years, and typing a term of 5 years stores 1,500 at 300 a
+year.
+
 ### A change to a loan is a pay-off and a new loan
 
 A loan has one rate, one installment and one term. Nothing changes them from a
@@ -1015,6 +1041,21 @@ rather than papering over it.
 
 ## Open questions
 
+- A typed installment that does not divide the loan leaves part of an
+  installment over: 1,000 at 0% and 300 a year is a term of 3.33 years. The
+  dashboard rounds that to three installments, so the last one is 400. A
+  projection pays 300 three times and 100 when the term ends. Whether the
+  remainder is a smaller extra payment on the dashboard too is not decided.
+- A loan whose term has run out by today has no term to derive an installment
+  from. Giving it a new balance stores the installment of the term as last
+  recorded beside a term of 0. Whether the form asks for a term is not
+  decided.
+- Retyping the remaining term as last recorded reads as not touching it, so
+  the installments already due still come off it. Whether it is the user's
+  word on the term is not decided.
+- An AI client's `update_profile` stores a loan's installment and term as
+  given, agreeing or not. Whether it should derive one from the other is not
+  decided.
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
@@ -1167,6 +1208,9 @@ rather than papering over it.
   short. The dashboard's alert is
   `src/routes/(app)/missing-funds-alert.svelte`, and the Cash row is in
   `src/routes/(app)/net-worth-card.svelte`.
+- `withEditedLoansSettled` in `src/lib/edited-loans.ts` brings an edited loan
+  to today when financial data is saved; `rederiveLoanPair` in
+  `src/lib/loan-pair.ts` derives one of installment and term from the other.
 - `simulateLiability` in `src/lib/plan-projection.ts` runs a loan from its
   start month to its pay-off month; `liabilityTimingValid` in
   `src/lib/liability-form.ts` is what the plan's liability dialog accepts.

@@ -4,7 +4,9 @@ import {
   getCurrentProfile,
   withBalancesCarriedForward,
 } from '$lib/current-values'
+import { withEditedLoansSettled } from '$lib/edited-loans'
 import { hasAnyFinancialData } from '$lib/financial-totals'
+import type { LoanPairAnchor } from '$lib/loan-pair'
 import {
   type Portfolio,
   type Profile,
@@ -305,11 +307,17 @@ function withAppStore() {
     updates: Partial<Profile>,
     history: HistoryMode,
     entered?: ExplicitBalances,
+    loanAnchors?: Record<string, LoanPairAnchor>,
   ): void {
     const today = new Date()
     const todayDate = toDateOnlyString(today)
     const stored = profile.toJSON()
-    const next = { ...stored, ...updates }
+    const { profile: next, loanIds } = withEditedLoansSettled(
+      stored,
+      { ...stored, ...updates },
+      today,
+      loanAnchors,
+    )
 
     // The History page hands over a profile whose snapshots it has already
     // settled, balances re-baselined and all. Nothing to record, and nothing to
@@ -322,15 +330,21 @@ function withAppStore() {
 
     // Asked against the stored balances, which the latest snapshot matches by
     // construction — so the only differences it can see are the ones `updates`
-    // introduces.
-    const recording = shouldRecordSnapshot(stored, next, todayDate, history === 'confirm')
+    // introduces. A settled loan states its figures as of today, so it records
+    // even at an unchanged balance.
+    const recording = shouldRecordSnapshot(
+      stored,
+      next,
+      todayDate,
+      history === 'confirm' || loanIds.size > 0,
+    )
 
     // Recording re-dates the baseline the dashboard projects from, so balances
     // the edit left alone have to reach today before that happens. An edit that
     // records nothing keeps the old baseline, and so has to keep the stored
     // balances matching it.
     const validated = profileSchema.parse(
-      recording ? withBalancesCarriedForward(stored, next, today, entered) : next,
+      recording ? withBalancesCarriedForward(stored, next, today, { ...entered, loanIds }) : next,
     )
 
     const captured = captureSnapshot(validated, todayDate)
@@ -475,8 +489,13 @@ function withAppStore() {
 
     // --- Profile ---
 
-    updateProfile(updates: Partial<Profile>) {
-      writeProfile(updates, 'auto')
+    /**
+     * `loanAnchors` says, by loan id, which of Installment amount and Remaining
+     * term a form's user last edited; an edited loan is settled as of today
+     * with it (`withEditedLoansSettled`).
+     */
+    updateProfile(updates: Partial<Profile>, loanAnchors?: Record<string, LoanPairAnchor>) {
+      writeProfile(updates, 'auto', undefined, loanAnchors)
     },
 
     /**

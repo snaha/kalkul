@@ -32,8 +32,11 @@ export interface ListEditorConfig<TStored extends { id: string }, TUI extends Li
    * save would wipe the fields that live in the plan dialogs.
    */
   toStored: (item: TUI, stored: TStored | undefined) => TStored
-  /** Persist the mapped items — usually a single appStore.updateProfile call. */
-  persist: (items: TStored[]) => void
+  /**
+   * Persist the mapped items — usually a single appStore.updateProfile call.
+   * `ui` holds the same items in their UI shape.
+   */
+  persist: (items: TStored[], ui: TUI[]) => void
   /**
    * Whether an empty list opens with one blank card (default true). Off for
    * lists most people have nothing to put in, so the page doesn't imply one.
@@ -143,7 +146,7 @@ export function createListEditor<TStored extends { id: string }, TUI extends Lis
     const sent = persisted.map(toStored)
     try {
       saving = true
-      config.persist(sent)
+      config.persist(sent, persisted)
       takeStored(sent)
       errors = {}
       return true

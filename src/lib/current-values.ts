@@ -427,6 +427,8 @@ function fieldIndex<T extends { id: string }>(
 export interface ExplicitBalances {
   cash?: boolean
   investmentIds?: ReadonlySet<string>
+  /** Liabilities and financed assets whose balance and term are as of today. */
+  loanIds?: ReadonlySet<string>
 }
 
 /**
@@ -499,8 +501,8 @@ export function withBalancesCarriedForward(
           explicit.investmentIds?.has(investment.id),
         ) ?? investment.balance,
     })),
-    // Loans are never confirmed in Quick update — they amortize on their own
-    // terms, so they always arrive here carried forward by the fresh clock.
+    // Loans are never confirmed in Quick update; one edited in financial data
+    // arrives settled as of today (`withEditedLoansSettled`).
     liabilities: next.liabilities?.map((liability) => ({
       ...liability,
       outstanding_balance:
@@ -508,12 +510,14 @@ export function withBalancesCarriedForward(
           liability.outstanding_balance,
           index.storedLiabilities.get(liability.id),
           index.currentLiabilities.get(liability.id),
+          explicit.loanIds?.has(liability.id),
         ) ?? liability.outstanding_balance,
       remaining_term:
         carried(
           liability.remaining_term,
           index.storedLiabilityTerms.get(liability.id),
           index.currentLiabilityTerms.get(liability.id),
+          explicit.loanIds?.has(liability.id),
         ) ?? liability.remaining_term,
     })),
     tangible_assets: next.tangible_assets?.map((asset) => ({
@@ -522,11 +526,13 @@ export function withBalancesCarriedForward(
         asset.outstanding_balance,
         index.storedAssets.get(asset.id),
         index.currentAssets.get(asset.id),
+        explicit.loanIds?.has(asset.id),
       ),
       remaining_term: carried(
         asset.remaining_term,
         index.storedAssetTerms.get(asset.id),
         index.currentAssetTerms.get(asset.id),
+        explicit.loanIds?.has(asset.id),
       ),
     })),
   }

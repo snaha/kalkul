@@ -10,6 +10,24 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-22 A loan has one installment for its whole remaining duration
+
+**Context.** Editing a loan in financial data derived its installment from the
+term as last recorded, and saving then took the installments already due off
+the term. A loan of 2,000 at 500 a year for 4 years, one installment in,
+changed to 1,800 was stored at 450 a year for 3 years, which leaves 900 for
+the last payment.
+
+**Decision.** An installment amount changes for the full duration of the loan,
+never partway. An edited loan is worked out as it stands today: a new balance,
+rate or frequency keeps the payoff date and derives the installment (600 in
+the example), a typed installment derives the term, and a typed term is
+counted from today.
+
+**Why.** The app should not allow an installment that changes in the middle of
+a loan. Keeping the installment and leaving the rest to the last payment was
+the alternative.
+
 ## 2026-12-21 An item added with "When projection starts" is bought in the first month
 
 **Context.** An investment or tangible asset a plan added itself with a start

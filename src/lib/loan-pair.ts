@@ -51,3 +51,10 @@ export function rederiveLoanPair(loan: LoanPairFields, anchor: LoanPairAnchor): 
     if (years !== undefined) loan.remaining_term = round2(years * perYear)
   }
 }
+
+/** The anchor of each loan in a form's list, by id. */
+export function loanAnchors(
+  loans: readonly { id: string; derivedFrom: LoanPairAnchor }[],
+): Record<string, LoanPairAnchor> {
+  return Object.fromEntries(loans.map((loan) => [loan.id, loan.derivedFrom]))
+}

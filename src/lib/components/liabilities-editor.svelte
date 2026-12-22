@@ -15,7 +15,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
   import { createListEditor } from '$lib/list-editor.svelte'
-  import { rederiveLoanPair } from '$lib/loan-pair'
+  import { loanAnchors, rederiveLoanPair } from '$lib/loan-pair'
   import type {
     CompoundingFrequency,
     Frequency,
@@ -114,10 +114,7 @@
     // re-deriving it here unchecked the box (and dropped the step from the
     // flow) the moment a seeded card was collapsed without a value.
     onChange: (listener) => appStore.onDataChange(listener),
-    persist: (data) =>
-      appStore.updateProfile({
-        liabilities: data,
-      }),
+    persist: (data, ui) => appStore.updateProfile({ liabilities: data }, loanAnchors(ui)),
   })
   onDestroy(editor.flushSave)
 
