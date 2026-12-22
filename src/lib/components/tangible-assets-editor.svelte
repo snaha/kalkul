@@ -18,7 +18,7 @@
   import { Label } from '$lib/components/ui/label'
   import { createListEditor } from '$lib/list-editor.svelte'
   import { enterBalance, keepUntouchedLoans } from '$lib/loan-balance'
-  import { rederiveLoanPair } from '$lib/loan-pair'
+  import { openingAnchor, rederiveLoanPair } from '$lib/loan-pair'
   import type { ProfileTangibleAsset } from '$lib/schemas'
   import {
     getFrequencyItems,
@@ -64,7 +64,7 @@
         // a stored 0 is the same as unset.
         showAdvanced: (a.value_rate ?? 0) > 0 || (a.property_tax ?? 0) > 0,
         editing: false,
-        derivedFrom: 'term',
+        derivedFrom: openingAnchor(a),
       }
       // An asset saved with a term but no installment would otherwise be paid
       // as one lump in its last period; give it the installment on open.
@@ -197,7 +197,8 @@
                     items={frequencyItems}
                     onValueChange={(v) => {
                       asset.installment_frequency = v
-                      rederiveLoanPair(asset, asset.derivedFrom)
+                      // Another frequency keeps the end of the loan.
+                      rederiveLoanPair(asset, 'term')
                     }}
                   />
                 </div>

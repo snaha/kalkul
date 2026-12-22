@@ -10,6 +10,21 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-22 A recorded loan keeps its installment
+
+**Context.** On a loan card in Financial data, a new balance or rate kept the
+remaining term and recalculated the installment. 2,000 repaid at 500 a year,
+corrected to 1,800, became 450 a year.
+
+**Decision.** The installment stays. The number of installments follows, to the
+nearest whole one, and the last payment is a bit smaller or larger: 1,800 is
+500, 500, 500 and 300. A new rate when a fixation ends and an extra repayment
+stay a pay-off and a new loan (2026-12-18). Loans in a projection keep their
+term when their balance changes, as before.
+
+**Why.** The installment is what the contract says and what leaves the bank
+account each month. Copying a balance from a statement does not change it.
+
 ## 2026-12-22 A recorded loan counts from its own date, and a snapshot never changes it
 
 **Context.** A loan's balance and term were read as of the newest snapshot, so

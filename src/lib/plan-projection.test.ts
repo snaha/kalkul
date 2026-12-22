@@ -686,6 +686,27 @@ describe('projectPlan', () => {
     expect(result[1].cash).toBeCloseTo(2000 - 1000, 6)
   })
 
+  it('reads a term rounded to two decimals as its whole installments', () => {
+    // 0.17 years is two monthly installments: 400 in November, 600 in December.
+    const liabilities: ProfileLiability[] = [
+      {
+        id: 'l1',
+        name: 'Loan',
+        outstanding_balance: 1000,
+        installment_frequency: 'monthly',
+        annual_rate: 0,
+        installment_amount: 400,
+        remaining_term: 0.17,
+      },
+    ]
+    const result = project(
+      makePlan({ start_date: '2025-11-01', end_date: '2027-01-01' }),
+      makeProfile({ liabilities, cash_amount: 2000 }),
+    )
+    expect(result[0].liabilities).toBe(0)
+    expect(result[0].cash).toBe(1000)
+  })
+
   it('clears an under-amortizing liability via a balloon on the final installment', () => {
     // Installment of 200 leaves 200 unpaid after 4 yearly installments at 0%
     // (1000 - 4*200 = 200). The final installment must balloon up to clear it.
