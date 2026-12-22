@@ -24,6 +24,14 @@ function round2(value: number): number {
 }
 
 /**
+ * The term a form field holds, as the schema stores it: a term is positive,
+ * and an empty or zero field means the loan has none.
+ */
+export function enteredTerm(value: number | undefined): number | undefined {
+  return value !== undefined && value > 0 ? value : undefined
+}
+
+/**
  * Installment amount ⇄ Term. The side the user last edited is the
  * anchor; the other follows from the principal, rate and frequency, so changing
  * any of those re-derives the counterpart instead of leaving it stale. Writes
@@ -47,7 +55,7 @@ export function rederiveLoanPair(loan: LoanPairFields, anchor: LoanPairAnchor): 
   } else {
     const amount = loan.installment_amount ?? 0
     if (amount <= 0) return
-    const years = termYearsForLoan({ ...terms, remaining_term: 0, installment_amount: amount })
+    const years = termYearsForLoan({ ...terms, installment_amount: amount })
     if (years !== undefined) loan.remaining_term = round2(years * perYear)
   }
 }

@@ -34,6 +34,16 @@ export const tangibleAssetStatusSchema = z.enum(['fully_owned', 'financed'])
 // stored data stays valid without a migration.
 export const remainingTermUnitSchema = z.enum(['years', 'months'])
 
+// How long a loan still runs, in `remaining_term_unit`. Absent means the loan
+// has no scheduled end (docs/product/projections.md); a term is never 0.
+const loanTermSchema = z
+  .number()
+  .positive()
+  .optional()
+  .describe(
+    'How long the loan still runs, in remaining_term_unit. Left out for a loan with no scheduled end, which is paid until nothing is owed; never 0.',
+  )
+
 export const planStartTypeSchema = z.enum(['now', 'at_specific_date'])
 
 export const planEndTypeSchema = z.enum(['when_age_is', 'at_specific_date'])
@@ -215,6 +225,20 @@ function repairZeroMonths(item: unknown): void {
   }
 }
 
+/** Drops a loan term stored as 0 or less: `loanTermSchema` accepts a positive term or none. */
+function repairLoanTerms(owner: unknown): void {
+  if (!isRecord(owner)) return
+  for (const key of ['liabilities', 'tangible_assets']) {
+    const loans = owner[key]
+    if (!Array.isArray(loans)) continue
+    for (const loan of loans) {
+      if (!isRecord(loan)) continue
+      const term = loan.remaining_term
+      if (typeof term === 'number' && !(term > 0)) delete loan.remaining_term
+    }
+  }
+}
+
 /**
  * Brings raw parsed JSON up to what the schema and the app now expect, in
  * place, before validation. Run at every ingest point (a localStorage read, a
@@ -222,7 +246,7 @@ function repairZeroMonths(item: unknown): void {
  * make `loadData()` fall back to the empty default profile and overwrite the
  * user's entire dataset on the next persist.
  *
- * Seven repairs today. Data persisted before the same-year month-order rule
+ * Eight repairs today. Data persisted before the same-year month-order rule
  * existed may hold a cash flow whose start month is after its end month, which
  * `storedDataSchema` now rejects; the two months are swapped, so both
  * user-entered values survive and the flow spans the range the user visibly
@@ -233,8 +257,9 @@ function repairZeroMonths(item: unknown): void {
  * the schema required both (#305), is dropped. An entry fee's old payment type
  * becomes a percentage, and a property tax stored as a rate becomes the yearly
  * amount it came to. A start of 'now', which moved with the calendar, starts
- * with the projection. And a plan without a `base` gets its copy of financial
- * data (`materializePlans`).
+ * with the projection. A plan without a `base` gets its copy of financial data
+ * (`materializePlans`). And a loan term stored as 0 is dropped
+ * (`repairLoanTerms`).
  */
 export function repairStoredData(data: unknown, today = new Date()): unknown {
   if (!isRecord(data)) return data
@@ -251,6 +276,10 @@ export function repairStoredData(data: unknown, today = new Date()): unknown {
       const items = owner[key]
       if (Array.isArray(items)) for (const item of items) repairZeroMonths(item)
     }
+    // A plan's base and every snapshot hold loans as well.
+    repairLoanTerms(owner)
+    repairLoanTerms(owner.base)
+    if (Array.isArray(owner.snapshots)) owner.snapshots.forEach(repairLoanTerms)
   }
   // A start of 'now' was the month the projection ran in; it starts with the
   // projection.
@@ -679,7 +708,7 @@ export const profileTangibleAssetSchema = z
     installment_frequency: frequencySchema.optional(),
     annual_rate: z.number().optional(),
     installment_amount: z.number().optional(),
-    remaining_term: z.number().optional(),
+    remaining_term: loanTermSchema,
     remaining_term_unit: remainingTermUnitSchema.optional(),
     // Advanced options for the financing, which is simulated as a synthetic
     // liability. Defaults preserve the existing behaviour when omitted:
@@ -749,12 +778,6 @@ export const profileTangibleAssetSchema = z
           path: ['installment_amount'],
           message: get(_)('validation.required_when_financed'),
         })
-      if (obj.remaining_term === undefined)
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['remaining_term'],
-          message: get(_)('validation.required_when_financed'),
-        })
     }
   })
 
@@ -766,7 +789,7 @@ export const profileLiabilitySchema = z
     installment_frequency: frequencySchema,
     annual_rate: z.number(),
     installment_amount: z.number(),
-    remaining_term: z.number(),
+    remaining_term: loanTermSchema,
     remaining_term_unit: remainingTermUnitSchema.optional(),
     // Planned timing. An absent start means the loan runs from the plan's first
     // month; a later start defers it until its month.
@@ -871,7 +894,7 @@ export const snapshotSchema = z.object({
         id: z.string(),
         value: z.number().optional(),
         outstanding_balance: z.number().optional(),
-        remaining_term: z.number().optional(),
+        remaining_term: loanTermSchema,
         remaining_term_unit: remainingTermUnitSchema.optional(),
       }),
     )
@@ -881,7 +904,7 @@ export const snapshotSchema = z.object({
       z.object({
         id: z.string(),
         outstanding_balance: z.number(),
-        remaining_term: z.number().optional(),
+        remaining_term: loanTermSchema,
         remaining_term_unit: remainingTermUnitSchema.optional(),
       }),
     )

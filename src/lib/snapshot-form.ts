@@ -58,6 +58,20 @@ export interface SnapshotSection {
   recordsEveryField?: boolean
 }
 
+type DebtTerm = Pick<SnapshotField, 'remaining_term' | 'remaining_term_unit'>
+
+/**
+ * The term a debt field carries: the one recorded beside the debt, which may be
+ * none, or the loan's own where `entry` records nothing owed.
+ */
+function debtTerm(
+  entry: (DebtTerm & { outstanding_balance?: number }) | undefined,
+  loan: DebtTerm,
+): DebtTerm {
+  const { remaining_term, remaining_term_unit } = entry?.outstanding_balance ? entry : loan
+  return { remaining_term, remaining_term_unit }
+}
+
 /**
  * The dialog's fields for editing `source` on `date`, one per figure the
  * snapshot can record.
@@ -169,8 +183,7 @@ export function buildSnapshotSections(
         itemId: asset.id,
         label: asset.name,
         kind: 'debt',
-        remaining_term: entry?.remaining_term,
-        remaining_term_unit: entry?.remaining_term_unit,
+        ...debtTerm(entry, asset),
         value: entry?.outstanding_balance ?? 0,
       },
     ]
@@ -215,8 +228,7 @@ export function buildSnapshotSections(
           itemId: liability.id,
           label: liability.name,
           kind: 'debt',
-          remaining_term: entry?.remaining_term,
-          remaining_term_unit: entry?.remaining_term_unit,
+          ...debtTerm(entry, liability),
           value: entry?.outstanding_balance ?? 0,
         }
       }),
@@ -283,8 +295,7 @@ export function snapshotFromFields(
   const figureOf = (field: SnapshotField) => (field.unknown ? edits[field.key] : valueOf(field))
 
   // The dialog edits no loan terms — the design draws none — so each debt is
-  // written back with the term its field carried, which is the one recorded
-  // beside the figure it opened at. Dropping it would restart the loan's clock
+  // written back with the term its field carried (`debtTerm`). Dropping it would restart the loan's clock
   // the next time the profile is re-baselined onto this snapshot.
   const tangibleFields = fieldsOf('tangible_assets')
   const tangible = tangibleFields

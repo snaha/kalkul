@@ -2,7 +2,12 @@ import { describe, expect, test } from 'vitest'
 
 import { getCurrentProfile } from '$lib/current-values'
 import type { Profile, Snapshot } from '$lib/schemas'
-import { captureSnapshot, resolveSnapshots, withSavedSnapshot } from '$lib/snapshots'
+import {
+  captureSnapshot,
+  resolveSnapshots,
+  withDeletedSnapshot,
+  withSavedSnapshot,
+} from '$lib/snapshots'
 import { parseDateOnly } from '$lib/utils'
 
 import {
@@ -867,6 +872,42 @@ describe('buildSnapshotSections on a date the snapshot does not record', () => {
     expect(saved.tangible_assets).toEqual(estimate.tangible_assets)
     expect(estimate.liabilities?.[0].remaining_term).toBeLessThan(2)
   })
+
+  test('estimates a loan from a snapshot recorded before it had a term', () => {
+    // 5,000 at 50 a month with no term on 2023-01-01; a three-year term was
+    // added by 2026-06-01. 37 installments fell due by 2026-03-01.
+    const history: Profile = {
+      name: 'T',
+      email: 't@example.com',
+      cash_amount: 0,
+      liabilities: [
+        {
+          id: 'l1',
+          name: 'Loan',
+          outstanding_balance: 2_950,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 50,
+          remaining_term: 3,
+        },
+      ],
+      snapshots: [
+        {
+          date: '2023-01-01',
+          cash_amount: 0,
+          liabilities: [{ id: 'l1', outstanding_balance: 5_000 }],
+        },
+        {
+          date: '2026-06-01',
+          cash_amount: 0,
+          liabilities: [{ id: 'l1', outstanding_balance: 2_950, remaining_term: 3 }],
+        },
+      ],
+    }
+    expect(seedSnapshotOn(history, '2026-03-01').liabilities).toEqual([
+      { id: 'l1', outstanding_balance: 3_150 },
+    ])
+  })
 })
 
 describe('openingDate', () => {
@@ -1088,5 +1129,107 @@ describe('unknown asset values in the snapshot dialog', () => {
     expect(saved.tangible_assets).toEqual([
       { id: 't2', value: 180_000, outstanding_balance: 79_000, remaining_term: 19.8 },
     ])
+  })
+})
+
+describe('the term of a debt typed on a date that did not record it', () => {
+  const loan = {
+    id: 'l1',
+    name: 'Loan',
+    outstanding_balance: 6_000,
+    installment_frequency: 'monthly' as const,
+    annual_rate: 0,
+    installment_amount: 200,
+    remaining_term: 30,
+    remaining_term_unit: 'months' as const,
+  }
+  const flat = {
+    id: 't1',
+    name: 'Flat',
+    value: 50_000,
+    status: 'financed' as const,
+    outstanding_balance: 6_000,
+    installment_frequency: 'monthly' as const,
+    annual_rate: 0,
+    installment_amount: 200,
+    remaining_term: 30,
+    remaining_term_unit: 'months' as const,
+  }
+  const debt = { outstanding_balance: 6_000, remaining_term: 30 }
+  const unit = { remaining_term_unit: 'months' as const }
+  /** The flat was owned outright and the loan did not exist on 2023-01-01. */
+  const profileWith = (liabilities: Snapshot['liabilities']): Profile => ({
+    name: 'T',
+    email: 't@example.com',
+    cash_amount: 0,
+    liabilities: [loan],
+    tangible_assets: [flat],
+    snapshots: [
+      {
+        date: '2023-01-01',
+        cash_amount: 0,
+        liabilities,
+        tangible_assets: [{ id: 't1', value: 50_000 }],
+      },
+      {
+        date: '2026-06-01',
+        cash_amount: 0,
+        liabilities: [{ id: 'l1', ...debt, ...unit }],
+        tangible_assets: [{ id: 't1', value: 50_000, ...debt, ...unit }],
+      },
+    ],
+  })
+  const typed = { 'liabilities:l1': 8_000, 'tangible_assets:t1:debt': 9_000 }
+
+  const savedOn = (profile: Profile, date: string) => {
+    const figures = seedSnapshotOn(profile, date)
+    return snapshotFromFields(figures, buildSnapshotSections(profile, figures, date), typed, date)
+  }
+
+  test("a new snapshot records the loan's own term", () => {
+    const saved = savedOn(profileWith([]), '2025-06-01')
+    expect(saved.liabilities?.[0]).toMatchObject({
+      outstanding_balance: 8_000,
+      remaining_term: 30,
+      remaining_term_unit: 'months',
+    })
+    expect(saved.tangible_assets?.[0]).toMatchObject({
+      outstanding_balance: 9_000,
+      remaining_term: 30,
+      remaining_term_unit: 'months',
+    })
+  })
+
+  test("a debt recorded as 0 takes the loan's own term once a figure is typed", () => {
+    const saved = savedOn(profileWith([{ id: 'l1', outstanding_balance: 0 }]), '2025-06-01')
+    expect(saved.liabilities?.[0]).toMatchObject({ outstanding_balance: 8_000, remaining_term: 30 })
+  })
+
+  test("an edited snapshot records the loan's own term", () => {
+    const profile = profileWith([])
+    const source = profile.snapshots![0]
+    const sections = buildSnapshotSections(profile, source, source.date, source.date)
+    const saved = snapshotWithEdits(source, sections, typed)
+    expect(saved.liabilities?.[0]).toMatchObject({ outstanding_balance: 8_000, remaining_term: 30 })
+  })
+
+  test('the loan keeps its term when the newest snapshot is deleted', () => {
+    const profile = profileWith([])
+    const saved = withSavedSnapshot(profile, savedOn(profile, '2025-06-01'))
+    const rewound = withDeletedSnapshot(saved, '2026-06-01')
+    expect(rewound.liabilities?.[0]).toMatchObject({
+      outstanding_balance: 8_000,
+      remaining_term: 30,
+    })
+    expect(rewound.tangible_assets?.[0]).toMatchObject({
+      outstanding_balance: 9_000,
+      remaining_term: 30,
+    })
+  })
+
+  test('a debt recorded without a term keeps none', () => {
+    const saved = savedOn(profileWith([{ id: 'l1', outstanding_balance: 9_500 }]), '2025-06-01')
+    expect(saved.liabilities?.[0].outstanding_balance).toBe(8_000)
+    expect(saved.liabilities?.[0].remaining_term).toBeUndefined()
   })
 })
