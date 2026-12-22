@@ -447,8 +447,12 @@ describe('profileAtSnapshot', () => {
     const at = profileAtSnapshot(PROFILE, snapshot)
     expect(at.cash_amount).toBe(15_000)
     expect(at.investments).toEqual(PROFILE.investments)
-    expect(at.tangible_assets).toEqual(PROFILE.tangible_assets)
-    expect(at.liabilities).toEqual(PROFILE.liabilities)
+    // Its loans are from the snapshot's date.
+    const dated = <T extends object>(loan: T) => ({ ...loan, balance_date: '2026-04-27' })
+    expect(at.tangible_assets).toEqual(
+      PROFILE.tangible_assets?.map((a) => (a.status === 'financed' ? dated(a) : a)),
+    )
+    expect(at.liabilities).toEqual(PROFILE.liabilities?.map(dated))
     expect(at.incomes).toEqual(PROFILE.incomes)
     expect(at.expenses).toEqual(PROFILE.expenses)
   })
@@ -688,34 +692,6 @@ describe('withDeletedSnapshot', () => {
     expect(getNetWorth(deleted)).toBe(snapshotNetWorth(newest ?? JAN))
   })
 
-  test('restores a recorded term in the unit it was recorded in', () => {
-    // JAN recorded the car loan's three years; the loan has been restated in
-    // months since. Rewinding restores the recorded figure — three years, not
-    // three months, which would settle the loan on a balloon payment.
-    const inYears: Profile = {
-      ...PROFILE,
-      liabilities: PROFILE.liabilities?.map((l) => ({
-        ...l,
-        remaining_term_unit: 'years' as const,
-      })),
-    }
-    const inMonths: Profile = {
-      ...PROFILE,
-      liabilities: PROFILE.liabilities?.map((l) => ({
-        ...l,
-        remaining_term: 30,
-        remaining_term_unit: 'months' as const,
-      })),
-    }
-    const jan = captureSnapshot(inYears, '2026-01-01')
-    const jun = captureSnapshot(inMonths, '2026-06-01')
-    const deleted = withDeletedSnapshot({ ...inMonths, snapshots: [jan, jun] }, '2026-06-01')
-    expect(deleted.liabilities?.[0]).toMatchObject({
-      remaining_term: 3,
-      remaining_term_unit: 'years',
-    })
-  })
-
   test('leaves the profile alone when the last snapshot goes', () => {
     const only: Profile = { ...PROFILE, snapshots: [JUN] }
     const deleted = withDeletedSnapshot(only, '2026-06-01')
@@ -723,51 +699,21 @@ describe('withDeletedSnapshot', () => {
     expect(deleted.cash_amount).toBe(PROFILE.cash_amount)
   })
 
-  test("drops a financed asset's debt when the older snapshot recorded none", () => {
-    // The house was fully owned when JAN was taken and financed since.
-    // Rewinding onto JAN restores that state: keeping today's mortgage against
-    // January's value would leave the profile disagreeing with the very
-    // snapshot it was just re-baselined onto, so the dashboard would report a
-    // net worth the History chart never plots. Financing fields left on the
-    // item are harmless — the schema only requires them while it is financed.
-    const ownedOutright = PROFILE.tangible_assets?.map((a) =>
-      a.id === 't2' ? { ...a, status: 'fully_owned' as const, outstanding_balance: undefined } : a,
-    )
-    const jan = captureSnapshot({ ...PROFILE, tangible_assets: ownedOutright }, '2026-01-01')
-    const deleted = withDeletedSnapshot({ ...PROFILE, snapshots: [jan, JUN] }, '2026-06-01')
-    const house = deleted.tangible_assets?.find((a) => a.id === 't2')
-    expect(house?.status).toBe('fully_owned')
-    expect(house?.outstanding_balance).toBeUndefined()
-    // Which leaves the profile matching its newest snapshot again.
-    expect(getNetWorth(deleted)).toBe(snapshotNetWorth(jan))
-  })
-
-  test('keeps a recorded debt on an asset paid off and cleared since', () => {
-    // The mirror case: the house was financed when JAN was taken and has been
-    // paid off since, which the financial-data form records by clearing every
-    // financing field. Rewinding onto JAN has to restore the debt — and leave
-    // behind a profile the schema accepts, which requires terms on a financed
-    // asset. With nothing on the profile to restore them from, the least it can
-    // say is no interest and no installment.
-    const paidOff: Profile = {
-      ...PROFILE,
-      tangible_assets: [
-        { id: 't1', name: 'Car', value: 20_000, status: 'fully_owned' },
-        { id: 't2', name: 'House', value: 170_000, status: 'fully_owned' },
-      ],
+  test.each([
+    ['financed since', PROFILE.tangible_assets![1], undefined],
+    [
+      'paid off since',
+      { id: 't2', name: 'House', value: 170_000, status: 'fully_owned' as const },
+      80_000,
+    ],
+  ])('takes the value but not the debt of an asset %s', (_, house, debt) => {
+    const jan = {
+      ...JAN,
+      tangible_assets: [{ id: 't2', value: 150_000, outstanding_balance: debt }],
     }
-    const jun = captureSnapshot(paidOff, '2026-06-01')
-    const deleted = withDeletedSnapshot({ ...paidOff, snapshots: [JAN, jun] }, '2026-06-01')
-    expect(deleted.tangible_assets?.[1]).toMatchObject({
-      status: 'financed',
-      outstanding_balance: 80_000,
-      installment_frequency: 'monthly',
-      annual_rate: 0,
-      installment_amount: 0,
-      remaining_term: 20,
-    })
-    expect(profileSchema.safeParse(deleted).success).toBe(true)
-    expect(getNetWorth(deleted)).toBe(snapshotNetWorth(JAN))
+    const profile: Profile = { ...PROFILE, tangible_assets: [house], snapshots: [jan, JUN] }
+    const deleted = withDeletedSnapshot(profile, '2026-06-01')
+    expect(deleted.tangible_assets).toEqual([{ ...house, value: 150_000 }])
   })
 })
 

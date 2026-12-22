@@ -2,6 +2,7 @@ import Decimal from 'decimal.js'
 
 import { DECIMAL_0, daysBetween } from '$lib/@snaha/kalkul-maths'
 import type { ExplicitBalances } from '$lib/current-values'
+import { type LoanItem, loanOn } from '$lib/loan-balance'
 import {
   type Expense,
   type Income,
@@ -42,11 +43,7 @@ export function snapshotBalances(profile: Profile): SnapshotBalances {
     liabilities: (profile.liabilities ?? []).map((l) => ({
       id: l.id,
       outstanding_balance: l.outstanding_balance,
-      // The term is recorded next to the balance because it moves with it:
-      // every installment that comes off the balance comes off the term too.
-      // A balance restored without its term would restart the loan's clock and
-      // walk the payoff date into the future. The unit goes with the term — the
-      // number means nothing without it.
+      // The term left on the date, for estimating the loan on a later one.
       remaining_term: l.remaining_term,
       remaining_term_unit: l.remaining_term_unit,
     })),
@@ -55,7 +52,7 @@ export function snapshotBalances(profile: Profile): SnapshotBalances {
 
 /**
  * Point-in-time record of a user's finances: every balance that makes up net
- * worth on the date — what the profile held that day — plus the recurring cash
+ * worth, as `profile` holds it, plus the recurring cash
  * flows that were running on it.
  */
 export function captureSnapshot(profile: Profile, date: string): Snapshot {
@@ -311,6 +308,71 @@ export function latestSnapshot(snapshots: Snapshot[] | undefined): Snapshot | un
 }
 
 /**
+ * The profile with every loan as it stands on `date`. A loan without a date of
+ * its own counts from the newest snapshot's.
+ */
+export function withLoansOn(profile: Profile, date: string): Profile {
+  const recordedOn = latestSnapshot(profile.snapshots)?.date
+  return {
+    ...profile,
+    liabilities: profile.liabilities?.map((loan) => loanOn(loan, date, recordedOn)),
+    tangible_assets: profile.tangible_assets?.map((asset) => loanOn(asset, date, recordedOn)),
+  }
+}
+
+/**
+ * The profile with its loans as of the newest snapshot's date, the date the
+ * rest of its balances are from. The profile as it is when it has no snapshot.
+ */
+export function asLastRecorded(profile: Profile): Profile {
+  const recordedOn = latestSnapshot(profile.snapshots)?.date
+  return recordedOn ? withLoansOn(profile, recordedOn) : profile
+}
+
+/**
+ * `next` with a date on every loan. A loan that states none keeps the stored
+ * one's while its balance is the stored one, and otherwise takes `enteredOn`.
+ */
+export function withLoansDated(stored: Profile, next: Profile, enteredOn: string): Profile {
+  const recordedOn = latestSnapshot(stored.snapshots)?.date
+  const dated = <L extends LoanItem>(before: L[] | undefined, loans: L[] | undefined) => {
+    const storedById = byId(before)
+    return loans?.map((loan) => {
+      if (loan.balance_date || loan.outstanding_balance === undefined) return loan
+      const old = storedById.get(loan.id)
+      const kept =
+        old?.outstanding_balance === loan.outstanding_balance
+          ? (old.balance_date ?? recordedOn)
+          : undefined
+      return { ...loan, balance_date: kept ?? enteredOn }
+    })
+  }
+  return {
+    ...next,
+    liabilities: dated(stored.liabilities, next.liabilities),
+    tangible_assets: dated(stored.tangible_assets, next.tangible_assets),
+  }
+}
+
+/**
+ * `baseline`, the newest snapshot, with the debt of every loan the profile
+ * still holds at the loan's own balance, for telling an edit of a loan from a
+ * debt that History records differently.
+ */
+export function withOwnDebts(baseline: Snapshot, stored: Profile): Snapshot {
+  const own = snapshotBalances(stored)
+  const assets = byId(own.tangible_assets)
+  return {
+    ...baseline,
+    tangible_assets: baseline.tangible_assets?.map((entry) => {
+      const held = assets.get(entry.id)
+      return held ? { ...entry, outstanding_balance: held.outstanding_balance } : entry
+    }),
+    liabilities: withMissingEntries(own.liabilities, baseline.liabilities),
+  }
+}
+
+/**
  * Whether two recorded sections hold the same entries. Matched by id rather
  * than by position: reordering a profile's list — a drag, an import, a future
  * refactor — moves no money, so it must not read as a change and re-date the
@@ -342,9 +404,7 @@ function sameEntries<T extends { id: string }>(
  * reason still captures the flows as they stand; what they must not do is
  * trigger one. The corollary is that the newest snapshot's flows can lag the
  * profile's, which is why re-baselining (`withSnapshotValues`) leaves the
- * profile's flows alone. Loan terms are left out for the same reason, but a
- * term changed on its own is written into the newest snapshot instead
- * (`withLatestTermsRecorded`): unlike a flow, re-baselining restores it.
+ * profile's flows alone. Loan terms are left out for the same reason.
  *
  * Compared field by field rather than by serialized shape: only
  * `captureSnapshot` emits the canonical form, while the schema makes every
@@ -407,14 +467,7 @@ type SnapshotTangibleAsset = NonNullable<Snapshot['tangible_assets']>[number]
 type SnapshotLiability = NonNullable<Snapshot['liabilities']>[number]
 type SnapshotCashFlow = NonNullable<Snapshot['incomes']>[number]
 
-/**
- * One profile item wearing the figures a snapshot recorded for it.
- *
- * Shared by `profileAtSnapshot`, which reports a past date, and
- * `withSnapshotValues`, which re-baselines the profile onto a snapshot: the two
- * ask the same question of an entry — "what did this item look like then?" — so
- * they answer it with the same code and cannot drift apart.
- */
+/** One profile item wearing the figures a snapshot recorded for it. */
 const withRecordedBalance = (
   item: ProfileInvestment,
   entry: SnapshotInvestment,
@@ -445,6 +498,7 @@ const recordedTerm = (entry: LoanTerm) =>
 const withRecordedValue = (
   item: ProfileTangibleAsset,
   entry: SnapshotTangibleAsset,
+  date: string,
 ): ProfileTangibleAsset => {
   // The recorded debt decides the status. An asset paid off since has to keep
   // counting its debt on a date it still owed; one financed since must not
@@ -461,6 +515,7 @@ const withRecordedValue = (
     value,
     status: 'financed',
     outstanding_balance: entry.outstanding_balance,
+    balance_date: date,
     // The terms are descriptive and stay on the profile — unless the asset has
     // been paid off since, which the financial-data form records by clearing
     // them. The schema requires terms on a financed asset, so the blanks are
@@ -472,10 +527,15 @@ const withRecordedValue = (
   }
 }
 
-const withRecordedDebt = (item: ProfileLiability, entry: SnapshotLiability): ProfileLiability => ({
+const withRecordedDebt = (
+  item: ProfileLiability,
+  entry: SnapshotLiability,
+  date: string,
+): ProfileLiability => ({
   ...item,
   ...recordedTerm(entry),
   outstanding_balance: entry.outstanding_balance,
+  balance_date: date,
 })
 
 const withRecordedAmount = (item: CashFlow, entry: SnapshotCashFlow): CashFlow => ({
@@ -553,10 +613,18 @@ export function profileAtSnapshot(profile: Profile, snapshot: Snapshot): Profile
       ),
     ),
     tangible_assets: (snapshot.tangible_assets ?? []).map((entry) =>
-      withRecordedValue(assets.get(entry.id) ?? { id: entry.id, ...MISSING_ASSET }, entry),
+      withRecordedValue(
+        assets.get(entry.id) ?? { id: entry.id, ...MISSING_ASSET },
+        entry,
+        snapshot.date,
+      ),
     ),
     liabilities: (snapshot.liabilities ?? []).map((entry) =>
-      withRecordedDebt(liabilities.get(entry.id) ?? { id: entry.id, ...MISSING_LIABILITY }, entry),
+      withRecordedDebt(
+        liabilities.get(entry.id) ?? { id: entry.id, ...MISSING_LIABILITY },
+        entry,
+        snapshot.date,
+      ),
     ),
     incomes: flowsOf('incomes'),
     expenses: flowsOf('expenses'),
@@ -564,8 +632,10 @@ export function profileAtSnapshot(profile: Profile, snapshot: Snapshot): Profile
 }
 
 /**
- * The profile re-baselined onto a snapshot: every balance the snapshot records
- * replaces the profile's, and every item it does not record is left alone.
+ * The profile re-baselined onto a snapshot: cash, every investment balance and
+ * every asset value the snapshot records replaces the profile's, and every item
+ * it does not record is left alone. Loans are left alone too: they follow their
+ * own schedule from their own date.
  *
  * Deliberately not `profileAtSnapshot`, which drops items the snapshot has no
  * entry for. That is right for reporting a past date, but wrong here: an
@@ -598,8 +668,10 @@ function withSnapshotValues(profile: Profile, snapshot: Snapshot): Profile {
     ...profile,
     cash_amount: snapshot.cash_amount ?? profile.cash_amount,
     investments: overlay(profile.investments, snapshot.investments, withRecordedBalance),
-    tangible_assets: overlay(profile.tangible_assets, snapshot.tangible_assets, withRecordedValue),
-    liabilities: overlay(profile.liabilities, snapshot.liabilities, withRecordedDebt),
+    tangible_assets: overlay(profile.tangible_assets, snapshot.tangible_assets, (item, entry) => ({
+      ...item,
+      value: entry.value ?? item.value,
+    })),
   }
 }
 
@@ -633,8 +705,8 @@ function withUnrecordedHoldings(snapshot: Snapshot, profile: Profile): Snapshot 
 
 /**
  * Attaches a new history to the profile, keeping the invariant the rest of the
- * app relies on: the profile holds the balances as they stood on its most
- * recent snapshot's date. `getCurrentProfile` projects forward from exactly
+ * app relies on: the profile holds every balance but its loans' as it stood on
+ * its most recent snapshot's date. `getCurrentProfile` projects forward from exactly
  * that pair, so a history whose newest entry disagrees with the profile would
  * show the dashboard compounding a value the user has already replaced.
  *
@@ -661,7 +733,10 @@ function withHistory(profile: Profile, snapshots: Snapshot[]): Profile {
   )
   return {
     ...rebased,
-    snapshots: upsertSnapshot(snapshots, withUnrecordedHoldings(latest, rebased)),
+    snapshots: upsertSnapshot(
+      snapshots,
+      withUnrecordedHoldings(latest, withLoansOn(rebased, latest.date)),
+    ),
   }
 }
 
@@ -717,47 +792,6 @@ export function canDeleteSnapshot(profile: Profile, date: string): boolean {
   const snapshots = profile.snapshots ?? []
   const onlyOne = snapshots.length === 1 && snapshots[0].date === date
   return !onlyOne || !hasAnyBalance(snapshotBalances(profile))
-}
-
-/**
- * The profile with its newest snapshot stating the loan terms the profile does.
- *
- * The profile holds its figures as of that snapshot's date, terms included:
- * `getCurrentProfile` amortizes every loan from there on the profile's own
- * term. A term changed since — a refinance, a correction, a restatement in
- * months — moves no balance, so it records no snapshot, and the snapshot would
- * go on stating the old term. Every History-page save re-baselines the profile
- * onto the newest snapshot, so each would silently put that old term back, and
- * so would a rewind onto the snapshot once a newer one is deleted.
- */
-export function withLatestTermsRecorded(profile: Profile): Profile {
-  const latest = latestSnapshot(profile.snapshots)
-  if (!latest) return profile
-  const assets = byId(profile.tangible_assets)
-  const liabilities = byId(profile.liabilities)
-  const withTermOf = <E extends { id: string }>(entry: E, loan: LoanTerm | undefined): E =>
-    loan
-      ? {
-          ...entry,
-          remaining_term: loan.remaining_term,
-          remaining_term_unit: loan.remaining_term_unit,
-        }
-      : entry
-
-  return {
-    ...profile,
-    snapshots: upsertSnapshot(profile.snapshots, {
-      ...latest,
-      tangible_assets: latest.tangible_assets?.map((entry) => {
-        const asset = assets.get(entry.id)
-        return withTermOf(
-          entry,
-          asset?.status === 'financed' && recordsDebt(entry) ? asset : undefined,
-        )
-      }),
-      liabilities: latest.liabilities?.map((entry) => withTermOf(entry, liabilities.get(entry.id))),
-    }),
-  }
 }
 
 /**

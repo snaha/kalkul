@@ -10,19 +10,55 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
-## 2026-12-22 Cash pays a yearly installment on its anniversary
+## 2026-12-22 A yearly loan with a Loan start is paid in that month, whatever day its balance is from
 
-**Context.** Carrying balances from the last record to today took a yearly
-loan's debt down on its anniversary, while cash was charged the installment as
-a daily rate. The two disagreed for most of the year, and a Current projection
-starting on the anniversary paid part of the installment twice.
+**Context.** Two dates could place a yearly installment on the dashboard: the
+Loan start (2026-12-18) and the "Balance as of" date a loan counts from. A
+balance copied from a statement in March says nothing about a loan that is paid
+each May.
 
-**Decision.** For a yearly loan with a Loan start, cash pays each installment
-on the day the debt falls, the last one with whatever is left. Any other loan
-keeps the daily rate until #374 and #529 are settled.
+**Decision.** Installments fall on the first day of the Loan start month. The
+balance date only says which of them the balance already has paid. Without a
+Loan start they fall on the anniversary of the balance date.
 
-**Why.** Its due dates are known, so both sides can use them. Raised in the
-review of #550.
+**Why.** The Loan start is the contract's date and the projection already counts
+from it, so both show the same payment in the same month.
+
+## 2026-12-22 Today's cash pays exactly what each loan's schedule paid
+
+**Context.** Carried forward from the last record to today, a loan's debt came
+down by the installments that fell due, the last one with whatever was left,
+while cash was charged the installments as a daily rate. A last payment of
+1,000,000 cleared the debt without leaving cash, so net worth rose by it, and a
+loan that was repaid kept costing cash (#374).
+
+**Decision.** Cash pays the payments each loan's schedule made since the
+record, each on its day and the last one in full, for liabilities and financed
+assets alike. The Current projection leaves an installment due on its start to
+its first month. A yearly loan whose term ends between two installments is
+settled on that day.
+
+**Why.** Money that pays a debt has to come from somewhere. The cost is that
+cash steps down on installment days instead of a little every day.
+
+## 2026-12-22 A recorded loan counts from its own date, and a snapshot never changes it
+
+**Context.** A loan's balance and term were read as of the newest snapshot, so
+whatever moved the snapshot moved the loan. Each Quick update restarted the
+loan's month: 12,000 repaid at 1,000 a month still owed 12,000 after 200 days
+of confirming only cash every 20 days. And a debt edited in the newest
+snapshot replaced the loan's balance while its installment and term stayed, so
+the difference landed in the last payment with interest on it.
+
+**Decision.** A loan in financial data has a "Balance as of" date beside its
+balance. What is owed on any other day is worked out from there: installments
+fall due on that day of each month, on its anniversary for a yearly loan and
+every seven days for a weekly one. A snapshot records what was owed on its
+date. Saving, editing or deleting one never changes a loan. A newer balance
+from a statement is entered on the loan in Financial data.
+
+**Why.** A loan follows its contract, not the days its owner opens the app. The
+cost is that a debt corrected in a snapshot corrects History only.
 
 ## 2026-12-21 Everything on a yearly loan counts from its anniversary
 

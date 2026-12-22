@@ -684,6 +684,28 @@ function refinePayOff(
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pay_off_month'], message: message() })
 }
 
+// Whether a shape-valid `YYYY-MM-DD` string names an existing calendar day:
+// `Date.UTC` rolls out-of-range components over (month 13 → January), so the
+// date is real exactly when the round-trip leaves every component unchanged.
+function isRealCalendarDate(dateOnly: string): boolean {
+  const [year, month, day] = dateOnly.split('-').map(Number)
+  const parsed = new Date(Date.UTC(year, month - 1, day))
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  )
+}
+
+const dateOnlySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isRealCalendarDate)
+
+// The day a loan's `outstanding_balance` and `remaining_term` are from. Only
+// financial data reads it: a plan's loans stand as of the plan's start.
+const balanceDateSchema = dateOnlySchema.optional()
+
 export const profileTangibleAssetSchema = z
   .object({
     id: z.string(),
@@ -691,6 +713,7 @@ export const profileTangibleAssetSchema = z
     value: z.number(),
     status: tangibleAssetStatusSchema,
     outstanding_balance: z.number().optional(),
+    balance_date: balanceDateSchema,
     // Cash paid at purchase, carried only inside a projection: the plan dialog
     // asks for it and keeps the balance owed at the price less this. Financial
     // data knows only the balance owed; `profileSchema` rejects it there.
@@ -786,6 +809,7 @@ export const profileLiabilitySchema = z
     id: z.string(),
     name: z.string(),
     outstanding_balance: z.number(),
+    balance_date: balanceDateSchema,
     installment_frequency: frequencySchema,
     annual_rate: z.number(),
     installment_amount: z.number(),
@@ -836,23 +860,11 @@ export const profileLiabilitySchema = z
 
 // --- Snapshots ---
 
-// Whether a shape-valid `YYYY-MM-DD` string names an existing calendar day:
-// `Date.UTC` rolls out-of-range components over (month 13 → January), so the
-// date is real exactly when the round-trip leaves every component unchanged.
-function isRealCalendarDate(dateOnly: string): boolean {
-  const [year, month, day] = dateOnly.split('-').map(Number)
-  const parsed = new Date(Date.UTC(year, month - 1, day))
-  return (
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === month - 1 &&
-    parsed.getUTCDate() === day
-  )
-}
-
 // A point-in-time record of a user's finances: every balance that makes up net
 // worth, plus the recurring cash flows that were running on the date. The
 // profile itself holds the figures as they stood on the most recent snapshot's
-// date; the dashboard projects them forward to today for display. Snapshots are
+// date, except its loans, which carry their own (`balance_date`); the dashboard
+// projects them forward to today for display. Snapshots are
 // what the History chart plots, what the History page's table lists, and what
 // Quick update diffs "today" against.
 //
@@ -876,10 +888,7 @@ export const snapshotSchema = z.object({
   // The components must also form a real calendar date — a shape-valid
   // `2026-13-40` would sort past December and roll into another month when
   // parsed, silently shifting history.
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .refine(isRealCalendarDate),
+  date: dateOnlySchema,
   // A missing `cash_amount`, an investment entry with no `balance`, or a
   // tangible asset entry with no `value`, records an unknown figure:
   // `resolveSnapshots` in `snapshots.ts` calculates it on read. An investment

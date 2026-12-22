@@ -6899,7 +6899,7 @@ describe('a yearly installment falls on the loan anniversary', () => {
   const paidIn = (years: { totalInstallments: number }[]) => years.map((y) => y.totalInstallments)
 
   it('counts the part period of a pay-off from the last anniversary', () => {
-    // docs/product/projections.md, worked example 40.
+    // docs/product/projections.md, worked example 42.
     // Taken out in September: a pay-off in January 2025, the plan's first
     // month, owes September to January, four months. One in September 2025
     // pays that month's installment and the 1,000.

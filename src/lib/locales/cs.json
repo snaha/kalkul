@@ -601,6 +601,7 @@
         "liabilitiesDescription": "Finanční závazky — půjčky a dluhy nenavázané na hmotné aktivum."
       },
       "common": {
+        "balanceDate": "Zůstatek ke dni",
         "amount": "Částka",
         "repeatEvery": "Opakovat jednou za",
         "repeatUnit": "Jednotka",

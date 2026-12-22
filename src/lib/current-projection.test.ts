@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { projectPlan } from '$lib/plan-projection'
-import type { Profile } from '$lib/schemas'
+import type { Profile, ProfileLiability } from '$lib/schemas'
 
 import { CURRENT_PROJECTION_ID, buildCurrentProjectionPlan } from './current-projection'
 
@@ -74,6 +74,46 @@ describe('buildCurrentProjectionPlan', () => {
     expect(error).toBeUndefined()
     expect(years[0].liabilities).toBe(750)
     expect(years[0].cash).toBe(4_750)
+  })
+
+  const loan: ProfileLiability = {
+    id: 'l1',
+    name: 'Loan',
+    outstanding_balance: 12_000,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 1_000,
+    remaining_term: 12,
+    remaining_term_unit: 'months',
+    balance_date: '2026-05-01',
+  }
+
+  test('leaves the installment due on its start to the first month', () => {
+    // It starts on 1 July. 1 June is paid before it, 1 July in its first month.
+    const recorded: Profile = {
+      ...profile,
+      cash_amount: 5_000,
+      liabilities: [loan],
+      snapshots: [{ date: '2026-05-10', cash_amount: 5_000 }],
+    }
+    const plan = buildCurrentProjectionPlan(recorded, TODAY)
+    expect(plan.cash_amount).toBe(4_000)
+    expect(plan.liabilities[0]).toMatchObject({ outstanding_balance: 11_000, remaining_term: 11 })
+    expect(plan.base.liabilities).toEqual(plan.liabilities)
+  })
+
+  test('opens the same when the balances are recorded on its start', () => {
+    // The record of 1 July already has that day's installment paid.
+    const recorded: Profile = {
+      ...profile,
+      cash_amount: 3_000,
+      liabilities: [loan],
+      snapshots: [{ date: '2026-07-01', cash_amount: 3_000 }],
+    }
+    const plan = buildCurrentProjectionPlan(recorded, new Date(2026, 6, 1))
+    expect(plan.start_date).toBe('2026-07-01')
+    expect(plan.cash_amount).toBe(4_000)
+    expect(plan.liabilities[0]).toMatchObject({ outstanding_balance: 11_000, remaining_term: 11 })
   })
 
   test('runs 20 years ahead', () => {
