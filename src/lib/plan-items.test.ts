@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { emptyPlanData } from '$lib/plan-base'
 import type {
@@ -80,74 +80,6 @@ describe('upsertPlanItem', () => {
   })
 })
 
-describe('a start of now', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  const loan: ProfileLiability = {
-    id: 'l1',
-    name: 'Car loan',
-    outstanding_balance: 12_000,
-    installment_frequency: 'monthly',
-    annual_rate: 0,
-    installment_amount: 1_000,
-    remaining_term: 1,
-    start: 'now',
-  }
-
-  it('is stored as the month the item is saved in', () => {
-    vi.setSystemTime(new Date(2027, 2, 15))
-    const plan = makePlan()
-    upsertPlanItem('liabilities', loan, plan)
-    expect(plan.liabilities[0]).toMatchObject({
-      start: 'at_specific_date',
-      start_year: 2027,
-      start_month: 3,
-    })
-  })
-
-  it('is stored as a month for an expense and for the purchase of an asset', () => {
-    vi.setSystemTime(new Date(2027, 10, 1))
-    const plan = makePlan()
-    const rent: Expense = {
-      id: 'e1',
-      name: 'Rent',
-      amount: 900,
-      schedule: 'recurring',
-      frequency: 'monthly',
-      start: 'now',
-      end: 'never',
-      change_over_time: 'none',
-    }
-    const car: ProfileTangibleAsset = {
-      id: 't1',
-      name: 'Car',
-      value: 20_000,
-      status: 'fully_owned',
-      purchase: 'now',
-    }
-    upsertPlanItem('expenses', rent, plan)
-    upsertPlanItem('tangible_assets', car, plan)
-    expect(plan.expenses[0]).toMatchObject({
-      start: 'at_specific_date',
-      start_year: 2027,
-      start_month: 11,
-    })
-    expect(plan.tangible_assets[0]).toMatchObject({
-      purchase: 'at_specific_date',
-      purchase_year: 2027,
-      purchase_month: 11,
-    })
-  })
-
-  it('leaves any other start as it is', () => {
-    const plan = makePlan()
-    upsertPlanItem('liabilities', { ...loan, start: 'immediately' }, plan)
-    expect(plan.liabilities[0]).toEqual({ ...loan, start: 'immediately' })
-  })
-})
-
 describe('saveEditedPlanItem', () => {
   it('appends a new item as edited', () => {
     const plan = makePlan({ investments: [inv('i1')] })
@@ -188,6 +120,116 @@ describe('saveEditedPlanItem', () => {
     const edited: ProfileLiability = { ...opened, remaining_term: 3, remaining_term_unit: 'years' }
     saveEditedPlanItem('liabilities', edited, opened, plan)
     expect(plan.liabilities).toEqual([{ ...edited, name: 'Mortgage' }])
+  })
+
+  describe('fields that belong together are taken from one side', () => {
+    const loan: ProfileLiability = {
+      id: 'l1',
+      name: 'Loan',
+      outstanding_balance: 10000,
+      installment_frequency: 'monthly',
+      annual_rate: 5,
+      installment_amount: 500,
+      remaining_term: 2,
+      remaining_term_unit: 'years',
+    }
+
+    it("takes all of a loan's terms from the dialog when it changed one", () => {
+      // Tab B changed the balance and re-derived the installment.
+      const plan = makePlan({
+        liabilities: [
+          { ...loan, name: 'Mortgage', outstanding_balance: 8000, installment_amount: 400 },
+        ],
+      })
+      // This dialog, opened earlier, changed the rate and re-derived the installment.
+      const edited: ProfileLiability = { ...loan, annual_rate: 6, installment_amount: 510 }
+      saveEditedPlanItem('liabilities', edited, loan, plan)
+      // B's balance never ends up beside an installment worked out for another one;
+      // B's rename, outside the loan terms, is kept.
+      expect(plan.liabilities).toEqual([{ ...edited, name: 'Mortgage' }])
+    })
+
+    it("keeps a loan's terms changed elsewhere when the dialog left them all alone", () => {
+      const changed = { ...loan, outstanding_balance: 8000, installment_amount: 400 }
+      const plan = makePlan({ liabilities: [changed] })
+      saveEditedPlanItem('liabilities', { ...loan, name: 'Mortgage' }, loan, plan)
+      expect(plan.liabilities).toEqual([{ ...changed, name: 'Mortgage' }])
+    })
+
+    it("takes a financed asset's status, price and down payment with its loan", () => {
+      const opened: ProfileTangibleAsset = {
+        id: 't1',
+        name: 'Flat',
+        value: 100000,
+        status: 'financed',
+        down_payment: 20000,
+        outstanding_balance: 80000,
+        installment_frequency: 'monthly',
+        annual_rate: 5,
+        installment_amount: 800,
+        remaining_term: 10,
+        remaining_term_unit: 'years',
+      }
+      // Another tab raised the price, and with it the balance owed.
+      const plan = makePlan({
+        tangible_assets: [{ ...opened, value: 120000, outstanding_balance: 100000 }],
+      })
+      // This dialog raised the down payment, lowering the balance owed.
+      const edited = { ...opened, down_payment: 30000, outstanding_balance: 70000 }
+      saveEditedPlanItem('tangible_assets', edited, opened, plan)
+      expect(plan.tangible_assets).toEqual([edited])
+    })
+
+    it('takes a timing with its year, month and age from the dialog', () => {
+      const opened = inv('i1')
+      // Another tab set a start at an age.
+      const plan = makePlan({
+        investments: [{ ...opened, start: 'when_age_is', start_age: 50 }],
+      })
+      // This dialog, opened earlier, set a start at a date.
+      const edited: ProfileInvestment = {
+        ...opened,
+        start: 'at_specific_date',
+        start_year: 2027,
+        start_month: 3,
+      }
+      saveEditedPlanItem('investments', edited, opened, plan)
+      expect(plan.investments).toEqual([edited])
+    })
+
+    it("takes only the timing the dialog changed, keeping another one's change", () => {
+      const opened = inv('i1')
+      const exit = { exit: 'at_specific_date' as const, exit_year: 2029, exit_month: 6 }
+      const plan = makePlan({ investments: [{ ...opened, ...exit }] })
+      const start = { start: 'at_specific_date' as const, start_year: 2027, start_month: 3 }
+      saveEditedPlanItem('investments', { ...opened, ...start }, opened, plan)
+      expect(plan.investments).toEqual([{ ...opened, ...start, ...exit }])
+    })
+
+    it.each(['entry_fee', 'exit_fee'] as const)('takes %s with its type', (fee) => {
+      const opened: ProfileInvestment = { ...inv('i1'), [fee]: 500, [`${fee}_type`]: 'fixed' }
+      const plan = makePlan({
+        investments: [{ ...opened, [fee]: 5, [`${fee}_type`]: 'percentage' }],
+      })
+      const edited: ProfileInvestment = { ...opened, [fee]: 600 }
+      saveEditedPlanItem('investments', edited, opened, plan)
+      expect(plan.investments).toEqual([edited])
+    })
+
+    it("takes a one-time item's year and month together", () => {
+      const opened: Expense = {
+        id: 'e1',
+        name: 'Car',
+        amount: 100,
+        schedule: 'one_time',
+        transaction_year: 2027,
+        transaction_month: 5,
+      }
+      const plan = makePlan({ expenses: [{ ...opened, transaction_month: 11 }] })
+      const edited = { ...opened, transaction_year: 2028 }
+      saveEditedPlanItem('expenses', edited, opened, plan)
+      expect(plan.expenses).toEqual([edited])
+    })
   })
 
   it('saves the item as edited when the plan no longer has it', () => {

@@ -39,7 +39,6 @@ describe('an imported investment has no start', () => {
 
   it('saving an imported investment drops a start it still carries', () => {
     expect(storedInvestmentStart(stale, true)).toEqual({})
-    expect(storedInvestmentStart(start({ start: 'now' }), true)).toEqual({})
   })
 
   it('an investment added in the plan stores its start', () => {

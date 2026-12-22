@@ -25,7 +25,7 @@ const base: TangibleAssetUI = {
   remaining_term_unit: 'years',
   value_over_time: 'appreciate',
   value_rate: undefined,
-  property_tax_rate: undefined,
+  property_tax: undefined,
   showAdvanced: false,
   editing: false,
   derivedFrom: 'term',
@@ -180,7 +180,6 @@ describe('an imported asset has no purchase', () => {
 
   it('saving an imported asset drops a purchase it still carries', () => {
     expect(storedPurchase(stale, true)).toEqual({})
-    expect(storedPurchase(timing({ purchase: 'now' }), true)).toEqual({})
   })
 
   it('an asset added in the plan stores its purchase', () => {

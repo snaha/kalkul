@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
 import {
   type LiabilityTiming,
@@ -32,7 +32,7 @@ const payOff = (year: number | undefined, month: number | undefined) =>
 describe('liabilityTimingValid', () => {
   test('accepts a loan with no planned start or pay-off', () => {
     expect(liabilityTimingValid(range, timing())).toBe(true)
-    expect(liabilityTimingValid(range, timing({ start: 'now' }))).toBe(true)
+    expect(liabilityTimingValid(range, timing({ start: 'immediately' }))).toBe(true)
   })
 
   test('needs a year and a month for a start on a date, and an age for one at an age', () => {
@@ -82,18 +82,6 @@ describe('liabilityTimingValid', () => {
     expect(liabilityTimingValid(range, { ...payOff(2029, 12), ...atFifty })).toBe(false)
     expect(liabilityTimingValid(range, { ...payOff(2030, 2), ...atFifty })).toBe(false)
     expect(liabilityTimingValid(range, { ...payOff(2030, 4), ...atFifty })).toBe(true)
-  })
-
-  test("rejects a pay-off before the current month of a start 'now'", () => {
-    vi.setSystemTime(new Date('2027-04-15'))
-    try {
-      const fromNow = { start: 'now' as const }
-      expect(liabilityTimingValid(range, { ...payOff(2027, 3), ...fromNow })).toBe(false)
-      expect(liabilityTimingValid(range, { ...payOff(2027, 4), ...fromNow })).toBe(true)
-      expect(liabilityTimingValid(range, { ...payOff(2027, 5), ...fromNow })).toBe(true)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   test('accepts a pay-off in the month the loan starts', () => {
@@ -156,7 +144,6 @@ describe('existing debt has no start', () => {
 
   test('saving existing debt drops a start it still carries', () => {
     expect(storedLiabilityStart(stale, true)).toEqual({})
-    expect(storedLiabilityStart(timing({ start: 'now' }), true)).toEqual({})
   })
 
   test('a loan the plan takes on stores its start', () => {
@@ -171,12 +158,6 @@ describe('existing debt has no start', () => {
       start_year: undefined,
       start_month: undefined,
       start_age: 50,
-    })
-    expect(storedLiabilityStart(timing({ start: 'now' }), false)).toEqual({
-      start: 'now',
-      start_year: undefined,
-      start_month: undefined,
-      start_age: undefined,
     })
     expect(storedLiabilityStart(timing(), false)).toEqual({})
   })

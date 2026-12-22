@@ -39,9 +39,8 @@ export function payOffWithinPlan(range: PlanRange, f: PayOffTiming): boolean {
 
 /**
  * Whether a pay-off date falls before the month the loan starts in: the month
- * of a start date, the birthday month of a start age, the current month for
- * 'now'. False while the pay-off or the start has no date, and for existing
- * debt, which has no start.
+ * of a start date or the birthday month of a start age. False while the
+ * pay-off or the start has no date, and for existing debt, which has no start.
  */
 export function payOffBeforeStart(
   range: PlanRange,

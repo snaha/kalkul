@@ -51,11 +51,13 @@ interface AnnualFlows {
  */
 function netAnnualCashFlow(profile: Profile): Decimal {
   const income = (profile.incomes ?? []).reduce<Decimal>(
-    (sum, i) => sum.plus(annualizedAmount(new Decimal(i.amount), i.frequency ?? 'monthly')),
+    (sum, i) =>
+      sum.plus(annualizedAmount(new Decimal(i.amount), i.frequency ?? 'monthly', i.repeat_every)),
     DECIMAL_0,
   )
   const expenses = (profile.expenses ?? []).reduce<Decimal>(
-    (sum, e) => sum.plus(annualizedAmount(new Decimal(e.amount), e.frequency ?? 'monthly')),
+    (sum, e) =>
+      sum.plus(annualizedAmount(new Decimal(e.amount), e.frequency ?? 'monthly', e.repeat_every)),
     DECIMAL_0,
   )
   // A loan is serviced for as long as it still has a balance to pay off.
@@ -89,8 +91,11 @@ function netAnnualCashFlow(profile: Profile): Decimal {
  * that split as their own word on the balances.
  *
  * The source loses the full amount and the destination receives what is left
- * after the exit fee on the way out and the upfront entry fee on the way in,
- * charged with `plan-projection`'s own helpers so the two agree. Transfers
+ * after the exit fee on the way out and the entry fee on the way in,
+ * charged with `plan-projection`'s own helpers. A percentage fee then agrees
+ * with the projection; a fixed one does not, as it is charged once a year
+ * here and in every month the transfer runs there
+ * (docs/product/projections.md, open questions). Transfers
  * only ever run between cash and investments, which is what the editor
  * offers, so anything pointing elsewhere — including at an asset the profile
  * no longer holds — is skipped rather than half-applied. So is one whose
@@ -120,7 +125,11 @@ function annualFlows(profile: Profile): AnnualFlows {
     if (transfer.schedule !== 'recurring' || transfer.transfer_all) continue
     if (!hasEndpoint(transfer.from_asset_id) || !hasEndpoint(transfer.to_asset_id)) continue
 
-    const amount = annualizedAmount(new Decimal(transfer.amount), transfer.frequency ?? 'monthly')
+    const amount = annualizedAmount(
+      new Decimal(transfer.amount),
+      transfer.frequency ?? 'monthly',
+      transfer.repeat_every,
+    )
     if (amount.isZero()) continue
     // No tax: the window is the time since the balances were recorded, and
     // the gain is counted from a plan's cost basis.

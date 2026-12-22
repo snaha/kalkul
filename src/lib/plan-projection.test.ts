@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { getFiPercent } from './financial-totals'
 import { snapshotFinancialData } from './plan-base'
 import {
   installmentAmountForLoan,
+  openingHoldingIds,
   projectPlan,
   summarizeCashFlow,
   termYearsForLoan,
   transferBreakdown,
 } from './plan-projection'
+import { getRunwayYears } from './runway'
 import type {
   Expense,
   Income,
@@ -168,7 +171,7 @@ describe('a projection stops at its first error', () => {
       name: 'House',
       value: 100_000,
       status: 'fully_owned',
-      property_tax_rate: 1.2,
+      property_tax: 1200,
     }
     expect(errorWith(250, { liabilities: [loan], tangible_assets: [house] })?.item).toEqual({
       id: 'house',
@@ -783,6 +786,73 @@ describe('projectPlan', () => {
     expect(result[1].cash).toBeCloseTo(2000, 6)
   })
 
+  it('pays 300 every 3 months like 100 every month', () => {
+    const salary = (amount: number, repeat_every?: number) =>
+      project(
+        makePlan(),
+        makeProfile({
+          incomes: [
+            {
+              id: 'inc1',
+              name: 'Salary',
+              amount,
+              schedule: 'recurring',
+              frequency: 'monthly',
+              repeat_every,
+            },
+          ],
+        }),
+      )
+    const quarterly = salary(300, 3)
+    expect(quarterly[0].cash).toBeCloseTo(1200, 6)
+    expect(quarterly[1].cash).toBeCloseTo(2400, 6)
+    expect(quarterly[1].cash).toBeCloseTo(salary(100)[1].cash, 6)
+    expect(quarterly[1].cash).not.toBeCloseTo(salary(300)[1].cash, 6)
+  })
+
+  it('pays 3,000 every 3 years as 1,000 a year', () => {
+    const incomes: Income[] = [
+      {
+        id: 'inc1',
+        name: 'Bonus',
+        amount: 3000,
+        schedule: 'recurring',
+        frequency: 'yearly',
+        repeat_every: 3,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ incomes }))
+    expect(result[0].cash).toBeCloseTo(1000, 6)
+    expect(result[2].cash).toBeCloseTo(3000, 6)
+  })
+
+  it('moves 600 every 3 months as 2,400 a year', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 10_000,
+        investments: [{ id: 'i1', name: 'Fund', balance: 0, apy: 0 }],
+        transfers: [
+          {
+            id: 't1',
+            name: 'Save',
+            from_asset_id: 'cash',
+            to_asset_id: 'i1',
+            amount: 600,
+            schedule: 'recurring',
+            frequency: 'monthly',
+            repeat_every: 3,
+            start: 'immediately',
+            end: 'never',
+            change_over_time: 'none',
+          },
+        ],
+      }),
+    )
+    expect(result[0].investments).toBeCloseTo(2400, 6)
+    expect(result[0].cash).toBeCloseTo(7600, 6)
+  })
+
   it('grows real income with inflation when change_over_time = match_inflation', () => {
     const baseline = project(
       makePlan({ inflation_rate: 0 }),
@@ -824,39 +894,6 @@ describe('projectPlan', () => {
     // so matched < baseline in real terms, but still grows.
     expect(matched[5].cash).toBeLessThan(baseline[5].cash)
     expect(matched[5].cash).toBeGreaterThan(matched[0].cash)
-  })
-
-  it("anchors start='now' to the real-world current month at projection time", () => {
-    // Freeze current time so the test is deterministic. Project a yearly
-    // income starting "now" → activeMonthFraction uses the current month.
-    vi.setSystemTime(new Date('2027-04-15'))
-    try {
-      const incomes: Income[] = [
-        {
-          id: 'inc1',
-          name: 'Salary',
-          amount: 1200,
-          schedule: 'recurring',
-          frequency: 'yearly',
-          start: 'now',
-          end: 'never',
-          change_over_time: 'none',
-        },
-      ]
-      const result = project(
-        makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' }),
-        makeProfile({ incomes }),
-      )
-      // Pre-"now" years are inactive; cash stays 0.
-      expect(result[0].cash).toBeCloseTo(0, 6) // 2025
-      expect(result[1].cash).toBeCloseTo(0, 6) // 2026
-      // 2027: 9 months active (Apr..Dec) → 9/12 * 1200 = 900.
-      expect(result[2].cash).toBeCloseTo(900, 6)
-      // 2028: full year, accumulates.
-      expect(result[3].cash).toBeCloseTo(900 + 1200, 6)
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('honors when_age_is start with birth_date', () => {
@@ -2267,13 +2304,13 @@ describe('projectPlan', () => {
         balance: 1000,
         apy: 0,
         entry_fee: 10,
-        entry_fee_type: 'upfront',
+        entry_fee_type: 'percentage',
         start: 'at_specific_date',
         start_year: 2026,
       },
     ]
     const result = project(makePlan({ investments }), makeProfile({ cash_amount: 5000 }))
-    // Cash loses the full 1000; 10 % upfront fee means 900 lands in the fund.
+    // Cash loses the full 1000; 10 % entry fee means 900 lands in the fund.
     expect(result[1].cash).toBeCloseTo(4000, 6)
     expect(result[1].investments).toBeCloseTo(900, 6)
   })
@@ -2301,10 +2338,10 @@ describe('projectPlan', () => {
 
   it('leaves an investment without timing fields exactly as before', () => {
     const investments: ProfileInvestment[] = [{ id: 'i1', name: 'ETF', balance: 1000, apy: 10 }]
-    const withoutTiming = project(makePlan({ investments }), makeProfile())
+    const withoutTiming = project(makePlan(), makeProfile({ investments }))
     const immediately = project(
-      makePlan({ investments: [{ ...investments[0], start: 'immediately', exit: 'never' }] }),
-      makeProfile(),
+      makePlan(),
+      makeProfile({ investments: [{ ...investments[0], start: 'immediately', exit: 'never' }] }),
     )
     expect(withoutTiming.map((r) => r.investments)).toEqual(immediately.map((r) => r.investments))
     expect(withoutTiming[1].investments).toBeCloseTo(1210, 6)
@@ -2525,13 +2562,13 @@ describe('projectPlan', () => {
         name: 'House',
         value: 1000,
         status: 'fully_owned',
-        property_tax_rate: 2,
+        property_tax: 20,
         sale: 'at_specific_date',
         sale_year: 2026,
       },
     ]
     const result = project(makePlan(), makeProfile({ cash_amount: 500, tangible_assets }))
-    // 2 % of the 1000 purchase price per held year.
+    // 20 per held year.
     expect(result[0].cash).toBeCloseTo(480, 6)
     expect(result[0].totalExpenses).toBeCloseTo(20, 6)
     // 2026 is the sale year — still held, still taxed, plus the 1000 proceeds.
@@ -2539,6 +2576,31 @@ describe('projectPlan', () => {
     // Sold: no more tax.
     expect(result[2].cash).toBeCloseTo(result[1].cash, 6)
     expect(result[2].totalExpenses).toBeCloseTo(0, 6)
+  })
+
+  it('charges the property tax as entered: it follows neither the value nor inflation', () => {
+    const house = (extra: Partial<ProfileTangibleAsset>): ProfileTangibleAsset[] => [
+      { id: 't1', name: 'House', value: 1000, status: 'fully_owned', property_tax: 20, ...extra },
+    ]
+    // The house gains 10 % a year; the tax stays 20.
+    const growing = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 500,
+        tangible_assets: house({ value_over_time: 'appreciate', value_rate: 10 }),
+      }),
+    )
+    expect(growing[2].tangibleAssets).toBeCloseTo(1331, 6)
+    expect(growing.slice(0, 3).map((y) => y.cash)).toEqual([480, 460, 440])
+    // With 10 % inflation the same 20 is paid each year: cash is 480, 460 and
+    // 440 in the money of each year, which the chart deflates to the first.
+    const inflating = project(
+      makePlan({ inflation_rate: 0.1 }),
+      makeProfile({ cash_amount: 500, tangible_assets: house({}) }),
+    )
+    expect(inflating[0].cash).toBeCloseTo(436.36, 2)
+    expect(inflating[1].cash).toBeCloseTo(380.17, 2)
+    expect(inflating[2].cash).toBeCloseTo(330.58, 2)
   })
 
   it('flags a tangible asset purchase the plan cannot afford', () => {
@@ -2596,7 +2658,7 @@ describe('projectPlan', () => {
         status: 'fully_owned',
         purchase: 'at_specific_date',
         purchase_year: 2026,
-        property_tax_rate: 1,
+        property_tax: 10,
       },
     ]
     const result = project(makePlan({ tangible_assets }), makeProfile({ cash_amount: 10 }))
@@ -2648,29 +2710,20 @@ describe('projectPlan', () => {
     expect(result[1].investments).toBeCloseTo(1060 * 1.06, 6)
   })
 
-  it('treats an ongoing entry fee as additional APY drag', () => {
+  it('leaves the growth alone: an entry fee is charged on deposits only', () => {
     const investments: ProfileInvestment[] = [
-      { id: 'i1', name: 'Fund', balance: 1000, apy: 7, entry_fee: 1, entry_fee_type: 'ongoing' },
+      { id: 'i1', name: 'Fund', balance: 1000, apy: 7, entry_fee: 1, entry_fee_type: 'percentage' },
     ]
     const result = project(makePlan(), makeProfile({ investments }))
-    // Effective APY = 7 − 1 = 6 % (whole entry_fee as drag, no upfront cut).
-    expect(result[0].investments).toBeCloseTo(1060, 6)
+    expect(result[0].investments).toBeCloseTo(1070, 6)
   })
 
-  it('floors the effective APY at −100 % so extreme fees decay the balance to 0', () => {
-    // TER + ongoing fee = 250 % ≫ 100 + APY: without the floor the yearly
-    // multiplier would be 1 + (5 − 250)/100 = −1.45 and the balance would
-    // oscillate in sign; with it the multiplier is 0.
+  it('floors the effective APY at −100 % so an extreme TER decays the balance to 0', () => {
+    // TER = 250 % ≫ 100 + APY: without the floor the yearly multiplier would
+    // be 1 + (5 − 250)/100 = −1.45 and the balance would oscillate in sign;
+    // with it the multiplier is 0.
     const investments: ProfileInvestment[] = [
-      {
-        id: 'i1',
-        name: 'Fund',
-        balance: 1000,
-        apy: 5,
-        ter: 200,
-        entry_fee: 50,
-        entry_fee_type: 'ongoing',
-      },
+      { id: 'i1', name: 'Fund', balance: 1000, apy: 5, ter: 250 },
     ]
     const result = project(makePlan(), makeProfile({ investments }))
     for (const entry of result) {
@@ -2678,16 +2731,92 @@ describe('projectPlan', () => {
     }
   })
 
-  it('splits a forty-sixty entry fee 40% upfront + 60% ongoing drag', () => {
+  it('takes a fixed entry fee off the deposit of each month a recurring transfer runs', () => {
     const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
+    ]
+    const into = (amount: number, frequency: 'weekly' | 'monthly' | 'yearly'): Transfer => ({
+      id: 't1',
+      name: 'Save',
+      from_asset_id: 'cash',
+      to_asset_id: 'i1',
+      amount,
+      schedule: 'recurring',
+      frequency,
+      start: 'immediately',
+      end: 'never',
+      change_over_time: 'none',
+    })
+    const fund = (transfer: Transfer) =>
+      project(makePlan(), makeProfile({ cash_amount: 100_000, investments, transfers: [transfer] }))
+    // 1,000 a month pays in 980 a month: the fee is per deposit.
+    const monthly = fund(into(1000, 'monthly'))
+    expect(monthly[0].investments).toBeCloseTo(11_760, 6)
+    expect(monthly[1].investments).toBeCloseTo(23_520, 6)
+    expect(monthly[0].investmentFeesByItem).toEqual([{ id: 'i1', name: 'Fund', value: 240 }])
+    // A yearly 1,200 is spread over the months, 100 each, and each month's
+    // 100 pays the fee (docs/product/projections.md, open questions).
+    const yearly = fund(into(1200, 'yearly'))
+    expect(yearly[0].investments).toBeCloseTo(960, 6)
+    expect(yearly[0].investmentFeesByItem).toEqual([{ id: 'i1', name: 'Fund', value: 240 }])
+    // A weekly 100 is spread the same way: 5,217.86 a year less 12 fees.
+    const weekly = fund(into(100, 'weekly'))
+    expect(weekly[0].investments).toBeCloseTo(4977.86, 2)
+    expect(weekly[0].investmentFeesByItem).toEqual([{ id: 'i1', name: 'Fund', value: 240 }])
+  })
+
+  it('adds a fixed entry fee and the source exit fee on top of an amount to deposit', () => {
+    // 1,000 to arrive with a fixed entry fee of 20: 1,020 has to come out of
+    // the source after its 2 % exit fee, so 1,020 / 0.98 = 1,040.82 leaves it.
+    const investments: ProfileInvestment[] = [
+      { id: 'i0', name: 'Source', balance: 5000, apy: 0, exit_fee: 2, exit_fee_type: 'percentage' },
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
+    ]
+    const transfers: Transfer[] = [
       {
-        id: 'i1',
-        name: 'Fund',
-        balance: 0,
-        apy: 0,
-        entry_fee: 5,
-        entry_fee_type: 'forty-sixty',
+        id: 't1',
+        name: 'Deposit',
+        from_asset_id: 'i0',
+        to_asset_id: 'i1',
+        amount: 1000,
+        amount_basis: 'deposit',
+        schedule: 'one_time',
+        transaction_year: 2025,
+        transaction_month: 1,
       },
+    ]
+    const result = project(makePlan(), makeProfile({ investments, transfers }))
+    const worth = (id: string) => result[0].investmentsByItem.find((i) => i.id === id)?.value
+    expect(worth('i1')).toBeCloseTo(1000, 6)
+    expect(worth('i0')).toBeCloseTo(3959.18, 2)
+  })
+
+  it('adds a fixed entry fee on top of an amount to deposit', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20 },
+    ]
+    const transfers: Transfer[] = [
+      {
+        id: 't1',
+        name: 'Deposit',
+        from_asset_id: 'cash',
+        to_asset_id: 'i1',
+        amount: 1000,
+        amount_basis: 'deposit',
+        schedule: 'one_time',
+        transaction_year: 2025,
+        transaction_month: 1,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ cash_amount: 1020, investments, transfers }))
+    // A fee without a type is a fixed amount: 1,020 leaves cash for the 1,000.
+    expect(result[0].investments).toBeCloseTo(1000, 6)
+    expect(result[0].cash).toBeCloseTo(0, 6)
+  })
+
+  it('takes a fixed entry fee off a deposit', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
     ]
     const transfers: Transfer[] = [
       {
@@ -2702,16 +2831,55 @@ describe('projectPlan', () => {
       },
     ]
     const result = project(makePlan(), makeProfile({ cash_amount: 1000, investments, transfers }))
-    // 40 % of 5 % = 2 % upfront cut → 1000 → 980 lands in the investment.
-    // Source loses the full 1000; the broker pockets the missing 20. The
-    // other 60 % (3 %) drags it from February on.
-    expect(result[0].investments).toBeCloseTo(980 * grown(-3, 11), 6)
+    // Cash loses the full 1000; 20 is the fee, 980 lands in the investment.
+    expect(result[0].investments).toBeCloseTo(980, 6)
     expect(result[0].cash).toBeCloseTo(0, 6)
   })
 
-  it('takes the full entry fee upfront when payment type is upfront', () => {
+  it('reads an entry fee without a type as fixed', () => {
     const investments: ProfileInvestment[] = [
-      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 2, entry_fee_type: 'upfront' },
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 20 },
+    ]
+    const transfers: Transfer[] = [
+      {
+        id: 't1',
+        name: 'Deposit',
+        from_asset_id: 'cash',
+        to_asset_id: 'i1',
+        amount: 1000,
+        schedule: 'one_time',
+        transaction_year: 2025,
+        transaction_month: 1,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ cash_amount: 1000, investments, transfers }))
+    expect(result[0].investments).toBeCloseTo(980, 6)
+  })
+
+  it('floors a deposit at 0 when the fixed entry fee exceeds it', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 5000, entry_fee_type: 'fixed' },
+    ]
+    const transfers: Transfer[] = [
+      {
+        id: 't1',
+        name: 'Deposit',
+        from_asset_id: 'cash',
+        to_asset_id: 'i1',
+        amount: 1000,
+        schedule: 'one_time',
+        transaction_year: 2025,
+        transaction_month: 1,
+      },
+    ]
+    const result = project(makePlan(), makeProfile({ cash_amount: 1000, investments, transfers }))
+    expect(result[0].investments).toBe(0)
+    expect(result[0].cash).toBeCloseTo(0, 6)
+  })
+
+  it('takes a percentage entry fee off a deposit', () => {
+    const investments: ProfileInvestment[] = [
+      { id: 'i1', name: 'Fund', balance: 0, apy: 0, entry_fee: 2, entry_fee_type: 'percentage' },
     ]
     const transfers: Transfer[] = [
       {
@@ -3099,6 +3267,17 @@ describe('projectPlan', () => {
     const result = project(makePlan(), makeProfile({ cash_amount: 200, expenses, liabilities }))
     expect(result[0].insufficientFundExpenseIds).toEqual(['exp1'])
   })
+  const living: Expense = {
+    id: 'exp1',
+    name: 'Living',
+    amount: 10_000,
+    schedule: 'recurring',
+    frequency: 'yearly',
+    start: 'immediately',
+    end: 'never',
+    change_over_time: 'none',
+  }
+
   it('computes per-year FI percent and runway from investable wealth and outflows', () => {
     const expenses: Expense[] = [
       {
@@ -3142,7 +3321,33 @@ describe('projectPlan', () => {
     expect(result[0].fiPercent).toBeCloseTo(20, 6)
   })
 
-  it('subtracts standalone liabilities from investable wealth and counts their installments as outflows', () => {
+  it('subtracts a standalone loan from investable net worth and leaves its installments out of the FI outflows', () => {
+    // docs/product/financial-independence.md, worked example 5.
+    const liabilities: ProfileLiability[] = [
+      {
+        id: 'l1',
+        name: 'Loan',
+        outstanding_balance: 20_000,
+        installment_frequency: 'yearly',
+        annual_rate: 0,
+        installment_amount: 10_000,
+        remaining_term: 2,
+      },
+    ]
+    const result = project(
+      makePlan(),
+      makeProfile({ cash_amount: 100_000, liabilities, expenses: [living] }),
+    )
+    // 2025 closes with cash 80,000 and 10,000 still owed: investable 70,000
+    // against outflows of 10,000, the loan counted once.
+    expect(result[0].investableNetWorth).toBe(70_000)
+    expect(result[0].fiPercent).toBeCloseTo(28, 6)
+    // The drawdown pays the loan's last year beside the expenses, then the
+    // expenses alone: 80,000 - 20,000 = 60,000 lasts six more years.
+    expect(result[0].runwayYears).toBeCloseTo(7, 6)
+  })
+
+  it('reads a dash for FI percent and an endless runway when only a standalone loan is paid', () => {
     const liabilities: ProfileLiability[] = [
       {
         id: 'l1',
@@ -3155,13 +3360,272 @@ describe('projectPlan', () => {
       },
     ]
     const result = project(makePlan(), makeProfile({ cash_amount: 100_000, liabilities }))
-    // Year 0: cash 100,000 - installment 10,000 = 90,000; outstanding 10,000.
-    // investable = 90,000 - 10,000 = 80,000; outflows = 10,000 (installment).
-    expect(result[0].fiPercent).toBeCloseTo((80_000 / 250_000) * 100, 6)
-    expect(result[0].runwayYears).toBeCloseTo(8, 6)
-    // Year 2: loan paid off, no expenses left -> no outflows -> undefined.
+    expect(result[0].fiPercent).toBeUndefined()
+    expect(result[0].runwayYears).toBe(Infinity)
+    // 2027: the loan is paid off and nothing is left to pay.
     expect(result[2].fiPercent).toBeUndefined()
     expect(result[2].runwayYears).toBeUndefined()
+  })
+
+  it('counts property tax in the FI outflows', () => {
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 100_000,
+        expenses: [living],
+        tangible_assets: [
+          { id: 'h1', name: 'House', value: 120_000, status: 'fully_owned', property_tax: 1_200 },
+        ],
+      }),
+    )
+    // Cash 100,000 - 10,000 - 1,200 = 88,800 against 11,200 a year.
+    expect(result[0].fiPercent).toBeCloseTo((88_800 / (11_200 * 25)) * 100, 6)
+  })
+
+  it('leaves a one-time expense out of the FI outflows and the runway', () => {
+    const oneTime: Expense = {
+      id: 'car',
+      name: 'Car',
+      amount: 50_000,
+      schedule: 'one_time',
+      transaction_year: 2025,
+      transaction_month: 6,
+    }
+    const result = project(
+      makePlan(),
+      makeProfile({ cash_amount: 200_000, expenses: [living, oneTime] }),
+    )
+    expect(result[0].cash).toBe(140_000)
+    expect(result[0].fiPercent).toBeCloseTo(56, 6)
+    expect(result[0].runwayYears).toBeCloseTo(14, 6)
+  })
+
+  it('counts a flow running at the end of the year at its yearly rate', () => {
+    const rent: Expense = {
+      id: 'rent',
+      name: 'Rent',
+      amount: 1000,
+      schedule: 'recurring',
+      frequency: 'monthly',
+      start: 'at_specific_date',
+      start_year: 2025,
+      start_month: 7,
+      end: 'at_specific_date',
+      end_year: 2026,
+      end_month: 6,
+      change_over_time: 'none',
+    }
+    const result = project(makePlan(), makeProfile({ cash_amount: 100_000, expenses: [rent] }))
+    // 2025 pays July to December, 6,000, and closes on a level of 12,000 a year.
+    expect(result[0].cash).toBe(94_000)
+    expect(result[0].fiPercent).toBeCloseTo((94_000 / 300_000) * 100, 6)
+    expect(result[0].runwayYears).toBeCloseTo(94_000 / 12_000, 6)
+    // 2026 pays until June; nothing runs when the year closes.
+    expect(result[1].cash).toBe(88_000)
+    expect(result[1].fiPercent).toBeUndefined()
+    expect(result[1].runwayYears).toBeUndefined()
+  })
+
+  it("runs the runway on the profile's runway settings", () => {
+    const investments: ProfileInvestment[] = [{ id: 'i1', name: 'Fund', balance: 100_000, apy: 0 }]
+    const profile = makeProfile({ cash_amount: 20_000, investments, expenses: [living] })
+    // 2025 closes with cash 10,000 and the fund at 100,000.
+    expect(project(makePlan(), profile)[0].runwayYears).toBeCloseTo(11, 6)
+    expect(
+      project(makePlan(), { ...profile, runway_withdraw_investments: false })[0].runwayYears,
+    ).toBeCloseTo(1, 6)
+    // With income counted nothing drains.
+    const salary: Income = { ...living, id: 'inc1', name: 'Salary', amount: 30_000 }
+    expect(
+      project(makePlan(), { ...profile, incomes: [salary], runway_include_income: true })[0]
+        .runwayYears,
+    ).toBe(Infinity)
+  })
+
+  it("matches the dashboard's FI percent and runway on the same balances and flows", () => {
+    const profile = makeProfile({
+      cash_amount: 30_000,
+      investments: [{ id: 'i1', name: 'Fund', balance: 200_000, apy: 0 }],
+      expenses: [living],
+      tangible_assets: [
+        {
+          id: 't1',
+          name: 'House',
+          value: 300_000,
+          status: 'financed',
+          outstanding_balance: 100_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 500,
+          remaining_term: 20,
+          property_tax: 1_500,
+        },
+      ],
+      liabilities: [
+        {
+          id: 'l1',
+          name: 'Loan',
+          outstanding_balance: 12_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          installment_amount: 500,
+          remaining_term: 2,
+        },
+      ],
+    })
+    const [first] = project(makePlan(), profile)
+    // 2025 pays 10,000 + 1,500 + 6,000 + 6,000 and closes on these balances.
+    const closing: Profile = {
+      ...profile,
+      cash_amount: 6_500,
+      tangible_assets: [
+        { ...profile.tangible_assets![0], outstanding_balance: 94_000, remaining_term: 19 },
+      ],
+      liabilities: [{ ...profile.liabilities![0], outstanding_balance: 6_000, remaining_term: 1 }],
+    }
+    expect(first.cash).toBe(6_500)
+    expect(first.fiPercent).toBeCloseTo(getFiPercent(closing)!, 6)
+    expect(first.runwayYears).toBeCloseTo(getRunwayYears(closing)!, 6)
+    // Investable 200,500 over (10,000 + 6,000 + 1,500) x 25.
+    expect(first.fiPercent).toBeCloseTo((200_500 / 437_500) * 100, 6)
+    expect(first.runwayYears).toBeCloseTo(11.457143, 6)
+  })
+
+  it('closes each loan on the term it has left, whatever its cadence, term unit or start', () => {
+    const loan = { installment_frequency: 'monthly' as const, annual_rate: 0 }
+    // Taken on in the plan: its 12,000 is paid into cash.
+    const later: ProfileLiability = {
+      ...loan,
+      id: 'later',
+      name: 'Later',
+      outstanding_balance: 12_000,
+      installment_amount: 500,
+      remaining_term: 2,
+      start: 'at_specific_date',
+      start_year: 2026,
+      start_month: 1,
+    }
+    const profile = makeProfile({
+      cash_amount: 88_000,
+      expenses: [living],
+      liabilities: [
+        {
+          ...loan,
+          id: 'weekly',
+          name: 'Weekly',
+          outstanding_balance: 15_600,
+          installment_frequency: 'weekly',
+          installment_amount: 100,
+          remaining_term: 3,
+        },
+        {
+          ...loan,
+          id: 'months',
+          name: 'Months',
+          outstanding_balance: 30_000,
+          installment_amount: 1000,
+          remaining_term: 30,
+          remaining_term_unit: 'months',
+        },
+      ],
+    })
+    const second = project(makePlan({ liabilities: [...profile.liabilities!, later] }), profile)[1]
+    // 2026 closes with 5,200 owed for a year, 6,000 for six months and, on the
+    // loan taken out that January, 6,000 for a year.
+    const [weekly, months] = profile.liabilities!
+    const closing: Profile = {
+      ...profile,
+      cash_amount: second.cash,
+      liabilities: [
+        { ...weekly, outstanding_balance: 5_200, remaining_term: 1 },
+        { ...months, outstanding_balance: 6_000, remaining_term: 6 },
+        { ...later, outstanding_balance: 6_000, remaining_term: 1, start: undefined },
+      ],
+    }
+    expect(second.cash).toBe(39_600)
+    expect(second.fiPercent).toBeCloseTo(getFiPercent(closing)!, 6)
+    expect(second.runwayYears).toBeCloseTo(getRunwayYears(closing)!, 6)
+    // 27,200 of the 39,600 goes in 2027, and the 12,400 left pays 10,000 a year.
+    expect(second.runwayYears).toBeCloseTo(2.24, 6)
+  })
+
+  it('keeps a loan pay-off out of the outflow level (#459)', () => {
+    // 120,000 of cash, a salary of 30,000 and expenses of 9,000 a year, and a
+    // loan of 20,000 at 0% repaid 1,000 a year and paid off in 2026. The
+    // level stays the 9,000 of expenses: an FI number of 225,000.
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 120_000,
+        incomes: [{ ...living, id: 'inc1', name: 'Salary', amount: 30_000 }],
+        expenses: [{ ...living, amount: 9000 }],
+        liabilities: [
+          {
+            id: 'l1',
+            name: 'Loan',
+            outstanding_balance: 20_000,
+            installment_frequency: 'yearly',
+            annual_rate: 0,
+            installment_amount: 1000,
+            remaining_term: 20,
+            pay_off: 'at_specific_date',
+            pay_off_year: 2026,
+          },
+        ],
+      }),
+    )
+    // 2025 closes on 140,000 of cash with 19,000 owed; 2026 pays the 19,000
+    // left and closes on 142,000; 2027 on 163,000.
+    expect(result[0].fiPercent).toBeCloseTo((121_000 / 225_000) * 100, 6)
+    expect(result[1].fiPercent).toBeCloseTo((142_000 / 225_000) * 100, 6)
+    expect(result[2].fiPercent).toBeCloseTo((163_000 / 225_000) * 100, 6)
+  })
+
+  it('keeps the final balloon of a loan secured by an asset out of the outflow level', () => {
+    // The house's loan of 10,000 at 0% repays 1,000 a year over two years, so
+    // 2026 pays 1,000 and the 8,000 left. While it is owed its installment
+    // is in the level; the year it is cleared in closes with no loan.
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 100_000,
+        expenses: [living],
+        tangible_assets: [
+          {
+            id: 't1',
+            name: 'House',
+            value: 300_000,
+            status: 'financed',
+            outstanding_balance: 10_000,
+            installment_frequency: 'yearly',
+            annual_rate: 0,
+            installment_amount: 1000,
+            remaining_term: 2,
+          },
+        ],
+      }),
+    )
+    expect(result[0].fiPercent).toBeCloseTo((89_000 / (11_000 * 25)) * 100, 6)
+    expect(result[1].fiPercent).toBeCloseTo((70_000 / (10_000 * 25)) * 100, 6)
+  })
+
+  it('counts an expense that ends in December in that year and not in the next', () => {
+    const school: Expense = {
+      ...living,
+      id: 'exp2',
+      name: 'School',
+      amount: 5000,
+      end: 'at_specific_date',
+      end_year: 2025,
+      end_month: 12,
+    }
+    const result = project(
+      makePlan(),
+      makeProfile({ cash_amount: 100_000, expenses: [living, school] }),
+    )
+    // 2025 closes on 85,000 with both running; 2026 on 75,000 with one.
+    expect(result[0].fiPercent).toBeCloseTo((85_000 / (15_000 * 25)) * 100, 6)
+    expect(result[1].fiPercent).toBeCloseTo((75_000 / (10_000 * 25)) * 100, 6)
   })
 
   it('leaves FI percent and runway undefined in years with zero outflows', () => {
@@ -3304,7 +3768,7 @@ describe('transferBreakdown', () => {
   }
   const etf: ProfileInvestment = { id: 'inv1', name: 'ETF', balance: 0, apy: 0 }
   const funded = makeProfile({ cash_amount: 100_000, investments: [etf] })
-  // A fund with a 2 % exit fee and another with a 1 % upfront entry fee.
+  // A fund with a 2 % exit fee and another with a 1 % entry fee.
   const fund: ProfileInvestment = {
     id: 'fund',
     name: 'Fund',
@@ -3319,7 +3783,7 @@ describe('transferBreakdown', () => {
     balance: 0,
     apy: 0,
     entry_fee: 1,
-    entry_fee_type: 'upfront',
+    entry_fee_type: 'percentage',
   }
   const switchFunds: Transfer = { ...oneTime, from_asset_id: 'fund', to_asset_id: 'other' }
   // Doubles every year. The 1,000 it opens with is its cost basis, so in
@@ -3583,6 +4047,20 @@ describe('transferBreakdown', () => {
     })
   })
 
+  it.each([
+    ['yearly', 2, 3, 3000],
+    ['yearly', 3, 2, 2000],
+    ['monthly', 24, 3, 3000],
+    ['monthly', 5, 14, 14_400],
+  ] as const)(
+    'counts a transfer every %s × %i as %i occurrences',
+    (frequency, repeat_every, occurrences, withdrawn) => {
+      const result = breakdown({ ...recurring, frequency, repeat_every }, funded)
+      expect(result.occurrences).toBe(occurrences)
+      expect(result.withdrawn).toBeCloseTo(withdrawn, 6)
+    },
+  )
+
   it('counts a yearly transfer that runs for part of a year as one', () => {
     // September to December 2027 pays four twelfths of the yearly 1,200.
     expect(
@@ -3797,6 +4275,36 @@ describe('summarizeCashFlow', () => {
     for (let k = 0; k < 72; k++) nominal += 1000 * 1.02 ** (k / 12)
     expect(result.nominalTotal).toBeCloseTo(nominal, 6)
     expect(result.realTotal).toBe(72000)
+  })
+
+  // Six plan years: the count is summed unrounded and rounded once.
+  it.each([
+    ['yearly', 2, 3, 3000],
+    ['yearly', 3, 2, 2000],
+    ['monthly', 24, 3, 3000],
+    ['monthly', 5, 14, 14_400],
+  ] as const)(
+    'counts a flow every %s × %i as %i occurrences',
+    (frequency, repeat_every, occurrences, total) => {
+      const summary = summarizeCashFlow(
+        { ...recurring, frequency, repeat_every },
+        makePlan(),
+        undefined,
+      )
+      expect(summary.occurrences).toBe(occurrences)
+      expect(summary.nominalTotal).toBeCloseTo(total, 6)
+    },
+  )
+
+  it('counts a flow that pays less than one whole payment once', () => {
+    // 1,000 every 5 years over a two-year plan: two fifths of a payment.
+    const summary = summarizeCashFlow(
+      { ...recurring, frequency: 'yearly', repeat_every: 5 },
+      makePlan({ end_date: '2026-01-01' }),
+      undefined,
+    )
+    expect(summary.occurrences).toBe(1)
+    expect(summary.nominalTotal).toBeCloseTo(400, 6)
   })
 
   it('counts yearly incomes once per plan year', () => {
@@ -4180,26 +4688,15 @@ describe('liability start and pay-off', () => {
   }
   const plan = makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' })
 
-  it("ignores a start at an age or 'now' on debt the user already carries", () => {
-    // Born in March 1979: 48 in March 2027. 'Now' is April 2027.
-    vi.setSystemTime(new Date('2027-04-15'))
-    try {
-      const starts: Partial<ProfileLiability>[] = [
-        { start: 'when_age_is', start_age: 48 },
-        { start: 'now' },
-      ]
-      for (const start of starts) {
-        const result = project(
-          { ...plan, liabilities: [{ ...loan, ...start }] },
-          makeProfile({ cash_amount: 1000, birth_date: '1979-03-15', liabilities: [loan] }),
-        )
-        expect(result.map((r) => r.liabilities)).toEqual([750, 500, 250, 0, 0, 0])
-        expect(result.map((r) => r.cash)).toEqual([750, 500, 250, 0, 0, 0])
-        expect(result.map((r) => r.netWorth)).toEqual([0, 0, 0, 0, 0, 0])
-      }
-    } finally {
-      vi.useRealTimers()
-    }
+  it('ignores a start at an age on debt the user already carries', () => {
+    // Born in March 1979: 48 in March 2027.
+    const result = project(
+      { ...plan, liabilities: [{ ...loan, start: 'when_age_is', start_age: 48 }] },
+      makeProfile({ cash_amount: 1000, birth_date: '1979-03-15', liabilities: [loan] }),
+    )
+    expect(result.map((r) => r.liabilities)).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => r.cash)).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => r.netWorth)).toEqual([0, 0, 0, 0, 0, 0])
   })
 
   it('pays the principal of a loan the plan takes on into cash in its start year (#322)', () => {
@@ -4265,18 +4762,6 @@ describe('liability start and pay-off', () => {
     const result = project({ ...plan, liabilities }, makeProfile())
     expect(result.map((r) => Math.round(r.cash))).toEqual([750, 500, 250, 0, 0, 0])
     expect(result.map((r) => Math.round(r.liabilities))).toEqual([750, 500, 250, 0, 0, 0])
-  })
-
-  it("pays a loan starting 'now' in at plan start when the plan starts later", () => {
-    vi.setSystemTime(new Date('2026-04-15'))
-    try {
-      const liabilities: ProfileLiability[] = [{ ...loan, start: 'now' }]
-      const later = makePlan({ start_date: '2028-01-01', end_date: '2033-01-01' })
-      const result = project({ ...later, liabilities }, makeProfile())
-      expect(result.map((r) => Math.round(r.cash))).toEqual([750, 500, 250, 0, 0, 0])
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('leaves net worth unchanged by the loan under inflation too', () => {
@@ -4360,20 +4845,6 @@ describe('a loan follows its start and pay-off month', () => {
     )
     expect(result.map((r) => r.liabilities)).toEqual([0, 0, 200, 0, 0, 0])
     expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1000, 200, 0, 0])
-  })
-
-  it("takes a loan starting 'now' out in the current month", () => {
-    vi.setSystemTime(new Date('2026-04-15'))
-    try {
-      const result = project(
-        makePlan({ liabilities: [{ ...monthly, start: 'now' }] }),
-        makeProfile(),
-      )
-      // April to December 2026 is nine installments.
-      expect(result.map((r) => r.liabilities)).toEqual([0, 300, 0, 0, 0, 0])
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   // 1,000 at 12% simple interest, 10 a month: the installment is the interest.
@@ -4478,9 +4949,43 @@ describe('a loan follows its start and pay-off month', () => {
     expect(yearlyPaidOffIn(12)[0].totalInstallments).toBe(1120)
   })
 
+  it('counts the start month and the pay-off month as whole months of interest', () => {
+    // Worked example 32: taken out in December 2026 and paid off in January 2027, two months of
+    // the year's 120.
+    const liabilities: ProfileLiability[] = [
+      {
+        ...yearly,
+        start: 'at_specific_date',
+        start_year: 2026,
+        start_month: 12,
+        pay_off: 'at_specific_date',
+        pay_off_year: 2027,
+        pay_off_month: 1,
+      },
+    ]
+    const result = project(makePlan({ liabilities }), makeProfile({ cash_amount: 100 }))
+    // No installment falls in December 2026; January 2027 pays 20 and the 1,000.
+    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1020, 0, 0, 0])
+    expect(result.map((r) => r.liabilities)).toEqual([0, 1000, 0, 0, 0, 0])
+    expect(result.map((r) => r.cash)).toEqual([100, 1100, 80, 80, 80, 80])
+  })
+
   it('charges simple interest for the part period when interest options are not set', () => {
     const unset: ProfileLiability = { ...yearly, interest_type: undefined }
     expect(yearlyPaidOffIn(6, unset)[0].totalInstallments).toBe(1060)
+  })
+
+  it('compounds the part period when only a compounding frequency is stored', () => {
+    // Half a year at 12% compounded monthly: 1,000 x (1.01^6 - 1) = 61.52.
+    const stored: ProfileLiability = {
+      ...yearly,
+      interest_type: undefined,
+      compounding_frequency: 'monthly',
+    }
+    expect(yearlyPaidOffIn(6, stored)[0].totalInstallments).toBeCloseTo(1061.52, 2)
+    expect(yearlyPaidOffIn(6, stored)).toEqual(
+      yearlyPaidOffIn(6, { ...stored, interest_type: 'compound' }),
+    )
   })
 
   it('ends a term that is not a whole number of periods in its last month', () => {
@@ -4614,7 +5119,7 @@ describe('loan installment / term derivation', () => {
   })
 })
 
-describe('per-item cash flows and portfolio value of a year', () => {
+describe('per-item cash flows and investable net worth of a year', () => {
   const salary: Income = {
     id: 'inc1',
     name: 'Salary',
@@ -4677,7 +5182,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
       name: 'House',
       value: 1000,
       status: 'fully_owned',
-      property_tax_rate: 2,
+      property_tax: 20,
       sale: 'at_specific_date',
       sale_year: 2026,
     }
@@ -4729,7 +5234,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
         expenses: [{ ...rent, amount: 24_000 }],
         investments: [{ id: 'inv1', name: 'ETF', balance: 0, apy: 0 }],
         tangible_assets: [
-          { id: 't1', name: 'House', value: 100_000, status: 'fully_owned', property_tax_rate: 2 },
+          { id: 't1', name: 'House', value: 100_000, status: 'fully_owned', property_tax: 2000 },
         ],
         liabilities: [{ ...loan, outstanding_balance: 6000, installment_amount: 500 }],
         transfers: [
@@ -4812,7 +5317,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
             balance: 0,
             apy: 0,
             entry_fee: 2,
-            entry_fee_type: 'upfront',
+            entry_fee_type: 'percentage',
           },
           { id: 'inv2', name: 'Bonds', balance: 1000, apy: 0, exit_fee: 1 },
         ],
@@ -4824,6 +5329,33 @@ describe('per-item cash flows and portfolio value of a year', () => {
       { id: 'inv2', name: 'Bonds', value: 5 },
     ])
     expect(result[0].cashFlow).toBeCloseTo(-25, 6)
+  })
+
+  it('lists a fixed entry fee of 20 on a one-time deposit as 20 of fees', () => {
+    // docs/product/projections.md, worked example 10.
+    const result = project(
+      makePlan(),
+      makeProfile({
+        cash_amount: 10_000,
+        investments: [
+          { id: 'inv1', name: 'ETF', balance: 0, apy: 0, entry_fee: 20, entry_fee_type: 'fixed' },
+        ],
+        transfers: [
+          {
+            id: 'in',
+            name: 'in',
+            from_asset_id: 'cash',
+            to_asset_id: 'inv1',
+            amount: 1000,
+            schedule: 'one_time',
+            transaction_year: 2025,
+            transaction_month: 6,
+          },
+        ],
+      }),
+    )
+    expect(result[0].investmentFeesByItem).toEqual([{ id: 'inv1', name: 'ETF', value: 20 }])
+    expect(result[0].cashFlow).toBeCloseTo(-20, 6)
   })
 
   it('lists the tax a transfer deducts and takes it off the cash flow', () => {
@@ -4860,7 +5392,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
     expect(result[2].cashFlow).toBeCloseTo(-tax, 6)
   })
 
-  it('reports the portfolio value: cash plus investments minus standalone loans', () => {
+  it('reports the investable net worth: cash plus investments minus standalone loans', () => {
     // docs/product/net-worth.md, worked example 1.
     const result = project(
       makePlan(),
@@ -4884,7 +5416,7 @@ describe('per-item cash flows and portfolio value of a year', () => {
       }),
     )
     expect(result[0].netWorth).toBeCloseTo(2_450_000, 6)
-    expect(result[0].portfolioValue).toBeCloseTo(450_000, 6)
+    expect(result[0].investableNetWorth).toBeCloseTo(450_000, 6)
   })
 })
 
@@ -5092,7 +5624,7 @@ describe("the plan's first year starts at its start month", () => {
       makeProfile({
         cash_amount: 10_000,
         tangible_assets: [
-          { id: 'h1', name: 'House', value: 120_000, status: 'fully_owned', property_tax_rate: 1 },
+          { id: 'h1', name: 'House', value: 120_000, status: 'fully_owned', property_tax: 1200 },
         ],
       }),
     )
@@ -5114,7 +5646,7 @@ describe("the plan's first year starts at its start month", () => {
     }
     const result = project(plan, makeProfile({ cash_amount: 120_000, expenses: [rent] }))
     // November and December 2026 cost 2,000, a level of 12,000 a year.
-    expect(result[0].portfolioValue).toBe(118_000)
+    expect(result[0].investableNetWorth).toBe(118_000)
     expect(result[0].runwayYears).toBeCloseTo(118_000 / 12_000, 6)
     expect(result[0].fiPercent).toBeCloseTo((118_000 / 300_000) * 100, 6)
     expect(result[1].runwayYears).toBeCloseTo(106_000 / 12_000, 6)
@@ -5293,6 +5825,50 @@ describe('one-time and Max transfers in the month loop', () => {
     expect(result[0].insufficientFundTransferIds).toEqual([])
     // Nothing left to sweep the next year: it moves nothing and flags nothing.
     expect(result[1].insufficientFundTransferIds).toEqual([])
+  })
+
+  it('sweeps a recurring Max transfer as before, whatever its count', () => {
+    // 100 a month into the ETF and a monthly Max out of it: with or without
+    // "every 3 months" the sweep runs every month (#490).
+    const swept = (repeat_every?: number) =>
+      project(
+        makePlan(),
+        makeProfile({
+          cash_amount: 10_000,
+          investments: [{ id: 'inv1', name: 'ETF', balance: 1000, apy: 0 }],
+          transfers: [
+            {
+              id: 't0',
+              name: 'Save',
+              from_asset_id: 'cash',
+              to_asset_id: 'inv1',
+              amount: 100,
+              schedule: 'recurring',
+              frequency: 'monthly',
+              start: 'immediately',
+              end: 'never',
+              change_over_time: 'none',
+            },
+            {
+              id: 't1',
+              name: 'Sweep',
+              from_asset_id: 'inv1',
+              to_asset_id: 'cash',
+              amount: 0,
+              transfer_all: true,
+              schedule: 'recurring',
+              frequency: 'monthly',
+              repeat_every,
+              start: 'immediately',
+              end: 'never',
+              change_over_time: 'none',
+            },
+          ],
+        }),
+      )
+    expect(swept(3)).toEqual(swept())
+    expect(swept(3)[0].investments).toBe(0)
+    expect(swept(3)[0].cash).toBe(11_000)
   })
 
   it('pays a one-time item stored without a month in the first month it can', () => {
@@ -5592,6 +6168,170 @@ describe('the cost basis of an investment (average cost, #495)', () => {
   })
 })
 
+describe('"Now" in a plan that has started', () => {
+  // docs/product/projections.md, worked example 27: "Now" picked in June 2027
+  // is stored as June 2027.
+  const plan = makePlan({
+    start_date: '2027-01-01',
+    end_date: '2030-01-01',
+    investments: [
+      {
+        id: 'fund',
+        name: 'Investment 1',
+        balance: 1000,
+        apy: 0,
+        start: 'at_specific_date',
+        start_year: 2027,
+        start_month: 6,
+      },
+    ],
+  })
+
+  it('buys the investment from cash in that month', () => {
+    const run = stopping(plan, makeProfile({ cash_amount: 5000 }))
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, investments: 1000 })
+  })
+
+  it('stops there when cash cannot pay for it', () => {
+    const run = stopping(plan, makeProfile({ cash_amount: 0 }))
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 6,
+      sourceId: 'cash',
+      item: { id: 'fund', name: 'Investment 1' },
+    })
+  })
+})
+
+describe('an item a plan adds with "When projection starts"', () => {
+  // docs/product/projections.md, "An asset added in a projection is bought there".
+  const window = { start_date: '2027-01-01', end_date: '2030-01-01' }
+  const fund: ProfileInvestment = {
+    id: 'fund',
+    name: 'Investment 1',
+    balance: 1000,
+    apy: 0,
+    start: 'immediately',
+  }
+  const car: ProfileTangibleAsset = {
+    id: 'car',
+    name: 'Car',
+    value: 1000,
+    status: 'fully_owned',
+    purchase: 'immediately',
+  }
+
+  it('buys an added investment from cash in the first month', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [fund] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, investments: 1000 })
+  })
+
+  it('stops in the first month when cash cannot pay for the investment', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [fund] }),
+      makeProfile({ cash_amount: 0 }),
+    )
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 1,
+      sourceId: 'cash',
+      item: { id: 'fund', name: 'Investment 1' },
+    })
+  })
+
+  it('buys an added investment with no start the same way', () => {
+    const run = stopping(
+      makePlan({ ...window, investments: [{ ...fund, start: undefined }] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.years[0]).toMatchObject({ cash: 4000, investments: 1000 })
+  })
+
+  it('keeps an imported investment held at no cost', () => {
+    const run = stopping(makePlan(window), makeProfile({ cash_amount: 5000, investments: [fund] }))
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 5000, investments: 1000 })
+  })
+
+  it('buys an added tangible asset from cash in the first month', () => {
+    const run = stopping(
+      makePlan({ ...window, tangible_assets: [car] }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 4000, tangibleAssets: 1000 })
+  })
+
+  it('stops in the first month when cash cannot pay for the tangible asset', () => {
+    const run = stopping(
+      makePlan({ ...window, tangible_assets: [car] }),
+      makeProfile({ cash_amount: 0 }),
+    )
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 1,
+      sourceId: 'cash',
+      item: { id: 'car', name: 'Car' },
+    })
+  })
+
+  it('keeps an imported tangible asset held at no cost', () => {
+    const run = stopping(
+      makePlan(window),
+      makeProfile({ cash_amount: 5000, tangible_assets: [car] }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years[0]).toMatchObject({ year: 2027, cash: 5000, tangibleAssets: 1000 })
+  })
+
+  it('takes the entry fee off an added investment', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        investments: [{ ...fund, entry_fee: 10, entry_fee_type: 'percentage' }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.years[0]).toMatchObject({ cash: 4000, investments: 900 })
+  })
+
+  it('never buys an added investment sold before the plan starts', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        investments: [{ ...fund, exit: 'at_specific_date', exit_year: 2026, exit_month: 6 }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years.map((y) => [y.cash, y.investments])).toEqual(run.years.map(() => [5000, 0]))
+  })
+
+  it('never buys an added tangible asset sold before the plan starts', () => {
+    const run = stopping(
+      makePlan({
+        ...window,
+        tangible_assets: [{ ...car, sale: 'at_specific_date', sale_year: 2026, sale_month: 6 }],
+      }),
+      makeProfile({ cash_amount: 5000 }),
+    )
+    expect(run.error).toBeUndefined()
+    expect(run.years.map((y) => [y.cash, y.tangibleAssets])).toEqual(run.years.map(() => [5000, 0]))
+  })
+
+  it('opens with an imported item and not with an added one', () => {
+    const added = { ...fund, id: 'added' }
+    const profile = makeProfile({ investments: [fund] })
+    const plan = planFrom(profile, makePlan({ ...window, investments: [fund, added] }))
+    expect([...openingHoldingIds(plan, profile)]).toEqual(['fund'])
+  })
+})
+
 describe('an imported investment is already held', () => {
   const fund: ProfileInvestment = { id: 'i1', name: 'Fund', balance: 1000, apy: 0 }
   const bought2027 = {
@@ -5639,7 +6379,7 @@ describe('an imported asset is already owned', () => {
   }
 
   it('ignores a purchase date on a financed asset the plan was created with', () => {
-    // docs/product/projections.md, worked example 30.
+    // docs/product/projections.md, worked example 34.
     const result = project(
       makePlan({ tangible_assets: [{ ...house, ...bought2027 }] }),
       makeProfile({ cash_amount: 1000, tangible_assets: [house] }),

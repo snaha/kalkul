@@ -6,6 +6,11 @@ import eslintPluginSvelte from 'eslint-plugin-svelte'
 import globals from 'globals'
 import typescriptEslint from 'typescript-eslint'
 
+const restrictedIndexImport = {
+  selector: 'ImportDeclaration[source.value=/\\/index$/]',
+  message: 'Do not import from /index explicitly. Import from the directory instead.',
+}
+
 // Flat config replaces rule options per block instead of merging them, so the
 // plan-route block below spreads these in beside its own.
 const restrictedImportSyntax = [
@@ -16,10 +21,7 @@ const restrictedImportSyntax = [
     message:
       'Unnecessary file extension in import. Only .svelte, .svg, .json, and .css extensions are allowed.',
   },
-  {
-    selector: 'ImportDeclaration[source.value=/\\/index$/]',
-    message: 'Do not import from /index explicitly. Import from the directory instead.',
-  },
+  restrictedIndexImport,
 ]
 
 const profileWrites =
@@ -74,6 +76,12 @@ export default typescriptEslint.config(
         },
       ],
     },
+  },
+  {
+    // Run by Node itself, with no install (.github/workflows/audit-*.yaml): its
+    // type stripping resolves no extensionless import.
+    files: ['scripts/audit/**'],
+    rules: { 'no-restricted-syntax': ['error', restrictedIndexImport] },
   },
   {
     // A projection never writes financial data (docs/product/projections.md):

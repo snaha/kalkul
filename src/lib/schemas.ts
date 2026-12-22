@@ -1,13 +1,17 @@
 import { _ } from 'svelte-i18n'
 import { get } from 'svelte/store'
 
+import Decimal from 'decimal.js'
 import { z } from 'zod'
 
 // --- Enum schemas ---
 
 export const frequencySchema = z.enum(['monthly', 'yearly', 'weekly'])
+// How many periods of its frequency pass between two payments of a recurring
+// flow ("Repeat every 3 months"). Absent means every period.
+const repeatEverySchema = z.number().int().min(1).optional()
 
-export const cashFlowStartSchema = z.enum(['immediately', 'now', 'at_specific_date', 'when_age_is'])
+export const cashFlowStartSchema = z.enum(['immediately', 'at_specific_date', 'when_age_is'])
 
 export const cashFlowEndSchema = z.enum(['never', 'at_specific_date', 'when_age_is'])
 
@@ -218,7 +222,7 @@ function repairZeroMonths(item: unknown): void {
  * make `loadData()` fall back to the empty default profile and overwrite the
  * user's entire dataset on the next persist.
  *
- * Four repairs today. Data persisted before the same-year month-order rule
+ * Seven repairs today. Data persisted before the same-year month-order rule
  * existed may hold a cash flow whose start month is after its end month, which
  * `storedDataSchema` now rejects; the two months are swapped, so both
  * user-entered values survive and the flow spans the range the user visibly
@@ -226,8 +230,11 @@ function repairZeroMonths(item: unknown): void {
  * `cashFlowTemporalRefinement` applies to: incomes, expenses and transfers. A
  * timing month stored as 0 by the old zero-based selector becomes January
  * (`repairZeroMonths`). A transfer stored with an empty endpoint, from before
- * the schema required both (#305), is dropped. And a plan without a `base` gets
- * its copy of financial data (`materializePlans`).
+ * the schema required both (#305), is dropped. An entry fee's old payment type
+ * becomes a percentage, and a property tax stored as a rate becomes the yearly
+ * amount it came to. A start of 'now', which moved with the calendar, starts
+ * with the projection. And a plan without a `base` gets its copy of financial
+ * data (`materializePlans`).
  */
 export function repairStoredData(data: unknown, today = new Date()): unknown {
   if (!isRecord(data)) return data
@@ -243,6 +250,37 @@ export function repairStoredData(data: unknown, today = new Date()): unknown {
     for (const key of PLAN_LIST_KEYS) {
       const items = owner[key]
       if (Array.isArray(items)) for (const item of items) repairZeroMonths(item)
+    }
+  }
+  // A start of 'now' was the month the projection ran in; it starts with the
+  // projection.
+  for (const owner of [...owners, ...owners.map((o) => (isRecord(o) ? o.base : undefined))]) {
+    if (!isRecord(owner)) continue
+    for (const key of PLAN_LIST_KEYS) {
+      const field = PLANNED_TIMING[key].start
+      const items = owner[key]
+      if (Array.isArray(items))
+        for (const item of items)
+          if (isRecord(item) && item[field] === 'now') item[field] = 'immediately'
+    }
+  }
+  // The payment types an entry fee had before it became Fixed / Percentage
+  // (ongoing, upfront, 40 / 60) were all percentages. A plan's base holds
+  // investments too.
+  const bases = owners.map((o) => (isRecord(o) ? o.base : undefined))
+  for (const owner of [...owners, ...bases]) {
+    if (!isRecord(owner)) continue
+    for (const i of Array.isArray(owner.investments) ? owner.investments : [])
+      if (isRecord(i) && ['ongoing', 'upfront', 'forty-sixty'].includes(String(i.entry_fee_type)))
+        i.entry_fee_type = 'percentage'
+    // Property tax was a percentage of the asset's value before it became a
+    // yearly amount: keep what that rate came to.
+    if (!Array.isArray(owner.tangible_assets)) continue
+    for (const a of owner.tangible_assets) {
+      if (!isRecord(a) || typeof a.property_tax_rate !== 'number') continue
+      if (typeof a.value === 'number' && a.property_tax_rate > 0)
+        a.property_tax = new Decimal(a.value).times(a.property_tax_rate).div(100).toNumber()
+      delete a.property_tax_rate
     }
   }
   if (isRecord(profile)) {
@@ -334,7 +372,7 @@ function stripPlannedTiming(
         return false
       }
       const flow = key === 'incomes' || key === 'expenses' || key === 'transfers'
-      if (item[start] !== undefined && item[start] !== 'now') {
+      if (item[start] !== undefined && item[start] !== 'immediately') {
         if (flow) item[start] = 'immediately'
         else delete item[start]
       }
@@ -441,8 +479,10 @@ const cashFlowSchema = z
     // one-time fields
     transaction_year: z.number().optional(),
     transaction_month: z.number().optional(),
-    // recurring fields
+    // recurring fields: the flow repeats every `repeat_every` (absent = 1)
+    // periods of `frequency`, e.g. every 3 months.
     frequency: frequencySchema.optional(),
+    repeat_every: repeatEverySchema,
     start: cashFlowStartSchema.optional(),
     start_year: z.number().optional(),
     start_month: z.number().optional(),
@@ -557,8 +597,7 @@ function refineTimingEdge(
   }
 }
 
-export const entryFeeTypeSchema = z.enum(['ongoing', 'upfront', 'forty-sixty'])
-export const exitFeeTypeSchema = z.enum(['percentage', 'fixed'])
+export const feeTypeSchema = z.enum(['percentage', 'fixed'])
 
 export const profileInvestmentSchema = z
   .object({
@@ -568,15 +607,14 @@ export const profileInvestmentSchema = z
     apy: z.number(),
     // Total expense ratio (annual %): drag on compounding APY.
     ter: z.number().optional(),
-    // Entry fee charged when money is transferred INTO this investment. The
-    // payment type controls whether the fee is deducted up front from the
-    // deposit, spread out over the holding period (ongoing), or split 40/60.
+    // Entry fee charged when money is transferred INTO this investment. Can be
+    // a fixed currency amount (the default) or a percentage of the deposit.
     entry_fee: z.number().optional(),
-    entry_fee_type: entryFeeTypeSchema.optional(),
+    entry_fee_type: feeTypeSchema.optional(),
     // Exit fee charged when money is transferred OUT of this investment. Can
     // be a percentage of the withdrawal or a fixed currency amount.
     exit_fee: z.number().optional(),
-    exit_fee_type: exitFeeTypeSchema.optional(),
+    exit_fee_type: feeTypeSchema.optional(),
     // Planned timing. An absent start means the investment is already held from
     // the plan's first year; an absent exit means it is held for the whole plan.
     // When the start is in the future the initial amount is bought out of cash;
@@ -649,9 +687,9 @@ export const profileTangibleAssetSchema = z
     // inflation tracking when set.
     value_over_time: valueOverTimeSchema.optional(),
     value_rate: z.number().optional(),
-    // Annual tax on the asset, as a percentage of its purchase price, paid
-    // from cash every year the asset is held.
-    property_tax_rate: z.number().optional(),
+    // Yearly tax on the asset, an amount in the profile's currency, paid from
+    // cash every year the asset is held.
+    property_tax: z.number().min(0).optional(),
   })
   .superRefine((obj, ctx) => {
     refineTimingEdge(
@@ -778,6 +816,14 @@ function isRealCalendarDate(dateOnly: string): boolean {
 // investment's name and APY, an income's tax rate and start/end window — stays
 // on the profile, so a snapshot never has to be kept in sync with an edit that
 // changed no figure.
+// What a snapshot records of a recurring income or expense.
+const snapshotCashFlowSchema = z.object({
+  id: z.string(),
+  amount: z.number(),
+  frequency: frequencySchema,
+  repeat_every: repeatEverySchema,
+})
+
 export const snapshotSchema = z.object({
   // Date-only ISO string (`YYYY-MM-DD`) the balances were recorded on. The
   // format is enforced, not just documented: snapshot ordering, the staleness
@@ -790,8 +836,12 @@ export const snapshotSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .refine(isRealCalendarDate),
+  // A missing `cash_amount`, an investment entry with no `balance`, or a
+  // tangible asset entry with no `value`, records an unknown figure:
+  // `resolveSnapshots` in `snapshots.ts` calculates it on read. An investment
+  // or asset with no entry at all was not held.
   cash_amount: z.number().optional(),
-  investments: z.array(z.object({ id: z.string(), balance: z.number() })).optional(),
+  investments: z.array(z.object({ id: z.string(), balance: z.number().optional() })).optional(),
   // Financed assets carry their debt alongside the value so a snapshot's net
   // worth can be computed without consulting the current profile. The remaining
   // term rides along with every recorded debt: it moves with the balance —
@@ -803,7 +853,7 @@ export const snapshotSchema = z.object({
     .array(
       z.object({
         id: z.string(),
-        value: z.number(),
+        value: z.number().optional(),
         outstanding_balance: z.number().optional(),
         remaining_term: z.number().optional(),
         remaining_term_unit: remainingTermUnitSchema.optional(),
@@ -820,16 +870,13 @@ export const snapshotSchema = z.object({
       }),
     )
     .optional(),
-  // Recurring cash flows as they stood on the date. Both the amount and the
-  // frequency are recorded: a salary that went from 4,000 monthly to 48,000
-  // yearly is the same money, and the History page would otherwise show it as a
-  // twelvefold raise.
-  incomes: z
-    .array(z.object({ id: z.string(), amount: z.number(), frequency: frequencySchema }))
-    .optional(),
-  expenses: z
-    .array(z.object({ id: z.string(), amount: z.number(), frequency: frequencySchema }))
-    .optional(),
+  // Recurring cash flows as they stood on the date. On the newest snapshot they
+  // are the profile's as of its last save (`withSavedSnapshot`). Both the
+  // amount and the frequency are recorded: a salary that went from 4,000
+  // monthly to 48,000 yearly is the same money, and the History page would
+  // otherwise show it as a twelvefold raise.
+  incomes: z.array(snapshotCashFlowSchema).optional(),
+  expenses: z.array(snapshotCashFlowSchema).optional(),
 })
 
 /**
@@ -883,6 +930,7 @@ export const transferSchema = z
     transaction_month: z.number().optional(),
     // recurring fields (mirror income/expense temporal shape)
     frequency: frequencySchema.optional(),
+    repeat_every: repeatEverySchema,
     start: cashFlowStartSchema.optional(),
     start_year: z.number().optional(),
     start_month: z.number().optional(),
@@ -1042,7 +1090,7 @@ export type PlanListKey = (typeof PLAN_LIST_KEYS)[number]
 
 /**
  * Per list, the fields that carry planned timing and the end value that means
- * no end. A profile item may only be running: start 'immediately' or 'now',
+ * no end. A profile item may only be running: start 'immediately',
  * end at `openEnd`, no dated fields, never one-time
  * (docs/product/projections.md). `profileSchema` checks it; `repairStoredData`
  * strips it from stored data.
@@ -1124,8 +1172,7 @@ export const storedDataSchema = z.object({
 // --- Derived types ---
 
 export type ValueOverTime = z.infer<typeof valueOverTimeSchema>
-export type EntryFeeType = z.infer<typeof entryFeeTypeSchema>
-export type ExitFeeType = z.infer<typeof exitFeeTypeSchema>
+export type FeeType = z.infer<typeof feeTypeSchema>
 export type InterestType = z.infer<typeof interestTypeSchema>
 export type CompoundingFrequency = z.infer<typeof compoundingFrequencySchema>
 export type Snapshot = z.infer<typeof snapshotSchema>

@@ -14,8 +14,7 @@
     CashFlowEnd,
     CashFlowStart,
     CompoundingFrequency,
-    EntryFeeType,
-    ExitFeeType,
+    FeeType,
     Frequency,
     InterestType,
     ProfileInvestment,
@@ -80,9 +79,9 @@
     apy: number | undefined
     ter: number | undefined
     entry_fee: number | undefined
-    entry_fee_type: EntryFeeType
+    entry_fee_type: FeeType
     exit_fee: number | undefined
-    exit_fee_type: ExitFeeType
+    exit_fee_type: FeeType
     start: CashFlowStart
     start_year: number | undefined
     start_month: number | undefined
@@ -100,7 +99,7 @@
     sale_age: number | undefined
     value_over_time: ValueOverTime
     value_rate: number | undefined
-    property_tax_rate: number | undefined
+    property_tax: number | undefined
     // Tangible asset (financed) only: what the purchase cost in cash.
     down_payment: number | undefined
     // Tangible asset (financed) + liability share these
@@ -144,7 +143,7 @@
       apy: undefined,
       ter: undefined,
       entry_fee: undefined,
-      entry_fee_type: 'ongoing',
+      entry_fee_type: 'fixed',
       exit_fee: undefined,
       exit_fee_type: 'percentage',
       start: 'immediately',
@@ -163,7 +162,7 @@
       sale_age: undefined,
       value_over_time: 'appreciate',
       value_rate: undefined,
-      property_tax_rate: undefined,
+      property_tax: undefined,
       down_payment: undefined,
       outstanding_balance: undefined,
       installment_frequency: 'monthly',
@@ -187,7 +186,7 @@
       f.apy = inv.apy > 0 ? inv.apy : undefined
       f.ter = inv.ter !== undefined && inv.ter > 0 ? inv.ter : undefined
       f.entry_fee = inv.entry_fee !== undefined && inv.entry_fee > 0 ? inv.entry_fee : undefined
-      f.entry_fee_type = inv.entry_fee_type ?? 'ongoing'
+      f.entry_fee_type = inv.entry_fee_type ?? 'fixed'
       f.exit_fee = inv.exit_fee !== undefined && inv.exit_fee > 0 ? inv.exit_fee : undefined
       f.exit_fee_type = inv.exit_fee_type ?? 'percentage'
       f.start = inv.start ?? 'immediately'
@@ -224,7 +223,7 @@
       f.sale_age = a.sale_age
       f.value_over_time = a.value_over_time ?? 'appreciate'
       f.value_rate = a.value_rate
-      f.property_tax_rate = a.property_tax_rate
+      f.property_tax = a.property_tax
       // An asset saved with a term but no installment would otherwise be paid
       // as one lump in its last period; give it the installment on open.
       if (!f.installment_amount) rederiveLoanPair(f, 'term')
@@ -259,7 +258,7 @@
 
   function projectInvestment(f: FormState): ProfileInvestment {
     // Persist only the fee fields that the user actually touched; default
-    // values (0 / ongoing / percentage) collapse back to undefined so the
+    // values (0 / fixed / percentage) collapse back to undefined so the
     // stored shape stays minimal and migrations are easier later.
     return {
       id: f.id,
@@ -269,7 +268,7 @@
       ter: f.ter && f.ter > 0 ? f.ter : undefined,
       entry_fee: f.entry_fee && f.entry_fee > 0 ? f.entry_fee : undefined,
       entry_fee_type:
-        f.entry_fee && f.entry_fee > 0 && f.entry_fee_type !== 'ongoing'
+        f.entry_fee && f.entry_fee > 0 && f.entry_fee_type !== 'fixed'
           ? f.entry_fee_type
           : undefined,
       exit_fee: f.exit_fee && f.exit_fee > 0 ? f.exit_fee : undefined,
@@ -303,7 +302,7 @@
       // The rate only means something once one is entered.
       value_over_time: f.value_rate ? f.value_over_time : undefined,
       value_rate: f.value_rate,
-      property_tax_rate: f.property_tax_rate,
+      property_tax: f.property_tax,
       // Same rule as a standalone liability, scoped to the financing.
       interest_type:
         f.status === 'financed' && f.interest_type !== 'compound' ? f.interest_type : undefined,
