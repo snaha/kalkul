@@ -660,6 +660,7 @@
         "installmentAmount": "Installment amount",
         "remainingTerm": "Remaining term",
         "loanStart": "Loan start",
+        "clearLoanStart": "Clear loan start",
         "loanStartDescription": "A yearly installment is paid in this month every year.",
         "defaultName": "Liability {index}"
       },

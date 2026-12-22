@@ -67,13 +67,13 @@ describe('buildCurrentProjectionPlan', () => {
     }
     const plan = buildCurrentProjectionPlan(recorded, TODAY)
     expect(plan.liabilities[0].outstanding_balance).toBe(1_000)
-    // Cash is charged the installment as a yearly rate: 21 days of 250 a year.
-    expect(plan.cash_amount).toBe(4_986)
+    // The installment due on the first day has not left cash yet.
+    expect(plan.cash_amount).toBe(5_000)
     // Without inflation, so the year's figures read as paid.
     const { years, error } = projectPlan({ ...plan, inflation_rate: 0 }, recorded)
     expect(error).toBeUndefined()
     expect(years[0].liabilities).toBe(750)
-    expect(years[0].cash).toBe(4_736)
+    expect(years[0].cash).toBe(4_750)
   })
 
   test('runs 20 years ahead', () => {

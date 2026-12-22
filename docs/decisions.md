@@ -10,6 +10,20 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-22 Cash pays a yearly installment on its anniversary
+
+**Context.** Carrying balances from the last record to today took a yearly
+loan's debt down on its anniversary, while cash was charged the installment as
+a daily rate. The two disagreed for most of the year, and a Current projection
+starting on the anniversary paid part of the installment twice.
+
+**Decision.** For a yearly loan with a Loan start, cash pays each installment
+on the day the debt falls, the last one with whatever is left. Any other loan
+keeps the daily rate until #374 and #529 are settled.
+
+**Why.** Its due dates are known, so both sides can use them. Raised in the
+review of #550.
+
 ## 2026-12-21 Everything on a yearly loan counts from its anniversary
 
 **Context.** Two rules for a yearly loan met. The installment falls a year

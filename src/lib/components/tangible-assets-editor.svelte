@@ -260,6 +260,10 @@
                   month={asset.taken_out_month}
                   onYearChange={(v) => (asset.taken_out_year = v)}
                   onMonthChange={(v) => (asset.taken_out_month = v)}
+                  onClear={() => {
+                    asset.taken_out_year = undefined
+                    asset.taken_out_month = undefined
+                  }}
                 />
               {/if}
             </FormSection>

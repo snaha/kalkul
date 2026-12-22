@@ -1,7 +1,10 @@
 <script lang="ts">
   import { _, locale } from 'svelte-i18n'
 
+  import X from '@lucide/svelte/icons/x'
+
   import SelectField from '$lib/components/select-field.svelte'
+  import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
   import { getMonthOptions, loanStartYearItems, monthToOption, optionToMonth } from '$lib/utils'
 
@@ -12,9 +15,11 @@
     month: number | undefined
     onYearChange: (v: number) => void
     onMonthChange: (v: number) => void
+    /** Empties both fields. */
+    onClear: () => void
   }
 
-  let { idPrefix, year, month, onYearChange, onMonthChange }: Props = $props()
+  let { idPrefix, year, month, onYearChange, onMonthChange, onClear }: Props = $props()
 
   let months = $derived(getMonthOptions($locale ?? undefined))
   let years = $derived(loanStartYearItems(new Date(), year))
@@ -46,6 +51,16 @@
           if (v) onMonthChange(optionToMonth(v))
         }}
       />
+      {#if year !== undefined || month !== undefined}
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={$_('page.setup.liabilities.clearLoanStart')}
+          onclick={onClear}
+        >
+          <X />
+        </Button>
+      {/if}
     </div>
   </div>
   <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">

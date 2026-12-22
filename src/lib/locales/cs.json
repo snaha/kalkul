@@ -660,6 +660,7 @@
         "installmentAmount": "Výše splátky",
         "remainingTerm": "Zbývající doba",
         "loanStart": "Začátek úvěru",
+        "clearLoanStart": "Vymazat začátek úvěru",
         "loanStartDescription": "Roční splátka se platí každý rok v tomto měsíci.",
         "defaultName": "Závazek {index}"
       },

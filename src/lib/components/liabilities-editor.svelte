@@ -283,6 +283,10 @@
               month={liability.taken_out_month}
               onYearChange={(v) => (liability.taken_out_year = v)}
               onMonthChange={(v) => (liability.taken_out_month = v)}
+              onClear={() => {
+                liability.taken_out_year = undefined
+                liability.taken_out_month = undefined
+              }}
             />
           {/if}
 

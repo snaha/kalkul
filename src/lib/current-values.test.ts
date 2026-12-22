@@ -313,6 +313,52 @@ describe('a yearly installment on the loan anniversary', () => {
     expect(current.tangible_assets?.[0].remaining_term).toBe(3)
   })
 
+  test('leaves cash on the day it is paid, not a little every day', () => {
+    const profile = recorded('2026-01-01')
+    expect(getCurrentProfile(profile, new Date(2026, 3, 30)).cash_amount).toBe(5_000)
+    expect(getCurrentProfile(profile, new Date(2026, 4, 1)).cash_amount).toBe(4_750)
+    expect(getCurrentProfile(profile, new Date(2027, 4, 1)).cash_amount).toBe(4_500)
+    // Four installments pay the loan off; nothing leaves cash after them.
+    expect(getCurrentProfile(profile, new Date(2031, 0, 1)).cash_amount).toBe(4_000)
+  })
+
+  test('takes the last installment, which settles what is left, out of cash', () => {
+    // 1,000 owed with one installment of 250 left.
+    const profile = recorded('2026-01-01', [{ ...loan, remaining_term: 1 }])
+    const paid = getCurrentProfile(profile, new Date(2026, 4, 1))
+    expect(owed(paid)).toBe(0)
+    expect(paid.cash_amount).toBe(4_000)
+  })
+
+  test('leaves cash on that day for the loan of an asset too', () => {
+    const { id, name, ...terms } = loan
+    const profile: Profile = {
+      ...recorded('2026-01-01', []),
+      tangible_assets: [{ id, name, value: 9_000, status: 'financed', ...terms }],
+    }
+    expect(getCurrentProfile(profile, new Date(2026, 3, 30)).cash_amount).toBe(5_000)
+    expect(getCurrentProfile(profile, new Date(2026, 4, 1)).cash_amount).toBe(4_750)
+  })
+
+  test('runs cash short only once the installment has fallen due', () => {
+    const profile = { ...recorded('2026-01-01'), cash_amount: 200 }
+    expect(cashRunsShort(profile, new Date(2026, 3, 30))).toBe(false)
+    expect(cashRunsShort(profile, new Date(2026, 4, 1))).toBe(true)
+  })
+
+  test('is charged to cash as a yearly rate without a loan start', () => {
+    const undated = { ...loan, taken_out_year: undefined, taken_out_month: undefined }
+    // 181 days of 365.25 at 250 a year: 123.89.
+    const profile = recorded('2026-01-01', [undated])
+    expect(getCurrentProfile(profile, new Date(2026, 6, 1)).cash_amount).toBe(4_876)
+  })
+
+  test('opens a projection with cash not yet charged for an installment due on its first day', () => {
+    const opening = getOpeningProfile(recorded('2026-01-01'), new Date(2026, 4, 1))
+    expect(opening.cash_amount).toBe(5_000)
+    expect(owed(opening)).toBe(1_000)
+  })
+
   test("leaves an installment due on a projection's first day to the projection", () => {
     const profile = recorded('2026-01-01')
     expect(owed(getOpeningProfile(profile, new Date(2026, 4, 1)))).toBe(1_000)

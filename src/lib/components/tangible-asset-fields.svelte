@@ -224,6 +224,10 @@
       month={item.taken_out_month}
       onYearChange={(v) => (item.taken_out_year = v)}
       onMonthChange={(v) => (item.taken_out_month = v)}
+      onClear={() => {
+        item.taken_out_year = undefined
+        item.taken_out_month = undefined
+      }}
     />
   {/if}
 

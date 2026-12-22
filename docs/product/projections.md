@@ -136,7 +136,8 @@ read. Saving the dialog drops such a start (`storedLiabilityStart` in
   counts from its Loan start. The field shows on the loan's card in financial
   data, and in the projection's dialog for an imported loan, while the
   installment frequency is Yearly. The forms store it for a yearly loan only,
-  and only once both the year and the month are picked. One stored on a loan
+  and only once both the year and the month are picked. A button beside the
+  field empties it. One stored on a loan
   paid monthly or weekly is not read.
 - Without a Loan start, such a loan pays in every twelfth month from the
   projection's start month, and on the dashboard after every whole year since
@@ -154,7 +155,8 @@ read. Saving the dialog drops such a start (`storedLiabilityStart` in
   projection, still owes its last installment at the end: it falls due in the
   month after.
 - The dashboard carries a loan forward on the same dates: an installment is
-  paid on the first day of the Loan start month. One due on the day the
+  paid on the first day of the Loan start month. Cash pays it that day, and
+  the last one with whatever is left. One due on the day the
   balances were recorded is taken as already paid, and one due today as paid.
   The Current projection opens with the installments due before its first
   day paid; one due on that day is paid in its first month. A saved
@@ -1084,10 +1086,14 @@ rather than papering over it.
 39. **A yearly installment carried to today.** The family loan of example 38,
     recorded on 1 January 2026 at 1,000. On 30 April the dashboard shows
     1,000 owed; from 1 May, 750 and a remaining term of 3 years; on 1 June
-    2028, 250. Recorded on 2 May 2026 instead, it stays at 1,000 until 1 May 2027. With no Loan start, the record of 1 January 2026 reads 1,000 on
+    2028, 250. Recorded on 2 May 2026 instead, it stays at 1,000 until 1
+    May 2027. With no Loan start, the record of 1 January 2026 reads 1,000 on
     2 July and 750 on 2 January 2027. Taken out in a July, recorded on 10
     June 2026 and opened on 20 June, its Current projection starts on 1 July
-    owing 1,000 and pays 250 in that first month.
+    owing 1,000 and pays 250 in that first month. With 5,000 of cash recorded
+    beside it, that projection opens with the 5,000. On the dashboard, the
+    5,000 recorded with the loan on 1 January 2026 stays until 30 April and
+    reads 4,750 on 1 May.
 40. **Counting from the anniversary.** 1,000 at 12% simple interest, repaid at
     120 a year, costs 10 of interest a month. Existing debt taken out in
     September 2021 and paid off in January 2025, the plan's first month, pays
@@ -1158,9 +1164,10 @@ rather than papering over it.
   clears Missing funds. A Quick update that leaves cash untouched sets the
   profile's cash to 0 the same way. Whether only a cash figure the user gives
   should clear it is not decided.
-- Cash is charged a loan's installments as a yearly rate over the days since
-  the record, while the debt falls on the installment dates, and a loan paid
-  off since the record keeps charging cash up to today (#374, #529). Missing
+- Cash is charged the installments of a loan without a Loan start, and of a
+  monthly or weekly one, as a yearly rate over the days since the record,
+  while the debt falls on the installment dates, and a loan paid off since the
+  record keeps charging cash up to today (#374, #529). Missing
   funds can therefore show where the loan's schedule took less than cash
   held. 5,000 of cash and one last installment of 1,000, recorded two years
   ago, reads Missing funds. 500 of cash and 1,000 a month owed reads Missing
@@ -1209,12 +1216,9 @@ rather than papering over it.
 - A monthly or weekly loan pays its first installment in the month it is
   taken out; a yearly one, a year later. Whether a monthly loan's first
   installment should fall a month after its start is not decided.
-- On the dashboard, cash is charged a loan's installments as a yearly rate
-  over the days since the record, while the debt falls on the installment
-  dates. A yearly installment therefore leaves cash a little every day and
-  the debt once a year (#374, #529). The Current projection of a loan whose
-  installment is due on its first day opens with cash already charged for part
-  of that installment, and then pays it whole.
+- On the dashboard, cash is charged the installments of a loan with no Loan
+  start, and of a monthly or weekly one, as a yearly rate over the days since
+  the record, while the debt falls on the installment dates (#374, #529).
 - The runway card spreads a loan's installments evenly over the months
   (`docs/product/runway.md`), so a yearly installment has no date there.
 - Balances recorded on the first day of a yearly loan's Loan start month are
@@ -1225,9 +1229,6 @@ rather than papering over it.
   is then a year after it: a loan recorded on 1 March 2026 with a Loan start
   of November 2026 pays nothing until November 2027. Whether the field
   refuses a month after today is not decided.
-- A Loan start that has been picked is cleared only by changing the
-  installment frequency. Whether the field gets a way to clear it is not
-  decided.
 - The Loan start field has no Figma frame.
 
 ## Where this lives in the code

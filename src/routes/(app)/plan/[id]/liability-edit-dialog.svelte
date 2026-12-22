@@ -500,6 +500,10 @@
       month={form.taken_out_month}
       onYearChange={(v) => (form.taken_out_year = v)}
       onMonthChange={(v) => (form.taken_out_month = v)}
+      onClear={() => {
+        form.taken_out_year = undefined
+        form.taken_out_month = undefined
+      }}
     />
   {/if}
 
