@@ -326,6 +326,9 @@
           "quickUpdate": "Quick update",
           "dismiss": "Dismiss"
         },
+        "missingFunds": {
+          "text": "Cash can't cover your expenses and installments since {date}. It is not shown until you update your balances."
+        },
         "netWorthCard": {
           "title": "Net worth",
           "help": "Total value of your assets minus your liabilities",
