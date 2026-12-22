@@ -669,6 +669,40 @@ between its balances and the first month it pays, and none is counted twice.
   as the year closes (`financial-independence.md`, `runway.md`), so a first
   year of a few months needs no scaling of its own.
 
+### Today's cash that cannot cover what was paid
+
+The dashboard does not stop the way a projection does, since it shows one
+day. It says the same thing in the same words.
+
+- Carried forward to today, a loan is paid on its schedule whether or not cash
+  could pay it: what is owed falls by every installment that fell due.
+- When the expenses and installments since the balances were last recorded
+  take cash below zero, after the income and the transfers into cash of the
+  same days, cash has no figure. The Cash row of the net worth card reads
+  "Missing funds" in red, and an alert above the dashboard's cards reads
+  "Missing funds: Cash can't cover your expenses and installments since
+  <date>. It is not shown until you update your balances.", with the Quick
+  update button. On the dashboard the alert takes the place of the "Last
+  updated" notice and cannot be dismissed. The History page keeps the notice.
+- A transfer out of cash never makes cash short: it is cut to what cash
+  holds, where a projection would stop at it.
+- Every other figure counts cash as 0: net worth, total assets, FI %, runway,
+  the History chart's last point, and the cash that Quick update and the
+  History page's Add snapshot dialog suggest.
+- Cash short by less than half a unit of currency is not short.
+- Recording the balances clears it: Quick update, a new cash figure in
+  financial data, or any other edit of a balance there, which records every
+  balance as carried to today and so records cash as 0. A Quick update that
+  leaves cash untouched clears it as well: the snapshot holds cash as unknown
+  and the profile's cash becomes 0 (`snapshots.md`).
+- Every flow runs at today's amount over the whole stretch since the record.
+  A changed income, expense or transfer therefore changes what was paid, and
+  can clear Missing funds or cause it with nothing recorded.
+- The Current projection opens with cash at 0 when cash is short on its first
+  day, the first of next month, and stops at the first month it cannot pay,
+  as any projection does. Cash can still have a figure on the dashboard
+  then.
+
 ### Inflation counts months
 
 A projection's today's money is the money of its start month. Prices rise by
@@ -955,7 +989,13 @@ rather than papering over it.
     A fund of 1,000 at 0% from financial data, whose plan copy carries a start
     in January 2027, is held at 1,000 from 2025 and cash stays at 1,000. Added
     in the plan instead, the fund is bought in January 2027 and cash drops to 0.
-35. **A mortgage paid off, the house kept.** A house worth 100,000 with 50,000
+35. **Missing funds on the dashboard.** 100,000 is owed at 0%, repaid at 1,000
+    a month; expenses are 1,000 a month, there is no income, and 2,500 of
+    cash was recorded on 1 September 2026. On 1 October cash reads 529. On 5
+    December three installments have fallen due: the loan reads 97,000, and
+    cash has no figure. The Cash row and the alert read "Missing funds", and
+    net worth counts cash as 0.
+36. **A mortgage paid off, the house kept.** A house worth 100,000 with 50,000
     owed at 0%, repaid at 500 a month, in a plan from January 2025 with
     60,000 of cash. A pay-off in June 2026 pays that month's 500 and the
     41,000 left: the loan reads 44,000 at the end of 2025 and 0 from 2026,
@@ -963,7 +1003,7 @@ rather than papering over it.
     44,000 under Liability installments. With 20,000 of cash it stops: "Cash
     can't cover House in Jun 2026". Sold in December 2025, the house settles
     the loan from the proceeds and the pay-off never comes.
-36. **Refinancing.** The mortgage of example 35 gets a new installment in
+37. **Refinancing.** The mortgage of example 36 gets a new installment in
     January 2026: its pay-off is set to January 2026, and a liability of
     43,500 at 400 a month is added with a start of January 2026. The plan
     holds 400 of cash and a salary of 500 a month. January 2026 receives the
@@ -1028,6 +1068,39 @@ rather than papering over it.
   held. Whether it is due in one month instead (a fixed month, or 1 January),
   and whether the year of a purchase or a sale pays a part, is not decided
   (#491).
+- Missing funds on the dashboard was decided on 2026-12-18 for the MVP and may
+  be revoked later (`docs/decisions.md`).
+- An edit of another balance in financial data (an investment's, a loan's)
+  while cash is short records cash as 0, a figure the user never stated, and
+  clears Missing funds. A Quick update that leaves cash untouched sets the
+  profile's cash to 0 the same way. Whether only a cash figure the user gives
+  should clear it is not decided.
+- Cash is charged a loan's installments as a yearly rate over the days since
+  the record, while the debt falls on the installment dates, and a loan paid
+  off since the record keeps charging cash up to today (#374, #529). Missing
+  funds can therefore show where the loan's schedule took less than cash
+  held. 5,000 of cash and one last installment of 1,000, recorded two years
+  ago, reads Missing funds. 500 of cash and 1,000 a month owed reads Missing
+  funds 16 days on, before any installment fell due. Example 35 turns short
+  on 10 October, with 1,000 off the loan.
+- Recording clears Missing funds only until what is paid takes cash below
+  zero again. With nothing coming in that is the next day: example 35 after a
+  Quick update on 5 December that leaves cash untouched is short again on 6
+  December, and with 300 given as cash from 10 December. A profile with
+  expenses, no income and no cash figure is short the day after every record,
+  whatever it holds in investments. The alert cannot be dismissed. Whether it
+  should show for cash that was never entered, or again so soon after a
+  record, is not decided.
+- A transfer out of cash is cut to what cash holds on the dashboard and stops
+  a projection. Whether the dashboard should say Missing funds for it is not
+  decided.
+- Cash recorded below zero, an overdraft, reads Missing funds the next day
+  with nothing paid, and counts as 0 from then on. How an overdraft is
+  recorded is not decided.
+- The History page keeps the "Last updated" notice while cash is short, and
+  its chart's last point counts cash as 0 without saying so. Whether History
+  shows the Missing funds alert is not decided.
+- The Missing funds alert and Cash row on the dashboard have no Figma frame.
 - A change to a loan as a pay-off and a new loan was decided on 2026-12-18 for
   the MVP and may be revoked later (`docs/decisions.md`).
 - A fee for extending or refinancing a loan (1% of a refinanced mortgage,
@@ -1090,6 +1163,10 @@ rather than papering over it.
   `error` it stopped at; `src/lib/missing-funds.ts` words it,
   `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
   `src/lib/projection-bars.ts` gives the chart its empty years.
+- `cashRunsShort` in `src/lib/current-values.ts` says when today's cash ran
+  short. The dashboard's alert is
+  `src/routes/(app)/missing-funds-alert.svelte`, and the Cash row is in
+  `src/routes/(app)/net-worth-card.svelte`.
 - `simulateLiability` in `src/lib/plan-projection.ts` runs a loan from its
   start month to its pay-off month; `liabilityTimingValid` in
   `src/lib/liability-form.ts` is what the plan's liability dialog accepts.

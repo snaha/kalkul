@@ -86,6 +86,31 @@ are each a loan paid off and a loan taken out.
 **Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
 new entry that names this one.
 
+## 2026-12-18 The dashboard says "Missing funds" when cash cannot cover what was paid
+
+**Context.** The dashboard carries the balances forward from the last record
+to today. When the expenses and installments of those days came to more than
+cash held, cash was shown as 0, with no sign that anything was wrong, while
+each loan was still paid down on its schedule. Keeping that had been drafted
+(an earlier draft of this record, not merged). The team took the case of 100,000 owed at 1,000 a month,
+expenses of 1,000 a month, no income and 2,500 of cash, opened three months
+later.
+
+**Decision.** The loan follows its schedule: 97,000 is owed. Cash has no
+figure. The Cash row of the net worth card reads "Missing funds", and an
+alert above the cards says cash cannot cover the expenses and installments
+since the last record, with the Quick update button; it takes the place of
+the "Last updated" notice and cannot be dismissed. Every other figure counts
+cash as 0, as before. A projection that cannot pay for a loan stops, as
+decided on 2026-12-04; the dashboard uses the same words for the same thing.
+
+**Why.** Consistency with a projection. A projection that cannot pay for a
+loan stops and says so (2026-12-04). The dashboard shows one day and cannot
+stop, so it shows the same error in place of a cash figure.
+
+**Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
+new entry that names this one.
+
 ## 2026-12-18 Stored data the app cannot read is kept until the user decides
 
 **Context.** When the data in `kalkul-data` was not JSON or failed the
