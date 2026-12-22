@@ -756,7 +756,16 @@
       "other": "Jiné"
     },
     "currency": "Měna",
-    "notImplemented": "Zatím není implementováno"
+    "notImplemented": "Zatím není implementováno",
+    "unreadableData": {
+      "title": "Uložená data nelze načíst",
+      "description": "Kalkul v tomto prohlížeči našel uložená data, která nedokáže otevřít. Mohla být uložena jinou verzí Kalkulu, nebo mohou být poškozená.",
+      "discardWarning": "Než je zahodíte, stáhněte si je, abyste měli kopii. Zahozením je z tohoto prohlížeče nenávratně smažete.",
+      "downloaded": "Kopie byla stažena. Později ji můžete importovat do verze Kalkulu, která ji dokáže načíst. Nyní můžete začít znovu.",
+      "download": "Stáhnout data",
+      "discard": "Zahodit data",
+      "startOver": "Začít znovu"
+    }
   },
   "theme": {
     "light": "Světlý",
