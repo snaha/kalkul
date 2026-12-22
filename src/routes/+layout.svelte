@@ -6,6 +6,7 @@
 
   import { EVENTS, identify, track, trackerLoaded } from '$lib/analytics'
   import BackupFileDrop from '$lib/components/backup-file-drop.svelte'
+  import UnreadableDataDialog from '$lib/components/unreadable-data-dialog.svelte'
   import storageKeys from '$lib/storage-keys'
   import { appStore } from '$lib/stores/app.svelte'
   import { syncStore } from '$lib/stores/sync.svelte'
@@ -89,6 +90,7 @@
 {@render children()}
 
 <BackupFileDrop />
+<UnreadableDataDialog />
 {#if analyticsEnabled && instagramIos}
   {@render tracker()}
 {/if}

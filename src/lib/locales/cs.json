@@ -757,7 +757,16 @@
       "other": "Jiné"
     },
     "currency": "Měna",
-    "notImplemented": "Zatím není implementováno"
+    "notImplemented": "Zatím není implementováno",
+    "unreadableData": {
+      "title": "Uložená data nelze načíst",
+      "description": "Kalkul v tomto prohlížeči našel uložená data, která nedokáže otevřít. Mohla být uložena jinou verzí Kalkulu, nebo mohou být poškozená.",
+      "discardWarning": "Než je zahodíte, stáhněte si je, abyste měli kopii. Zahozením je z tohoto prohlížeče nenávratně smažete.",
+      "downloaded": "Kopie byla stažena. Později ji můžete importovat do verze Kalkulu, která ji dokáže načíst. Nyní můžete začít znovu.",
+      "download": "Stáhnout data",
+      "discard": "Zahodit data",
+      "startOver": "Začít znovu"
+    }
   },
   "theme": {
     "light": "Světlý",
@@ -831,6 +840,8 @@
     "outside_plan": "Musí být v rámci projekce ({start}–{end})",
     "start_after_plan": "Začíná až po konci projekce ({end})",
     "end_before_plan": "Končí před začátkem projekce ({start})",
+    "pay_off_before_start": "Splacení je před začátkem závazku",
+    "pay_off_before_purchase": "Splacení je před nákupem",
     "required_when_financed": "Povinné při financování",
     "required_when_pay_off_at_specific_date": "Povinné při splacení ke konkrétnímu datu",
     "required_when_compound": "Povinné při složeném úročení",

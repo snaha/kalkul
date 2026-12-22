@@ -12,8 +12,9 @@
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Label } from '$lib/components/ui/label'
+  import { payOffWithinPlan } from '$lib/liability-form'
   import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
-  import { type PlanRange, planYearOptions, timingWithinPlan } from '$lib/plan-range'
+  import { type PlanRange, planYearOptions } from '$lib/plan-range'
   import type {
     CashFlowEnd,
     CashFlowStart,
@@ -33,7 +34,7 @@
     getTangibleAssetStatusItems,
     getValueOverTimeItems,
   } from '$lib/select-options'
-  import { financedAmount } from '$lib/tangible-asset-form'
+  import { financedAmount, loanPayOffBeforePurchase } from '$lib/tangible-asset-form'
   import { monthToOption, optionToMonth, yearItemsIncluding } from '$lib/utils'
 
   /** The editable shape; the caller owns the surrounding state. */
@@ -256,12 +257,14 @@
         </p>
       {/if}
     </div>
-    {#if item.pay_off === 'at_specific_date' && !timingWithinPlan(range, 'end', 'at_specific_date', item.pay_off_year, undefined, item.pay_off_month)}
+    {#if !payOffWithinPlan(range, item)}
       <p class="text-xs text-destructive">
         {$_('validation.end_before_plan', {
           values: { start: `${months[range.startMonth - 1].label} ${range.startYear}` },
         })}
       </p>
+    {:else if loanPayOffBeforePurchase(range, item, imported)}
+      <p class="text-xs text-destructive">{$_('validation.pay_off_before_purchase')}</p>
     {/if}
   {/if}
 {/snippet}
