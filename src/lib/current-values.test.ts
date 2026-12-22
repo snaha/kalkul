@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest'
 
-import { getCurrentProfile, percentChange, withBalancesCarriedForward } from './current-values'
+import {
+  cashRunsShort,
+  getCurrentProfile,
+  percentChange,
+  withBalancesCarriedForward,
+} from './current-values'
 import { remainingInstallmentPeriods } from './plan-projection'
 import type { Profile, ProfileLiability, Transfer } from './schemas'
 
@@ -210,6 +215,138 @@ describe('getCurrentProfile', () => {
   })
 })
 
+describe('cash that cannot cover what was paid', () => {
+  // docs/product/projections.md: 100,000 owed at 1,000 a month, expenses of
+  // 1,000 a month, no income and 2,500 of cash, recorded on 1 September.
+  const tight: Profile = {
+    name: 'Bob',
+    email: 'b@example.com',
+    cash_amount: 2_500,
+    expenses: PROFILE.expenses?.map((e) => ({ ...e, amount: 1_000 })),
+    liabilities: [
+      {
+        id: 'l1',
+        name: 'Loan',
+        outstanding_balance: 100_000,
+        installment_frequency: 'monthly',
+        annual_rate: 0,
+        installment_amount: 1_000,
+        remaining_term: 100,
+        remaining_term_unit: 'months',
+      },
+    ],
+    snapshots: [{ date: '2026-09-01', cash_amount: 2_500 }],
+  }
+  const threeMonthsOn = new Date(2026, 11, 5)
+
+  test('says so, and the loan is still paid down on its schedule', () => {
+    expect(cashRunsShort(tight, threeMonthsOn)).toBe(true)
+    const current = getCurrentProfile(tight, threeMonthsOn)
+    expect(current.liabilities?.[0].outstanding_balance).toBe(97_000)
+    // Counted as nothing wherever a figure needs it.
+    expect(current.cash_amount).toBe(0)
+  })
+
+  test('is not said while cash covers it', () => {
+    // One month in: 30 days of 24,000 a year out of 2,500.
+    expect(cashRunsShort(tight, new Date(2026, 9, 1))).toBe(false)
+    expect(getCurrentProfile(tight, new Date(2026, 9, 1)).cash_amount).toBe(529)
+    expect(cashRunsShort({ ...tight, cash_amount: 10_000 }, threeMonthsOn)).toBe(false)
+  })
+
+  test('is not said for cash that ends a fraction above nothing', () => {
+    const exact: Profile = { ...tight, liabilities: [], cash_amount: 1_000 }
+    // 30 days of 12,000 a year are 985.63.
+    expect(getCurrentProfile(exact, new Date(2026, 9, 1)).cash_amount).toBe(14)
+    expect(cashRunsShort({ ...exact, cash_amount: 986 }, new Date(2026, 9, 1))).toBe(false)
+  })
+
+  test('is said from half a unit short, as the figure rounds', () => {
+    // 1 a year over 1,461 days, four years to the day: 4 paid.
+    const slow = (cash: number): Profile => ({
+      ...tight,
+      liabilities: [],
+      cash_amount: cash,
+      expenses: tight.expenses?.map((e) => ({ ...e, amount: 1, frequency: 'yearly' })),
+    })
+    const fourYearsOn = new Date(2030, 8, 1)
+    expect(cashRunsShort(slow(3.51), fourYearsOn)).toBe(false)
+    expect(cashRunsShort(slow(3.5), fourYearsOn)).toBe(true)
+    expect(cashRunsShort(slow(3.49), fourYearsOn)).toBe(true)
+  })
+
+  test('is said for cash that was never entered, once anything is paid', () => {
+    const noCash: Profile = { ...tight, liabilities: [], cash_amount: undefined }
+    expect(cashRunsShort(noCash, new Date(2026, 8, 2))).toBe(true)
+    expect(cashRunsShort({ ...noCash, expenses: [] }, threeMonthsOn)).toBe(false)
+  })
+
+  test('is not said for a transfer out of cash, which is cut to what cash holds', () => {
+    // 600 a month into the ETF out of 1,000 of cash, 90 days on: cash is
+    // emptied into the ETF and nothing is short.
+    const saving: Profile = {
+      ...tight,
+      liabilities: [],
+      expenses: [],
+      cash_amount: 1_000,
+      investments: [{ id: 'inv1', name: 'ETF', balance: 0, apy: 0 }],
+      transfers: [
+        {
+          id: 'tr1',
+          name: 'Monthly ETF contribution',
+          from_asset_id: 'cash',
+          to_asset_id: 'inv1',
+          amount: 600,
+          schedule: 'recurring',
+          frequency: 'monthly',
+          start: 'immediately',
+          end: 'never',
+          change_over_time: 'none',
+        },
+      ],
+    }
+    const ninetyDaysOn = new Date(2026, 10, 30)
+    expect(cashRunsShort(saving, ninetyDaysOn)).toBe(false)
+    const current = getCurrentProfile(saving, ninetyDaysOn)
+    expect(current.cash_amount).toBe(0)
+    expect(current.investments?.[0].balance).toBe(1_000)
+  })
+
+  test('is not said while a transfer into cash covers what is paid', () => {
+    // Expenses of 1,000 a month out of 1,000 of cash, fed 2,000 a month from
+    // the ETF.
+    const fed: Profile = {
+      ...tight,
+      liabilities: [],
+      cash_amount: 1_000,
+      investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 0 }],
+      transfers: [
+        {
+          id: 'tr1',
+          name: 'Monthly withdrawal',
+          from_asset_id: 'inv1',
+          to_asset_id: 'cash',
+          amount: 2_000,
+          schedule: 'recurring',
+          frequency: 'monthly',
+          start: 'immediately',
+          end: 'never',
+          change_over_time: 'none',
+        },
+      ],
+    }
+    const ninetyDaysOn = new Date(2026, 10, 30)
+    expect(cashRunsShort(fed, ninetyDaysOn)).toBe(false)
+    expect(getCurrentProfile(fed, ninetyDaysOn).cash_amount).toBe(3_957)
+    expect(cashRunsShort({ ...fed, transfers: [] }, ninetyDaysOn)).toBe(true)
+  })
+
+  test('is not said when nothing has elapsed or nothing was recorded', () => {
+    expect(cashRunsShort(tight, new Date(2026, 8, 1))).toBe(false)
+    expect(cashRunsShort({ ...tight, snapshots: [] }, threeMonthsOn)).toBe(false)
+  })
+})
+
 describe('getCurrentProfile with transfers', () => {
   // 600 a month out of cash and into the ETF: the shape the Claire example
   // ships with, and the one every regular contribution takes.
@@ -232,6 +369,18 @@ describe('getCurrentProfile with transfers', () => {
     // Cash accrues 21,600 − 7,200 a year rather than the full 21,600 …
     expect(current.cash_amount).toBe(22_175)
     // … and the ETF gets the 7,200 on top of its own growth.
+    expect(current.investments?.[0].balance).toBe(108_451)
+  })
+
+  test('divides a flow and a transfer by their repeat count', () => {
+    // 15,000 and 1,800 every 3 months are the 5,000 and 600 a month above.
+    const quarterly: Profile = {
+      ...PROFILE,
+      incomes: [{ ...PROFILE.incomes![0], amount: 15_000, repeat_every: 3 }],
+      transfers: [{ ...CONTRIBUTION, amount: 1_800, repeat_every: 3 }],
+    }
+    const current = getCurrentProfile(quarterly, TODAY)
+    expect(current.cash_amount).toBe(22_175)
     expect(current.investments?.[0].balance).toBe(108_451)
   })
 
@@ -279,11 +428,11 @@ describe('getCurrentProfile with transfers', () => {
     expect(current.investments?.[0].balance).toBe(104_199)
   })
 
-  test('charges the upfront entry fee on the way in', () => {
+  test('charges the entry fee on the way in', () => {
     const profile: Profile = {
       ...PROFILE,
       investments: [
-        { ...PROFILE.investments![0], entry_fee: 5, entry_fee_type: 'upfront' },
+        { ...PROFILE.investments![0], entry_fee: 5, entry_fee_type: 'percentage' },
         PROFILE.investments![1],
       ],
       transfers: [{ ...CONTRIBUTION, amount: 100 }],
@@ -291,6 +440,23 @@ describe('getCurrentProfile with transfers', () => {
     const current = getCurrentProfile(profile, TODAY)
     expect(current.cash_amount).toBe(25_165)
     expect(current.investments?.[0].balance).toBe(105_432)
+  })
+
+  test('charges a fixed entry fee once a year on the way in', () => {
+    const fixed: Profile = {
+      ...PROFILE,
+      investments: [
+        { ...PROFILE.investments![0], entry_fee: 20, entry_fee_type: 'fixed' },
+        PROFILE.investments![1],
+      ],
+      transfers: [{ ...CONTRIBUTION, amount: 100 }],
+    }
+    const free: Profile = { ...PROFILE, transfers: [{ ...CONTRIBUTION, amount: 100 }] }
+    const current = getCurrentProfile(fixed, TODAY)
+    // Cash pays the same 1,200 a year. The ETF gets 20 a year less of it, 10
+    // over the half year since the snapshot; a 5 % fee took 30 (105,432).
+    expect(current.cash_amount).toBe(getCurrentProfile(free, TODAY).cash_amount)
+    expect(current.investments?.[0].balance).toBe(105_452)
   })
 
   test('ignores a one-time transfer, which is an event rather than a rate', () => {

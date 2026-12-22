@@ -30,6 +30,9 @@ into it: every amount, rate, count and percentage in Kalkul.
   itself is not stored; focusing the field again shows the result.
 - Focusing a field shows its current value as the draft, so appending `+500`
   adds to it. That is how an amount is adjusted in Quick update.
+- Until something is typed, a focused field follows its value, and leaving it
+  changes nothing. A balance carried forward to today by a save shows in the
+  field at once.
 - The arithmetic is decimal, not binary floating point. The result is not
   rounded: `100/3` is 33.333…, as a long decimal typed by hand would be.
 - Characters other than digits, `.`, `,`, the four operators and spaces cannot

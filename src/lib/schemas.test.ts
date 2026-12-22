@@ -35,7 +35,6 @@ interface TimingVariant<M> {
 
 const startVariants: TimingVariant<CashFlowStart>[] = [
   { mode: 'immediately' },
-  { mode: 'now' },
   { mode: 'at_specific_date', year: 2030, month: 6 },
   { mode: 'at_specific_date', year: 2030 },
   { mode: 'at_specific_date', month: 6 },
@@ -78,7 +77,6 @@ describe('timingComplete', () => {
 
   it('is always complete for modes without extra fields', () => {
     expect(timingComplete('immediately', undefined, undefined, undefined)).toBe(true)
-    expect(timingComplete('now', undefined, undefined, undefined)).toBe(true)
     expect(timingComplete('never', undefined, undefined, undefined)).toBe(true)
   })
 
@@ -163,6 +161,22 @@ const sameYearInverted: TemporalFields = {
   end_year: 2030,
   end_month: 3,
 }
+
+describe('repeat_every on a recurring cash flow', () => {
+  it.each([
+    [1, true],
+    [3, true],
+    [0, false],
+    [1.5, false],
+    [-2, false],
+  ])('%s is valid: %s', (repeat_every, expected) => {
+    expect(incomeSchema.safeParse({ ...baseIncome, repeat_every }).success).toBe(expected)
+    expect(expenseSchema.safeParse({ ...baseExpense, repeat_every }).success).toBe(expected)
+    expect(transferSchema.safeParse({ ...baseTransfer, repeat_every }).success).toBe(expected)
+    const incomes = [{ id: 'i1', amount: 1, frequency: 'monthly', repeat_every }]
+    expect(snapshotSchema.safeParse({ date: '2026-07-02', incomes }).success).toBe(expected)
+  })
+})
 
 describe('cash flow month order validation', () => {
   it('rejects an income with start month after end month in the same year', () => {
@@ -290,6 +304,79 @@ describe('profileSchema birth date', () => {
       if (!result.success)
         expect(result.error.issues.map((i) => i.path)).toContainEqual(['birth_date'])
     }
+  })
+})
+
+describe('repairStoredData: entry fee types from before Fixed / Percentage', () => {
+  it('reads an old payment type as a percentage, in a profile, a plan and its base', () => {
+    const fund = (type: string) => ({
+      id: 'i1',
+      name: 'Fund',
+      balance: 0,
+      apy: 5,
+      entry_fee: 2,
+      entry_fee_type: type,
+    })
+    const stored = {
+      profile: { investments: [fund('upfront')] },
+      portfolios: [
+        { investments: [fund('forty-sixty')], base: { investments: [fund('ongoing')] } },
+      ],
+    }
+    repairStoredData(stored)
+    expect(stored.profile.investments[0].entry_fee_type).toBe('percentage')
+    expect(stored.portfolios[0].investments[0].entry_fee_type).toBe('percentage')
+    expect(stored.portfolios[0].base.investments[0].entry_fee_type).toBe('percentage')
+  })
+})
+
+describe('repairStoredData: a start of now', () => {
+  it('starts when the projection starts, in a profile, a plan and its base', () => {
+    const items = () => ({
+      incomes: [{ ...baseIncome, start: 'now' }],
+      investments: [{ id: 'i1', name: 'Fund', balance: 0, apy: 5, start: 'now' }],
+      tangible_assets: [
+        { id: 't1', name: 'Car', value: 1, status: 'fully_owned', purchase: 'now' },
+      ],
+    })
+    const stored = { profile: items(), portfolios: [{ ...items(), base: items() }] }
+    repairStoredData(stored)
+    for (const owner of [stored.profile, stored.portfolios[0], stored.portfolios[0].base]) {
+      expect(owner.incomes[0].start).toBe('immediately')
+      expect(owner.investments[0].start).toBe('immediately')
+      expect(owner.tangible_assets[0].purchase).toBe('immediately')
+    }
+  })
+
+  it('is not a start the schema accepts', () => {
+    expect(incomeSchema.safeParse({ ...baseIncome, start: 'now' }).success).toBe(false)
+  })
+})
+
+describe('repairStoredData: property tax stored as a rate', () => {
+  it('becomes the yearly amount that rate was, in a profile, a plan and its base', () => {
+    const house = (): Record<string, unknown> => ({
+      id: 't1',
+      name: 'House',
+      value: 200_000,
+      status: 'fully_owned',
+      property_tax_rate: 0.5,
+    })
+    const stored = {
+      profile: { tangible_assets: [house()] },
+      portfolios: [{ tangible_assets: [house()], base: { tangible_assets: [house()] } }],
+    }
+    repairStoredData(stored)
+    const expected = {
+      id: 't1',
+      name: 'House',
+      value: 200_000,
+      status: 'fully_owned',
+      property_tax: 1000,
+    }
+    expect(stored.profile.tangible_assets[0]).toEqual(expected)
+    expect(stored.portfolios[0].tangible_assets[0]).toEqual(expected)
+    expect(stored.portfolios[0].base.tangible_assets[0]).toEqual(expected)
   })
 })
 
@@ -452,6 +539,14 @@ describe('planned timing refinement', () => {
       }).success,
     ).toBe(true)
     expect(profileTangibleAssetSchema.safeParse(asset).success).toBe(true)
+  })
+
+  it('rejects a negative property tax, which would pay cash in', () => {
+    const house = { id: 't1', name: 'House', value: 1000, status: 'fully_owned' }
+    expect(profileTangibleAssetSchema.safeParse({ ...house, property_tax: -20 }).success).toBe(
+      false,
+    )
+    expect(profileTangibleAssetSchema.safeParse({ ...house, property_tax: 0 }).success).toBe(true)
   })
 })
 
@@ -972,7 +1067,7 @@ describe('storedDataSchema golden fixture', () => {
             apy: 7,
             ter: 0.2,
             entry_fee: 1,
-            entry_fee_type: 'forty-sixty',
+            entry_fee_type: 'fixed',
             exit_fee: 0.5,
             exit_fee_type: 'percentage',
           },
@@ -992,7 +1087,7 @@ describe('storedDataSchema golden fixture', () => {
             compounding_frequency: 'monthly',
             value_over_time: 'appreciate',
             value_rate: 1.5,
-            property_tax_rate: 0.2,
+            property_tax: 900,
           },
           { id: 'asset-2', name: 'Car', value: 250_000, status: 'fully_owned' },
         ],
@@ -1093,7 +1188,7 @@ describe('storedDataSchema golden fixture', () => {
               sale_age: 70,
               value_over_time: 'appreciate',
               value_rate: 1.5,
-              property_tax_rate: 0.2,
+              property_tax: 900,
             },
           ],
           incomes: [
@@ -1145,7 +1240,7 @@ describe('storedDataSchema golden fixture', () => {
       compounding_frequency: 'monthly',
       value_over_time: 'appreciate',
       value_rate: 1.5,
-      property_tax_rate: 0.2,
+      property_tax: 900,
     })
     expect(result.data?.portfolios[0].tangible_assets?.[0]).toMatchObject({
       purchase: 'at_specific_date',
@@ -1183,7 +1278,7 @@ describe('profileSchema: financial data has no planned timing', () => {
   it('accepts items that are already running', () => {
     const profile = {
       ...base,
-      incomes: [baseIncome, { ...baseIncome, id: 'now', start: 'now' }],
+      incomes: [baseIncome, { ...baseIncome, id: 'immediately', start: 'immediately' }],
       investments: [{ id: 'i', name: 'ETF', balance: 1, apy: 1 }],
       liabilities: [
         {
@@ -1279,6 +1374,73 @@ describe('profileSchema: financial data has no planned timing', () => {
       ['tangible_assets', 0, 'down_payment'],
     ])
   })
+
+  const mortgaged = {
+    id: 't',
+    name: 'House',
+    value: 420000,
+    status: 'financed',
+    outstanding_balance: 235000,
+    installment_frequency: 'yearly',
+    annual_rate: 5,
+    installment_amount: 20000,
+    remaining_term: 20,
+  }
+
+  it("rejects a planned pay-off of a financed asset's loan", () => {
+    const result = profileSchema.safeParse({
+      ...base,
+      tangible_assets: [
+        { ...mortgaged, pay_off: 'at_specific_date', pay_off_year: 2030, pay_off_month: 1 },
+      ],
+    })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['tangible_assets', 0, 'pay_off']])
+  })
+})
+
+describe("a planned pay-off of a financed asset's loan", () => {
+  const house = {
+    id: 't',
+    name: 'House',
+    value: 420000,
+    status: 'financed',
+    outstanding_balance: 235000,
+    installment_frequency: 'monthly',
+    annual_rate: 5,
+    installment_amount: 1500,
+    remaining_term: 20,
+  }
+
+  it('is accepted on the asset of a projection, with its year and month', () => {
+    const result = profileTangibleAssetSchema.safeParse({
+      ...house,
+      pay_off: 'at_specific_date',
+      pay_off_year: 2030,
+      pay_off_month: 1,
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('needs its year and its month', () => {
+    const result = profileTangibleAssetSchema.safeParse({ ...house, pay_off: 'at_specific_date' })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['pay_off_year'], ['pay_off_month']])
+  })
+
+  it('rejects a month that is not a month, and a year that is not whole', () => {
+    const paths = (year: number, month: number) =>
+      profileTangibleAssetSchema
+        .safeParse({
+          ...house,
+          pay_off: 'at_specific_date',
+          pay_off_year: year,
+          pay_off_month: month,
+        })
+        .error?.issues.map((i) => i.path)
+    expect(paths(2030, 0)).toEqual([['pay_off_month']])
+    expect(paths(2030, 13)).toEqual([['pay_off_month']])
+    expect(paths(2030, 6.5)).toEqual([['pay_off_month']])
+    expect(paths(2030.5, 6)).toEqual([['pay_off_year']])
+  })
 })
 
 describe('repairStoredData: planned timing on financial data', () => {
@@ -1320,7 +1482,7 @@ describe('repairStoredData: planned timing on financial data', () => {
             annual_rate: 1,
             installment_amount: 1,
             remaining_term: 1,
-            start: 'now',
+            start: 'immediately',
             pay_off: 'at_specific_date',
             pay_off_year: 2030,
             pay_off_month: 1,
@@ -1344,7 +1506,7 @@ describe('repairStoredData: planned timing on financial data', () => {
     expect(repaired.profile.expenses).toEqual([])
     // Bought in 2030: not something the user has today.
     expect(repaired.profile.investments).toEqual([])
-    expect(repaired.profile.liabilities?.[0]).toMatchObject({ start: 'now' })
+    expect(repaired.profile.liabilities?.[0]).toMatchObject({ start: 'immediately' })
     expect(repaired.profile.liabilities?.[0]).not.toHaveProperty('pay_off')
     const [plan] = repaired.portfolios
     expect(plan.incomes[0]).toMatchObject({ end: 'when_age_is', end_age: 55 })

@@ -2,20 +2,20 @@
   import { onDestroy } from 'svelte'
   import { _ } from 'svelte-i18n'
 
+  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right'
+  import Percent from '@lucide/svelte/icons/percent'
   import Plus from '@lucide/svelte/icons/plus'
 
   import EditableItemCard from '$lib/components/editable-item-card.svelte'
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
+  import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
-  import LoanPairLink from '$lib/components/loan-pair-link.svelte'
-  import LoanPairNote from '$lib/components/loan-pair-note.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
-  import { Separator } from '$lib/components/ui/separator'
   import { createListEditor } from '$lib/list-editor.svelte'
-  import { type LoanPairState, editLoanPair, openLoanPair, toggleLoanPair } from '$lib/loan-pair'
+  import { loanAnchors, rederiveLoanPair } from '$lib/loan-pair'
   import type {
     CompoundingFrequency,
     Frequency,
@@ -42,16 +42,16 @@
     remaining_term_unit: RemainingTermUnit
     interest_type: InterestType
     // Absent until the user picks one: the engine's default is to compound at
-    // the installment frequency, and merely revealing the advanced block must
+    // the installment frequency, and merely opening the Interest section must
     // not silently switch the loan to another cadence.
     compounding_frequency: CompoundingFrequency | undefined
-    // UI-only: whether the interest options are revealed, toggled from the
-    // card menu.
+    // UI-only: whether the Interest section starts open.
     showAdvanced: boolean
     editing: boolean
-    // UI-only: whether Installment amount and Remaining term follow each
-    // other. They do not on a stored loan: its figures stay as typed.
-    pair: LoanPairState
+    // UI-only: which of Installment amount / Remaining term the user last
+    // edited, so changing the rate/principal/frequency re-derives its
+    // counterpart instead of leaving both stale.
+    derivedFrom: 'amount' | 'term'
   }
 
   const editor = createListEditor<ProfileLiability, LiabilityUI>({
@@ -70,11 +70,11 @@
       // otherwise simple is the exact equivalent.
       interest_type: l.interest_type ?? (l.compounding_frequency ? 'compound' : 'simple'),
       compounding_frequency: l.compounding_frequency,
-      // Reveal the options when the liability already has them, so values set
-      // in the plan dialog are not hidden here.
-      showAdvanced: l.interest_type !== undefined || l.compounding_frequency !== undefined,
+      // Open the section when the liability holds something other than the
+      // default, simple interest, which every saved liability stores.
+      showAdvanced: l.interest_type === 'compound' || l.compounding_frequency !== undefined,
       editing: false,
-      pair: openLoanPair(l, 'recorded'),
+      derivedFrom: 'term',
     }),
     makeBlank: (index) => ({
       id: crypto.randomUUID(),
@@ -89,7 +89,7 @@
       compounding_frequency: undefined,
       showAdvanced: false,
       editing: true,
-      pair: openLoanPair({}, 'recorded'),
+      derivedFrom: 'term',
     }),
     copyName: (name) => $_('page.setup.common.copySuffix', { values: { name } }),
     hasValue: (l) => (l.outstanding_balance ?? 0) > 0,
@@ -114,10 +114,7 @@
     // re-deriving it here unchecked the box (and dropped the step from the
     // flow) the moment a seeded card was collapsed without a value.
     onChange: (listener) => appStore.onDataChange(listener),
-    persist: (data) =>
-      appStore.updateProfile({
-        liabilities: data,
-      }),
+    persist: (data, ui) => appStore.updateProfile({ liabilities: data }, loanAnchors(ui)),
   })
   onDestroy(editor.flushSave)
 
@@ -136,19 +133,27 @@
     return appStore.formatCurrencyCode(val)
   }
 
-  // Installment amount ⇄ Term of a recorded loan.
+  // Installment amount ⇄ Term: the field the user last edited anchors
+  // the pair; rederiveLoanPair derives the other from the principal, rate,
+  // frequency and unit whenever any of them changes.
+  function rederive(liability: LiabilityUI): void {
+    rederiveLoanPair(liability, liability.derivedFrom)
+  }
+
   function onInstallmentAmountChange(liability: LiabilityUI, v: number | undefined): void {
     liability.installment_amount = v
-    liability.pair = editLoanPair(liability, liability.pair, 'amount')
+    liability.derivedFrom = 'amount'
+    rederive(liability)
   }
 
   function onRemainingTermChange(liability: LiabilityUI, v: number | undefined): void {
     liability.remaining_term = v
-    liability.pair = editLoanPair(liability, liability.pair, 'term')
+    liability.derivedFrom = 'term'
+    rederive(liability)
   }
 
   function onLoanInputChange(liability: LiabilityUI): void {
-    liability.pair = editLoanPair(liability, liability.pair)
+    rederive(liability)
   }
 </script>
 
@@ -158,10 +163,6 @@
       <EditableItemCard
         item={liability}
         collapsedValue={formatBalance(liability.outstanding_balance)}
-        advancedChecked={liability.showAdvanced}
-        onAdvancedChange={(checked) => {
-          liability.showAdvanced = checked
-        }}
         onToggleEditing={() => {
           liability.editing = !liability.editing
         }}
@@ -219,7 +220,7 @@
             </div>
           </div>
 
-          <div class="flex items-end gap-2">
+          <div class="flex items-center gap-2">
             <div class="flex flex-1 flex-col gap-2">
               <Label for="installmentAmount-{liability.id}"
                 >{$_('page.setup.liabilities.installmentAmount')}</Label
@@ -232,11 +233,9 @@
                 onValueChange={(v) => onInstallmentAmountChange(liability, v)}
               />
             </div>
-            <LoanPairLink
-              loan={liability}
-              pair={liability.pair}
-              onToggle={() => (liability.pair = toggleLoanPair(liability, liability.pair))}
-            />
+            <span class="inline-flex h-8 items-center text-muted-foreground">
+              <ArrowLeftRight class="size-4" />
+            </span>
             <div class="flex flex-1 flex-col gap-2">
               <Label for="remainingTerm-{liability.id}"
                 >{$_('page.setup.liabilities.remainingTerm')}</Label
@@ -264,15 +263,11 @@
             </div>
           </div>
 
-          <LoanPairNote
-            loan={liability}
-            pair={liability.pair}
-            formatCurrency={appStore.formatCurrencyCode}
-          />
-
-          {#if liability.showAdvanced}
-            <Separator />
-
+          <FormSection
+            icon={Percent}
+            title={$_('page.plan.interest')}
+            open={liability.showAdvanced}
+          >
             <div class="flex items-end gap-2">
               <div class="flex flex-1 flex-col gap-2">
                 <Label for="interestType-{liability.id}">{$_('page.plan.interestType')}</Label>
@@ -311,7 +306,7 @@
               {/if}
               <HelpTooltip text={$_('page.plan.interestDescription')} class="mb-2" />
             </div>
-          {/if}
+          </FormSection>
         {/snippet}
       </EditableItemCard>
       <EditorItemErrors messages={editor.errors[liability.id]} />

@@ -1,6 +1,9 @@
 import Decimal from 'decimal.js'
 
 import { DECIMAL_0, DECIMAL_1 } from '$lib/@snaha/kalkul-maths'
+// `runway.ts` imports this module's loan helpers in turn; both sides only call
+// each other inside functions, so the cycle is safe.
+import { type RunwayInputs, runwaySettingsOf, runwayYearsOf } from '$lib/runway'
 import { DEFAULT_FI_WITHDRAWAL_RATE } from '$lib/schemas'
 import type {
   CashFlowEnd,
@@ -87,9 +90,9 @@ export interface YearlyProjection {
   propertyTaxByItem: YearlyProjectionItem[]
   installmentsByItem: YearlyProjectionItem[]
   totalInstallments: number
-  // What each investment loses to fees in the year: the TER and ongoing entry
-  // fee taken off its growth, plus the upfront entry fee on what is paid in and
-  // the exit fee on what is taken out, planned buys and sells included.
+  // What each investment loses to fees in the year: the TER taken off its
+  // growth, plus the entry fee on what is paid in and the exit fee on what is
+  // taken out, planned buys and sells included.
   investmentFeesByItem: YearlyProjectionItem[]
   // The tax each of the plan's own transfers deducts in the year.
   transferTaxByItem: YearlyProjectionItem[]
@@ -102,20 +105,22 @@ export interface YearlyProjection {
   // planned buy and sell of an asset are not transfers the user entered and
   // stay out.
   transfersByItem: YearlyProjectionItem[]
-  // Portfolio value, also called investable net worth: cash plus investments
-  // minus the loans not secured by an asset (docs/product/net-worth.md). It is
-  // what `fiPercent` and `runwayYears` are measured on.
-  portfolioValue: number
-  // Progress toward financial independence in this year: investable wealth
-  // (cash + investments − standalone liabilities outstanding) as a percent of
-  // the FI number: this year's outflows (living expenses + loan installments)
-  // × 100 / the profile's withdrawal rate, 25× at the default 4%. The plan's
-  // first year counts its months' outflows scaled to twelve months.
-  // Undefined in years with zero outflows, where the ratio is meaningless.
+  // Investable net worth: cash plus investments minus the loans not secured
+  // by an asset (docs/product/net-worth.md). It is what `fiPercent` is
+  // measured on.
+  investableNetWorth: number
+  // Progress toward financial independence as the year closes: investable net
+  // worth as a percent of the FI number, the yearly outflow level × 100 / the
+  // profile's withdrawal rate, 25× at the default 4%. The outflow level is the
+  // recurring expenses running when the year closes, property tax and the
+  // installments of loans secured by an asset, as on the dashboard
+  // (docs/product/financial-independence.md). Undefined without outflows.
   fiPercent?: number
-  // Years this year's investable wealth could cover this year's outflow
-  // level. Undefined in years with zero outflows.
-  runwayYears?: number
+  // How long the year's closing balances last: the dashboard's drawdown
+  // (docs/product/runway.md) on the profile's runway settings. `Infinity` when
+  // the money never runs out, undefined when there is nothing to pay.
+  // Computed when first read.
+  readonly runwayYears?: number
   // IDs of transfers that were skipped this year because the source did not
   // hold enough balance to cover the move. Used by the sidebar to surface
   // unmet cash flows. Empty in healthy years.
@@ -154,8 +159,6 @@ function resolveStartYear(
   birth: Birth | undefined,
 ): number {
   if (cashFlow.start === 'immediately') return planStartYear
-  // 'now' anchors to the real-world current month at projection time.
-  if (cashFlow.start === 'now') return new Date().getFullYear()
   if (cashFlow.start === 'at_specific_date') return cashFlow.start_year ?? planStartYear
   if (cashFlow.start === 'when_age_is' && birth !== undefined && cashFlow.start_age !== undefined)
     return birth.year + cashFlow.start_age
@@ -170,35 +173,22 @@ function resolveEndYear(cashFlow: CashFlowTemporal, birth: Birth | undefined): n
   return Number.POSITIVE_INFINITY
 }
 
-/**
- * The year a standalone liability is taken on. Undefined means "runs from the
- * plan's first year", which is the absent/'immediately' case — so the schedule
- * can defer the loan without needing the plan's start year here.
- */
-function liabilityStartYear(
-  liability: ProfileLiability,
-  birth: Birth | undefined,
-): number | undefined {
-  if (liability.start === undefined || liability.start === 'immediately') return undefined
-  if (liability.start === 'now') return new Date().getFullYear()
-  if (liability.start === 'at_specific_date') return liability.start_year
-  if (liability.start === 'when_age_is' && birth !== undefined && liability.start_age !== undefined)
-    return birth.year + liability.start_age
-  return undefined
-}
-
-/** The year a standalone liability is paid off early, or undefined when it runs its term. */
-function liabilityPayOffYear(liability: ProfileLiability): number | undefined {
-  return liability.pay_off === 'at_specific_date' ? liability.pay_off_year : undefined
+/** The month a standalone liability is settled early, or undefined when it runs its term. */
+function liabilityPayOffAt(liability: ProfileLiability): number | undefined {
+  if (liability.pay_off !== 'at_specific_date' || liability.pay_off_year === undefined) {
+    return undefined
+  }
+  return monthIndex(liability.pay_off_year, liability.pay_off_month ?? 12)
 }
 
 /**
- * A per-period amount as a yearly one. Exported so the dashboard totals in
+ * A per-period amount as a yearly one. A flow that repeats every `every`
+ * periods ("every 3 months") is paid that many times less often. Exported so the dashboard totals in
  * `financial-totals.ts` annualize exactly like the projection does instead of
  * keeping their own copy of the periods-per-year table.
  */
-export function annualizedAmount(amount: Decimal, frequency: Frequency): Decimal {
-  return amount.mul(FLOW_PERIODS_PER_YEAR[frequency])
+export function annualizedAmount(amount: Decimal, frequency: Frequency, every = 1): Decimal {
+  return amount.mul(FLOW_PERIODS_PER_YEAR[frequency]).div(every)
 }
 
 function activeMonthFraction(
@@ -240,10 +230,6 @@ function activeMonthRange(
   ) {
     startMonth = cashFlow.start_month
   }
-  // 'now' starts at the real-world current month within the start year.
-  if (year === startYear && cashFlow.start === 'now') {
-    startMonth = new Date().getMonth() + 1
-  }
   if (year === endYear && cashFlow.end === 'at_specific_date' && cashFlow.end_month !== undefined) {
     endMonth = cashFlow.end_month
   }
@@ -251,9 +237,7 @@ function activeMonthRange(
   // Schema validation rejects a same-year start month after the end month and
   // stored data is repaired at load, but not every write path validates (e.g.
   // portfolio transfer updates). Treat such a flow as inactive and warn
-  // instead of throwing so the projection keeps rendering. ('now' starts are
-  // excluded — a real-world current month past the end month just means the
-  // flow already ended.)
+  // instead of throwing so the projection keeps rendering.
   if (months <= 0 && cashFlow.start === 'at_specific_date' && cashFlow.end === 'at_specific_date') {
     console.warn(
       `Cash flow start month (${startMonth}) is after end month (${endMonth}) in ${year}; treating it as inactive`,
@@ -368,6 +352,8 @@ interface LiabilitySchedule {
   outstandingByYear: Map<number, Decimal>
   /** What is paid in each month, by `monthIndex`; absent when nothing. */
   paidByMonth: Map<number, Decimal>
+  /** Scheduled installments left as each year closes. */
+  periodsLeftByYear: Map<number, number>
 }
 
 // Number of times per year interest is added to the balance when the user
@@ -385,9 +371,9 @@ const COMPOUNDING_PERIODS_PER_YEAR: Record<'daily' | 'monthly' | 'yearly', numbe
  * installments-per-year); `months` divides accordingly so an 18-month, monthly
  * loan pays off 18 times rather than 216.
  *
- * The result may be fractional (e.g. 18 months of monthly = 1.5 years) — the
- * caller's per-period loop already handles a fractional period count by
- * stopping when `periodsRemaining <= 0` and issuing a final balloon.
+ * The result may be fractional (18 months of yearly installments is 1.5
+ * periods); `simulateLiability` settles the part period in the month the term
+ * ends.
  */
 function remainingTermPeriods(
   remainingTerm: number,
@@ -524,8 +510,8 @@ export function termYearsForLoan(
  *
  * Exported so `current-values.ts` counts the same periods the projection does.
  * `simulateLiability` keeps the unrounded count: a term of 18 months on a
- * yearly cadence is a genuine 1.5 periods there, cleared by a balloon on the
- * fractional final period.
+ * yearly cadence is a genuine 1.5 periods there, settled in the month the term
+ * ends.
  */
 export function remainingInstallmentPeriods(liability: ProfileLiability): number {
   return Math.round(
@@ -536,6 +522,31 @@ export function remainingInstallmentPeriods(liability: ProfileLiability): number
     ),
   )
 }
+
+/**
+ * Interest a balance earns over `partPeriod` of an installment period (0 to 1)
+ * at that period's rate: compounded on a compound loan, a share of it on a
+ * simple one. With no interest type, a compounding frequency means compound.
+ */
+function partPeriodInterest(
+  balance: Decimal,
+  periodRate: Decimal,
+  partPeriod: number,
+  liability: Pick<ProfileLiability, 'interest_type' | 'compounding_frequency'>,
+): Decimal {
+  if (!(partPeriod > 0)) return DECIMAL_0
+  const interestType =
+    liability.interest_type ??
+    (liability.compounding_frequency === undefined ? 'simple' : 'compound')
+  const rate =
+    interestType === 'compound'
+      ? DECIMAL_1.plus(periodRate).pow(partPeriod).minus(DECIMAL_1)
+      : periodRate.mul(partPeriod)
+  return balance.mul(rate)
+}
+
+/** How close to a whole number a period count is read as one. */
+const WHOLE_PERIOD_TOLERANCE = 1e-9
 
 function simulateLiability(
   liability: ProfileLiability,
@@ -561,9 +572,14 @@ function simulateLiability(
     periodsPerYear,
   )
   let periodsPaid = 0
+  // The month the term ends in. A term that is not a whole number of periods
+  // ends there, with the interest of its part period.
+  const termEndAt =
+    firstAt + Math.ceil((periodsRemaining * 12) / periodsPerYear - WHOLE_PERIOD_TOLERANCE) - 1
 
   const outstandingByYear = new Map<number, Decimal>()
   const paidByMonth = new Map<number, Decimal>()
+  const periodsLeftByYear = new Map<number, number>()
 
   for (let at = fromAt; at <= toAt; at++) {
     const live = at >= firstAt && (settleAt === undefined || at <= settleAt)
@@ -575,24 +591,29 @@ function simulateLiability(
       const due = Math.floor(((at - firstAt + 1) * periodsPerYear) / 12)
       for (; periodsPaid < due; periodsPaid++) {
         if (periodsRemaining <= 0 || balance.lessThanOrEqualTo(0)) continue
+        // A part period left is settled in the month the term ends.
+        if (periodsRemaining < 1 - WHOLE_PERIOD_TOLERANCE) break
         const interest = balance.mul(installmentPeriodInterestRate)
         const grossDue = balance.plus(interest)
-        // Final scheduled installment: pay whatever is owed so the loan reaches
-        // zero at the end of `remaining_term`. Without this balloon, slightly
-        // under-amortizing inputs leave a residual balance that lingers forever.
-        // `<= 1` rather than `=== 1` because the count can be fractional (a
-        // months term with a yearly cadence: 18 months -> 1.5 periods), and a
-        // fractional countdown never lands exactly on 1.
-        const isLastPeriod = periodsRemaining <= 1
+        // The final whole period pays whatever is owed.
+        const isLastPeriod = periodsRemaining <= 1 + WHOLE_PERIOD_TOLERANCE
         const payment = isLastPeriod ? grossDue : Decimal.min(installmentAmount, grossDue)
         balance = Decimal.max(grossDue.minus(payment), DECIMAL_0)
         paid = paid.plus(payment)
         periodsRemaining -= 1
       }
-      // Selling the asset settles the rest of the loan from the proceeds; for a
-      // standalone liability this is a planned pay-off date.
-      if (at === settleAt && balance.greaterThan(0)) {
-        paid = paid.plus(balance)
+      // A sale of the asset, a planned pay-off or the end of the term settles
+      // the rest, with the interest of the part period since the last
+      // installment.
+      if ((at === settleAt || at === termEndAt) && balance.greaterThan(0)) {
+        const partPeriod = Math.min(
+          ((at - firstAt + 1) * periodsPerYear) / 12 - periodsPaid,
+          periodsRemaining,
+        )
+        const owed = balance.plus(
+          partPeriodInterest(balance, installmentPeriodInterestRate, partPeriod, liability),
+        )
+        paid = paid.plus(owed)
         balance = DECIMAL_0
       }
     } else if (settleAt !== undefined && at > settleAt) {
@@ -600,10 +621,13 @@ function simulateLiability(
     }
     if (paid.greaterThan(0)) paidByMonth.set(at, paid)
     const { year, month } = monthOf(at)
-    if (month === 12) outstandingByYear.set(year, live ? balance : DECIMAL_0)
+    if (month === 12) {
+      outstandingByYear.set(year, live ? balance : DECIMAL_0)
+      periodsLeftByYear.set(year, live ? Math.max(periodsRemaining, 0) : 0)
+    }
   }
 
-  return { outstandingByYear, paidByMonth }
+  return { outstandingByYear, paidByMonth, periodsLeftByYear }
 }
 
 /**
@@ -632,17 +656,24 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
     remaining_term_unit: asset.remaining_term_unit,
     interest_type: asset.interest_type,
     compounding_frequency: asset.compounding_frequency,
+    pay_off: asset.pay_off,
+    pay_off_year: asset.pay_off_year,
+    pay_off_month: asset.pay_off_month,
   }
 }
 
-export function investmentToTemporal(investment: ProfileInvestment): CashFlowTemporal {
+export function investmentToTemporal(
+  investment: ProfileInvestment,
+  imported = false,
+): CashFlowTemporal {
   // An investment without timing behaves like one held from day one and never
-  // sold, which is what the engine did before planned timing existed.
+  // sold, which is what the engine did before planned timing existed. An
+  // imported investment is already held: a start on it is not read.
   return {
-    start: investment.start ?? 'immediately',
-    start_year: investment.start_year,
-    start_month: investment.start_month,
-    start_age: investment.start_age,
+    start: imported ? 'immediately' : (investment.start ?? 'immediately'),
+    start_year: imported ? undefined : investment.start_year,
+    start_month: imported ? undefined : investment.start_month,
+    start_age: imported ? undefined : investment.start_age,
     end: investment.exit ?? 'never',
     end_year: investment.exit_year,
     end_month: investment.exit_month,
@@ -651,14 +682,15 @@ export function investmentToTemporal(investment: ProfileInvestment): CashFlowTem
   }
 }
 
-function tangibleToTemporal(asset: ProfileTangibleAsset): CashFlowTemporal {
+function tangibleToTemporal(asset: ProfileTangibleAsset, imported: boolean): CashFlowTemporal {
   // Mirrors investmentToTemporal: an asset without timing is owned from day
   // one and never sold, which is what the engine did before planned timing.
+  // An imported asset is already owned: a purchase on it is not read.
   return {
-    start: asset.purchase ?? 'immediately',
-    start_year: asset.purchase_year,
-    start_month: asset.purchase_month,
-    start_age: asset.purchase_age,
+    start: imported ? 'immediately' : (asset.purchase ?? 'immediately'),
+    start_year: imported ? undefined : asset.purchase_year,
+    start_month: imported ? undefined : asset.purchase_month,
+    start_age: imported ? undefined : asset.purchase_age,
     end: asset.sale ?? 'never',
     end_year: asset.sale_year,
     end_month: asset.sale_month,
@@ -680,9 +712,12 @@ function monthOf(at: number): { year: number; month: number } {
 
 /**
  * The month an explicitly planned start falls in, or undefined when the start
- * is not planned ('immediately'/'now') or its field was never filled in.
+ * is not planned ('immediately') or its field was never filled in.
  */
-function plannedStartsAt(flow: TimingWindow, birth: Birth | undefined): number | undefined {
+function plannedStartsAt(
+  flow: Pick<TimingWindow, 'start' | 'start_year' | 'start_month' | 'start_age'>,
+  birth: Birth | undefined,
+): number | undefined {
   if (flow.start === 'at_specific_date' && flow.start_year !== undefined) {
     return monthIndex(flow.start_year, flow.start_month ?? 1)
   }
@@ -693,15 +728,27 @@ function plannedStartsAt(flow: TimingWindow, birth: Birth | undefined): number |
   return undefined
 }
 
+/**
+ * The month a standalone liability is taken out, or undefined when it has no
+ * planned start and runs from the plan's first month.
+ */
+export function liabilityStartsAt(
+  liability: Pick<ProfileLiability, 'start' | 'start_year' | 'start_month' | 'start_age'>,
+  birth: Birth | undefined,
+): number | undefined {
+  if (liability.start === undefined) return undefined
+  return plannedStartsAt({ ...liability, start: liability.start }, birth)
+}
+
 interface PlannedWindow {
   /** First year the asset exists. Never before the plan's first year. */
   startYear: number
   /** Last year it exists; Infinity when there is no planned exit/sale. */
   exitYear: number
   /**
-   * Whether the asset is bought out of cash when `startYear` arrives. False
-   * for one the user already holds — its balance seeds the projection
-   * instead, which is what the engine did before planned timing.
+   * Whether the asset is bought out of cash when `startsAt` arrives. False
+   * for one the plan opens with: imported from its base, or dated before its
+   * first month. Its balance seeds the projection instead.
    */
   fundsFromCash: boolean
   /** The month it is bought in, or the plan's first month when already held. */
@@ -720,6 +767,8 @@ function plannedWindow(
   /** The plan's first month, so a purchase later that same year is still a purchase. */
   planStartsAt: number,
   birth: Birth | undefined,
+  /** Added by the plan, not imported from its base: bought even when it starts with the plan. */
+  added: boolean,
 ): PlannedWindow {
   const resolvedStart = resolveStartYear(temporal, planStartYear, birth)
   // A planned start is bought once the plan reaches its month — including a
@@ -729,21 +778,116 @@ function plannedWindow(
   const startsAt = plannedStartsAt(temporal, birth)
   const startYear = Math.max(resolvedStart, planStartYear)
   const exitYear = resolveEndYear(temporal, birth)
-  const fundsFromCash =
-    startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt
   let exitMonth = 12
   if (temporal.end === 'at_specific_date' && temporal.end_month !== undefined) {
     exitMonth = temporal.end_month
   } else if (temporal.end === 'when_age_is' && birth !== undefined) {
     exitMonth = birth.month
   }
+  const exitsAt = Number.isFinite(exitYear) ? monthIndex(exitYear, exitMonth) : Infinity
+  const startsWithPlan = temporal.start === 'immediately'
+  // One already sold before the plan starts is never bought.
+  const fundsFromCash =
+    (startsWithPlan && added && exitsAt >= planStartsAt) ||
+    (startsAt === undefined ? resolvedStart > planStartYear : startsAt >= planStartsAt)
   return {
     startYear,
     exitYear,
     fundsFromCash,
-    startsAt: fundsFromCash ? (startsAt ?? monthIndex(startYear, 1)) : planStartsAt,
-    exitsAt: Number.isFinite(exitYear) ? monthIndex(exitYear, exitMonth) : Infinity,
+    startsAt: fundsFromCash
+      ? (startsAt ?? (startsWithPlan ? planStartsAt : monthIndex(startYear, 1)))
+      : planStartsAt,
+    exitsAt,
   }
+}
+
+/** The plan's first month. */
+function planStartsAtOf(plan: Portfolio): number {
+  return monthIndex(yearOf(plan.start_date), Number(plan.start_date.slice(5, 7)))
+}
+
+// One map for both kinds: investments and tangible assets share the planned
+// buy/sell machinery, so the transfer loop guards them with the same check.
+function assetWindowsOf(plan: Portfolio, birth: Birth | undefined): Map<string, PlannedWindow> {
+  const startYear = yearOf(plan.start_date)
+  const planStartsAt = planStartsAtOf(plan)
+  const importedIds = new Set(
+    [...plan.base.investments, ...plan.base.tangible_assets].map((item) => item.id),
+  )
+  return new Map<string, PlannedWindow>([
+    ...plan.investments.map((i): [string, PlannedWindow] => [
+      i.id,
+      plannedWindow(
+        investmentToTemporal(i, importedIds.has(i.id)),
+        startYear,
+        planStartsAt,
+        birth,
+        !importedIds.has(i.id),
+      ),
+    ]),
+    ...plan.tangible_assets.map((a): [string, PlannedWindow] => [
+      a.id,
+      plannedWindow(
+        tangibleToTemporal(a, importedIds.has(a.id)),
+        startYear,
+        planStartsAt,
+        birth,
+        !importedIds.has(a.id),
+      ),
+    ]),
+  ])
+}
+
+// Held from the plan's first month: not bought later, and not already sold
+// before the plan even starts (an exit before it never fires as a one-time
+// transfer, so seeding the balance would strand it forever).
+function isHeldAtPlanStart(window: PlannedWindow | undefined, planStartsAt: number): boolean {
+  if (window === undefined) return true
+  return !window.fundsFromCash && window.exitsAt >= planStartsAt
+}
+
+/**
+ * The months a standalone loan runs in, up to its planned pay-off. Debt the
+ * plan was created with is owed from the plan's first month: a start on it is
+ * not read, and a pay-off before that month settles it there. A loan the plan
+ * takes on runs from its planned start (the plan's first month when unset or
+ * earlier), and never runs with a pay-off before it.
+ */
+function standaloneLoanSpanOf(
+  liability: ProfileLiability,
+  plan: Portfolio,
+  birth: Birth | undefined,
+): { firstAt: number; settleAt: number | undefined; runs: boolean } {
+  const planStartsAt = planStartsAtOf(plan)
+  const imported = plan.base.liabilities.some((l) => l.id === liability.id)
+  const plannedAt = imported ? undefined : liabilityStartsAt(liability, birth)
+  const firstAt = Math.max(plannedAt ?? planStartsAt, planStartsAt)
+  const payOffAt = liabilityPayOffAt(liability)
+  const settleAt = payOffAt !== undefined && imported ? Math.max(payOffAt, firstAt) : payOffAt
+  return { firstAt, settleAt, runs: settleAt === undefined || settleAt >= firstAt }
+}
+
+/**
+ * What a plan opens with: the ids of the investments and tangible assets it
+ * holds, and of the loans it owes, in its first month before anything happens.
+ * By the same rules the projection seeds its balances with.
+ */
+export function openingHoldingIds(plan: Portfolio, profile: Profile): Set<string> {
+  const birth = birthOf(profile.birth_date)
+  const planStartsAt = planStartsAtOf(plan)
+  const windows = assetWindowsOf(plan, birth)
+  const held = (id: string) => isHeldAtPlanStart(windows.get(id), planStartsAt)
+  // Owed from the plan's first month: not taken out later, and not already
+  // paid off before the plan starts.
+  const owed = (l: ProfileLiability) => {
+    const { firstAt, runs } = standaloneLoanSpanOf(l, plan, birth)
+    return runs && firstAt === planStartsAt
+  }
+  return new Set([
+    ...plan.investments.filter((i) => i.balance > 0 && held(i.id)).map((i) => i.id),
+    ...plan.tangible_assets.filter((a) => a.value > 0 && held(a.id)).map((a) => a.id),
+    ...plan.liabilities.filter((l) => l.outstanding_balance > 0 && owed(l)).map((l) => l.id),
+  ])
 }
 
 // The synthetic transfers are recognised by id so the year loop can treat
@@ -868,6 +1012,7 @@ type ScheduledCashFlow = {
   transaction_month?: number
   // recurring fields
   frequency?: Frequency
+  repeat_every?: number
   start?: CashFlowStart
   start_year?: number
   start_month?: number
@@ -992,7 +1137,7 @@ function transferSpan(
   if (transfer.schedule === 'one_time') return oneTimeSpan(transfer, amount, year, planStart)
   return recurringSpan(
     transferToTemporal(transfer),
-    annualizedAmount(amount, transfer.frequency ?? 'monthly'),
+    annualizedAmount(amount, transfer.frequency ?? 'monthly', transfer.repeat_every),
     year,
     planStartYear,
     birth,
@@ -1011,7 +1156,7 @@ function cashFlowSpan(
   if (flow.schedule === 'one_time') return oneTimeSpan(flow, amount, year, planStart)
   return recurringSpan(
     cashFlowToTemporal(flow),
-    annualizedAmount(amount, flow.frequency ?? 'monthly'),
+    annualizedAmount(amount, flow.frequency ?? 'monthly', flow.repeat_every),
     year,
     planStartYear,
     birth,
@@ -1038,7 +1183,7 @@ export interface TransferLegs {
   gain: Decimal
   /** The estimated tax on that gain. */
   tax: Decimal
-  /** The destination's upfront entry fee. */
+  /** The destination's entry fee. */
   entryFee: Decimal
   /** What reaches the destination. */
   deposited: Decimal
@@ -1048,7 +1193,7 @@ export interface TransferLegs {
  * The legs of a transfer of `amount` from `source`, of which `sourceGainShare`
  * is gain, to `destination` (each undefined for cash). An amount to withdraw is what
  * leaves: the exit fee and the estimated tax come off it on the way out, the
- * upfront entry fee on the way in. An amount to deposit is what arrives, so
+ * entry fee on the way in. An amount to deposit is what arrives, so
  * the same costs go on top of it; a "Max" sweep has nothing to add them to
  * and is always an amount to withdraw. The tax is on the gross gain share,
  * before the exit fee: a modelling choice, real brokers usually tax net
@@ -1070,9 +1215,15 @@ export function transferLegs(
   const taxShare = gainShare.mul(new Decimal(transfer.tax_rate ?? 0).div(100))
   let withdrawn = amount
   if (transfer.amount_basis === 'deposit' && !transfer.transfer_all) {
-    const entryShare = upfrontEntryFeeShare(destination)
+    // What has to reach the destination before its entry fee: a fixed fee
+    // goes on top, a percentage one is divided out.
+    const entryFee = new Decimal(destination?.entry_fee ?? 0)
+    const entryShare = destination?.entry_fee_type === 'percentage' ? entryFee.div(100) : DECIMAL_0
     if (entryShare.greaterThanOrEqualTo(1)) return undefined
-    const afterTax = amount.div(DECIMAL_1.minus(entryShare))
+    const afterTax =
+      destination?.entry_fee_type === 'percentage'
+        ? amount.div(DECIMAL_1.minus(entryShare))
+        : amount.plus(entryFee)
     const exitFee = new Decimal(source?.exit_fee ?? 0)
     if (source?.exit_fee_type === 'fixed') {
       // A balance that is all gain taxed at 100 % can deposit nothing.
@@ -1110,7 +1261,8 @@ export interface PlanMonth {
 export interface TransferBreakdown {
   /**
    * How many times it ran, 0 only when it never did; a time the source could
-   * not cover is not counted. Approximate for a weekly or yearly transfer.
+   * not cover is not counted. Approximate for a weekly or yearly transfer
+   * and for one that repeats every several periods.
    */
   occurrences: number
   /** The first and last month it ran in. */
@@ -1152,13 +1304,15 @@ export function summarizeCashFlow(
   const startYear = yearOf(plan.start_date)
   const endYear = yearOf(plan.end_date)
   const planStart = planStartOf(plan)
-  let occurrences = 0
+  // Payments are counted unrounded across the years and rounded once: a flow
+  // every 3 years is a third of a payment a year, which no year rounds to 1.
+  let occurrences = DECIMAL_0
   let nominalTotal = DECIMAL_0
   let realTotal = DECIMAL_0
   for (let year = startYear; year <= endYear; year++) {
     if (flow.schedule === 'one_time') {
       if (!firesOneTime(flow, year, planStart)) continue
-      occurrences += 1
+      occurrences = occurrences.plus(1)
     } else {
       const temporal = cashFlowToTemporal(flow)
       const itemStart = resolveStartYear(temporal, startYear, birth)
@@ -1166,8 +1320,10 @@ export function summarizeCashFlow(
       if (year < itemStart || year > itemEnd) continue
       const fraction = activeMonthFraction(temporal, year, itemStart, itemEnd, birth, planStart)
       if (fraction.isZero()) continue
-      occurrences += Math.round(
-        FLOW_PERIODS_PER_YEAR[flow.frequency ?? 'monthly'] * fraction.toNumber(),
+      occurrences = occurrences.plus(
+        fraction
+          .mul(FLOW_PERIODS_PER_YEAR[flow.frequency ?? 'monthly'])
+          .div(flow.repeat_every ?? 1),
       )
     }
     const { nominal, real } = cashFlowAmountForYear(
@@ -1181,7 +1337,12 @@ export function summarizeCashFlow(
     nominalTotal = nominalTotal.plus(nominal)
     realTotal = realTotal.plus(real)
   }
-  return { occurrences, nominalTotal: nominalTotal.toNumber(), realTotal: realTotal.toNumber() }
+  return {
+    // At least one for a flow that pays anything (every 5 years in a 2-year plan).
+    occurrences: occurrences.isZero() ? 0 : Math.max(1, Math.round(occurrences.toNumber())),
+    nominalTotal: nominalTotal.toNumber(),
+    realTotal: realTotal.toNumber(),
+  }
 }
 
 /**
@@ -1227,21 +1388,14 @@ function birthOf(dateString: string | undefined): Birth | undefined {
 }
 
 /**
- * Effective APY = APY − TER − ongoing portion of the entry fee. The ongoing
- * entry-fee component models the year-after-year drag (whole fee for
- * 'ongoing', 60% for 'forty-sixty', 0 for 'upfront'). Floored at −100% (a
- * total loss) so the yearly multiplier bottoms out at 0 — fees exceeding
- * 100 + APY would otherwise flip the multiplier negative and make the
- * balance oscillate in sign.
+ * Effective APY = APY − TER. Floored at −100% (a total loss) so the yearly
+ * multiplier bottoms out at 0 — a TER exceeding 100 + APY would otherwise
+ * flip the multiplier negative and make the balance oscillate in sign.
  */
 export function effectiveInvestmentApy(investment: ProfileInvestment): Decimal {
   const apy = new Decimal(investment.apy)
   const ter = new Decimal(investment.ter ?? 0)
-  const entryFee = new Decimal(investment.entry_fee ?? 0)
-  let ongoingDrag = DECIMAL_0
-  if (investment.entry_fee_type === 'ongoing') ongoingDrag = entryFee
-  else if (investment.entry_fee_type === 'forty-sixty') ongoingDrag = entryFee.mul(0.6)
-  return Decimal.max(apy.minus(ter).minus(ongoingDrag), DECIMAL_MINUS_100)
+  return Decimal.max(apy.minus(ter), DECIMAL_MINUS_100)
 }
 
 /**
@@ -1263,24 +1417,33 @@ function applyExitFee(investment: ProfileInvestment | undefined, amount: Decimal
 }
 
 /**
- * Entry fee on a deposit — for 'upfront' the whole fee comes out of the
- * inflow; 'forty-sixty' takes 40 % upfront and amortizes the rest through the
- * APY drag in `effectiveInvestmentApy`; 'ongoing' takes none here (all drag).
- * `undefined` (cash, or an id that is not an investment) is free to pay into.
+ * Investable net worth as a percent of the FI number, the yearly outflows ×
+ * 100 / the withdrawal rate; never below 0. Undefined without outflows or a
+ * usable rate. One formula for the dashboard, History and every projection
+ * year (docs/product/financial-independence.md).
  */
-function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
-  const share = upfrontEntryFeeShare(investment)
-  if (share.isZero()) return amount
-  return Decimal.max(amount.mul(DECIMAL_1.minus(share)), DECIMAL_0)
+export function fiPercentOf(
+  investable: Decimal,
+  annualOutflows: Decimal,
+  withdrawalRate: number,
+): number | undefined {
+  if (annualOutflows.lessThanOrEqualTo(0) || withdrawalRate <= 0) return undefined
+  return Decimal.max(0, investable.mul(withdrawalRate).div(annualOutflows)).toNumber()
 }
 
-/** The share of a deposit the entry fee takes upfront (see `applyEntryFee`). */
-function upfrontEntryFeeShare(investment: ProfileInvestment | undefined): Decimal {
-  if (!investment || !investment.entry_fee) return DECIMAL_0
+/**
+ * Entry fee on a deposit: the investment receives the deposit less the fee, a
+ * fixed currency amount or a percentage of the deposit. `undefined` (cash, or
+ * an id that is not an investment) is free to pay into.
+ */
+function applyEntryFee(investment: ProfileInvestment | undefined, amount: Decimal): Decimal {
+  if (!investment || !investment.entry_fee) return amount
   const entryFee = new Decimal(investment.entry_fee)
-  if (investment.entry_fee_type === 'upfront') return entryFee.div(100)
-  if (investment.entry_fee_type === 'forty-sixty') return entryFee.mul(0.4).div(100)
-  return DECIMAL_0
+  if (investment.entry_fee_type === 'percentage') {
+    return Decimal.max(amount.mul(DECIMAL_1.minus(entryFee.div(100))), DECIMAL_0)
+  }
+  // Default to fixed (matches the form default and Figma).
+  return Decimal.max(amount.minus(entryFee), DECIMAL_0)
 }
 
 /**
@@ -1349,8 +1512,9 @@ export function transferBreakdown(
   const moved = run.transfers.get(transfer.id)
   const total = (pick: (legs: TransferTotals) => Decimal) => (moved ? pick(moved).toNumber() : 0)
   return {
-    // A weekly or yearly amount is spread over the months it runs in, so the
-    // months add up to a count of payments that is approximate: rounded, and
+    // A weekly or yearly amount, or one paid every several periods, is spread
+    // over the months it runs in, so the months add up to a count of payments
+    // that is approximate: rounded, and
     // at least one for a transfer that ran (a yearly one over a few months).
     occurrences: moved ? Math.max(1, Math.round(moved.occurrences.toNumber())) : 0,
     first: moved && monthOf(moved.firstAt),
@@ -1400,24 +1564,10 @@ function runPlanProjection(
   const incomes: Income[] = plan.incomes
   const expenses: Expense[] = plan.expenses
 
-  // One map for both kinds: investments and tangible assets share the planned
-  // buy/sell machinery, so the transfer loop guards them with the same check.
-  const planStartsAt = monthIndex(startYear, Number(plan.start_date.slice(5, 7)))
-  const assetWindows = new Map<string, PlannedWindow>([
-    ...investments.map((i): [string, PlannedWindow] => [
-      i.id,
-      plannedWindow(investmentToTemporal(i), startYear, planStartsAt, birth),
-    ]),
-    ...tangibleAssets.map((a): [string, PlannedWindow] => [
-      a.id,
-      plannedWindow(tangibleToTemporal(a), startYear, planStartsAt, birth),
-    ]),
-  ])
+  const planStartsAt = planStartsAtOf(plan)
+  const assetWindows = assetWindowsOf(plan, birth)
 
-  // A financed asset's loan only runs while the asset is owned: it starts at
-  // the purchase year and a sale settles whatever is left. A standalone
-  // liability runs from its planned start (or plan year one when unset) to its
-  // planned pay-off (or its whole term when unset).
+  // The loan of each financed asset.
   const tangibleAssetLiabilities = tangibleAssets
     .map((asset) => ({ asset, liability: financingToLiability(asset) }))
     .filter(
@@ -1426,44 +1576,44 @@ function runPlanProjection(
     )
 
   const planEndsAt = monthIndex(endYear, 12)
-  // A standalone loan runs from its planned start (the plan's first month when
-  // unset or earlier) to its planned pay-off. Their own start and pay-off
-  // months are not read yet (#456): a later start is taken out in January, a
-  // pay-off settles in December.
-  const loanStartsAt = (year: number | undefined) =>
-    year === undefined || year <= startYear ? planStartsAt : monthIndex(year, 1)
+  const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
   const standaloneLoans = liabilities.map((liability) => {
-    const firstAt = loanStartsAt(liabilityStartYear(liability, birth))
-    const payOffYear = liabilityPayOffYear(liability)
-    const settleAt = payOffYear === undefined ? undefined : monthIndex(payOffYear, 12)
+    const { firstAt, settleAt, runs } = standaloneLoanSpanOf(liability, plan, birth)
     return {
       liability,
       firstAt,
-      settleAt,
+      runs,
       schedule: simulateLiability(liability, firstAt, settleAt, planStartsAt, planEndsAt),
     }
   })
   // The month each loan the plan takes on pays its principal into cash (#322):
-  // that is new money, whereas a liability the plan was created with is debt
-  // the user already carries, so that money is already in today's balances,
-  // however the plan has edited it since. A start before the plan pays in at
-  // plan start. A planned pay-off before that start means the schedule above
-  // never goes live, so nothing is borrowed either.
+  // that is new money, whereas the money of existing debt is already in
+  // today's balances. A start before the plan pays in at plan start. A planned
+  // pay-off before that start means the schedule above never goes live, so
+  // nothing is borrowed either.
   const fiWithdrawalRate = profile.fi_withdrawal_rate ?? DEFAULT_FI_WITHDRAWAL_RATE
-  const currentDebtIds = new Set(plan.base.liabilities.map((l) => l.id))
+  const runwaySettings = runwaySettingsOf(profile)
   const borrowedByMonth = new Map<number, Decimal>()
-  for (const { liability, firstAt, settleAt } of standaloneLoans) {
+  for (const { liability, firstAt, runs } of standaloneLoans) {
     if (currentDebtIds.has(liability.id)) continue
-    if (settleAt !== undefined && settleAt < firstAt) continue
+    if (!runs) continue
     const soFar = borrowedByMonth.get(firstAt) ?? DECIMAL_0
     borrowedByMonth.set(firstAt, soFar.plus(new Decimal(liability.outstanding_balance)))
   }
   // A financed asset's loan only runs while the asset is owned: from the month
-  // it is bought, and its sale settles whatever is left.
+  // it is bought, and its sale settles whatever is left. A planned pay-off
+  // settles it from cash while the asset is kept, in its month or in the
+  // loan's first when dated before it; whichever of the two comes first ends
+  // the loan.
   const financedLoans = tangibleAssetLiabilities.map(({ asset, liability }) => {
     const window = assetWindows.get(asset.id) ?? emptyWindow
     const firstAt = Math.max(window.startsAt, planStartsAt)
-    const settleAt = Number.isFinite(window.exitsAt) ? window.exitsAt : undefined
+    const payOffAt =
+      liability.pay_off === 'at_specific_date' && liability.pay_off_year !== undefined
+        ? Math.max(monthIndex(liability.pay_off_year, liability.pay_off_month ?? 12), firstAt)
+        : Infinity
+    const endsAt = Math.min(window.exitsAt, payOffAt)
+    const settleAt = Number.isFinite(endsAt) ? endsAt : undefined
     return {
       assetId: asset.id,
       liability,
@@ -1486,14 +1636,7 @@ function runPlanProjection(
   // State-based per-asset balance tracking, stepped a month at a time. A
   // future-start investment is not held yet, so it starts at 0 and its
   // synthetic buy (below) pays the balance in when its month arrives.
-  // Held from the plan's first month: not bought later, and not already sold
-  // before the plan even starts (an exit before it never fires as a
-  // one-time transfer, so seeding the balance would strand it forever).
-  function heldAtPlanStart(id: string): boolean {
-    const window = assetWindows.get(id)
-    if (window === undefined) return true
-    return !window.fundsFromCash && window.exitsAt >= planStartsAt
-  }
+  const heldAtPlanStart = (id: string) => isHeldAtPlanStart(assetWindows.get(id), planStartsAt)
   const invBalancesNominal = new Map<string, Decimal>(
     investments.map((i) => [i.id, heldAtPlanStart(i.id) ? new Decimal(i.balance) : DECIMAL_0]),
   )
@@ -1778,7 +1921,9 @@ function runPlanProjection(
           const occurrences =
             transfer.schedule === 'one_time' || transfer.transfer_all
               ? DECIMAL_1
-              : new Decimal(FLOW_PERIODS_PER_YEAR[transfer.frequency ?? 'monthly']).div(12)
+              : new Decimal(FLOW_PERIODS_PER_YEAR[transfer.frequency ?? 'monthly'])
+                  .div(12)
+                  .div(transfer.repeat_every ?? 1)
           const so = transferTotals.get(transfer.id)
           transferTotals.set(transfer.id, {
             occurrences: occurrences.plus(so?.occurrences ?? 0),
@@ -1842,14 +1987,14 @@ function runPlanProjection(
           due.push({ item: { id: liability.id, name: liability.name, assetId }, amount: paid })
         }
       }
-      // Property tax is a yearly percentage of the purchase price —
-      // deliberately the flat nominal value, not the inflated or appreciated
-      // one — paid a twelfth each month the asset is held.
+      // Property tax is the yearly amount the user entered — deliberately
+      // flat, neither inflated nor following the asset's value — paid a
+      // twelfth each month the asset is held.
       for (const asset of tangibleAssets) {
-        if (!asset.property_tax_rate || abandonedAssetIds.has(asset.id)) continue
+        if (!asset.property_tax || abandonedAssetIds.has(asset.id)) continue
         const window = assetWindows.get(asset.id)
         if (window && (at < window.startsAt || at > window.exitsAt)) continue
-        const tax = new Decimal(asset.value).mul(asset.property_tax_rate).div(100).div(12)
+        const tax = new Decimal(asset.property_tax).div(12)
         addTo(propertyTaxNominal, asset.id, tax)
         addTo(propertyTaxReal, asset.id, tax.div(priceLevel))
         due.push({ item: { id: asset.id, name: asset.name }, amount: tax })
@@ -1941,31 +2086,84 @@ function runPlanProjection(
       })),
     ]
 
-    // 7. Per-year FI % and runway. FI mirrors the dashboard's getFiPercent in
-    //    financial-totals.ts; the runway stays the ratio of investable wealth
-    //    to outflows, while the dashboard's Runway card runs the drawdown in
-    //    runway.ts (docs/product/runway.md). Investable wealth excludes
-    //    tangibles and subtracts only standalone liabilities (a mortgage is
-    //    secured by its asset); outflows include every installment actually
-    //    paid this year, scaled to twelve months in the plan's first year,
-    //    which has only the months from its start. Numerator and denominator
-    //    are both nominal, so the ratio is basis-independent.
-    const outflowsNominal = sumOf(expenseNominal)
-      .plus(sumOf(propertyTaxNominal))
-      .plus(sumOf(installmentNominal))
-      .mul(year === startYear ? new Decimal(12).div(13 - planStart.month) : DECIMAL_1)
+    // 7. Per-year FI % and runway: what the dashboard would read on the
+    //    year's closing balances and the recurring flows running as it closes
+    //    (docs/product/financial-independence.md, docs/product/runway.md).
+    //    Everything here is nominal, so the deflator cancels out of both.
+    // The yearly rate of the recurring flows still running in December: what
+    // each paid over its months this year, scaled to twelve. A flow that
+    // starts mid-year counts in full; one that ended, or happens once, does
+    // not count.
+    const levelOf = (
+      spans: { item: ScheduledCashFlow & { id: string }; span: MonthSpan }[],
+      paid: Map<string, Decimal>,
+    ): Decimal =>
+      spans.reduce<Decimal>(
+        (sum, { item, span }) =>
+          item.schedule === 'one_time' || span.to !== 12
+            ? sum
+            : sum.plus((paid.get(item.id) ?? DECIMAL_0).mul(12).div(span.to - span.from + 1)),
+        DECIMAL_0,
+      )
+    const expenseLevelNominal = levelOf(expenseSpans, expenseNominal)
+    const incomeLevelNominal = levelOf(incomeSpans, incomeNominal)
+    // Each loan as it stands when the year closes: what it still owes and the
+    // term it has left.
+    const closingLoan = (liability: ProfileLiability, schedule: LiabilitySchedule) => ({
+      outstanding_balance: outstandingAt(schedule).toNumber(),
+      remaining_term:
+        (schedule.periodsLeftByYear.get(year) ?? 0) /
+        INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency],
+      remaining_term_unit: 'years' as const,
+    })
+    const closingLiabilities = standaloneLoans
+      .map(({ liability, schedule }) => ({ ...liability, ...closingLoan(liability, schedule) }))
+      .filter((l) => l.outstanding_balance > 0)
+    const closingAssets = tangibleAssets.flatMap((asset): ProfileTangibleAsset[] => {
+      const value = (tangValuesNominal.get(asset.id) ?? DECIMAL_0).toNumber()
+      if (!(value > 0) || abandonedAssetIds.has(asset.id)) return []
+      const financing = financedLoans.find((f) => f.assetId === asset.id)
+      const loan = financing && closingLoan(financing.liability, financing.schedule)
+      return loan && loan.outstanding_balance > 0
+        ? [{ ...asset, value, ...loan }]
+        : [{ ...asset, value, status: 'fully_owned' }]
+    })
     const investableNominal = cashHeldNominal
       .plus(investmentsNominal)
       .minus(standaloneOutstandingNominal)
-    let fiPercent: number | undefined
-    let runwayYears: number | undefined
-    if (outflowsNominal.greaterThan(0)) {
-      // Investable over the FI number (outflows × 100 / rate), as a percentage.
-      fiPercent = Math.max(
-        0,
-        investableNominal.mul(fiWithdrawalRate).div(outflowsNominal).toNumber(),
-      )
-      runwayYears = Math.max(0, investableNominal.div(outflowsNominal).toNumber())
+    const closingPropertyTax = closingAssets.map((closing) => ({
+      assetId: closing.id,
+      annual: new Decimal(closing.property_tax ?? 0),
+    }))
+    // A loan not secured by an asset is left out of the FI outflows: its
+    // balance already came off the investable net worth.
+    const fiOutflowsNominal = closingAssets.reduce<Decimal>(
+      (sum, closing) =>
+        closing.status === 'financed'
+          ? sum.plus(
+              annualizedAmount(
+                new Decimal(closing.installment_amount ?? 0),
+                closing.installment_frequency ?? 'monthly',
+              ),
+            )
+          : sum,
+      closingPropertyTax.reduce((sum, t) => sum.plus(t.annual), expenseLevelNominal),
+    )
+    const fiPercent = fiPercentOf(investableNominal, fiOutflowsNominal, fiWithdrawalRate)
+    // The drawdown walks months, so it runs only when a year's runway is
+    // read: the sidebar reads one year, the charts none.
+    let runway: { years: number | undefined } | undefined
+    const runwayInputs: RunwayInputs = {
+      cash: cashHeldNominal,
+      annualExpenses: expenseLevelNominal,
+      annualIncome: incomeLevelNominal,
+      investments: investments.map((i) => ({
+        ...i,
+        balance: (invBalancesNominal.get(i.id) ?? DECIMAL_0).toNumber(),
+      })),
+      tangibleAssets: closingAssets,
+      liabilities: closingLiabilities,
+      propertyTax: closingPropertyTax,
     }
 
     const items = (
@@ -2041,9 +2239,12 @@ function runPlanProjection(
         plan.transfers.filter((t) => transferMovedReal.has(t.id)),
         transferMovedReal,
       ),
-      portfolioValue: real(investableNominal),
+      investableNetWorth: real(investableNominal),
       fiPercent,
-      runwayYears,
+      get runwayYears() {
+        runway ??= { years: runwayYearsOf(runwayInputs, runwaySettings) }
+        return runway.years
+      },
       insufficientFundTransferIds: [...insufficientTransferIds],
       insufficientFundAssetIds: [...insufficientAssetIds],
       insufficientFundExpenseIds: [...insufficientExpenseIds],

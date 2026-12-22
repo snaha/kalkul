@@ -2,7 +2,9 @@
   import { _ } from 'svelte-i18n'
 
   import Info from '@lucide/svelte/icons/info'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
 
+  import { CATEGORY_COLORS } from '$lib/chart-colors'
   import DonutChart from '$lib/components/donut-chart.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
   import * as Card from '$lib/components/ui/card'
@@ -20,9 +22,15 @@
      * the "projected from" caption; omit it when the figures are current.
      */
     projectedFrom?: string
+    /**
+     * Cash could not cover what was paid since the balances were recorded: the
+     * Cash row says "Missing funds" in place of a figure, and the totals count
+     * cash as nothing (docs/product/projections.md).
+     */
+    cashShort?: boolean
   }
 
-  let { profile, projectedFrom }: Props = $props()
+  let { profile, projectedFrom, cashShort = false }: Props = $props()
 
   const CATEGORY_LABELS: Record<CategoryLabel, string> = {
     cash: 'page.financialData.nav.cash',
@@ -70,6 +78,20 @@
 
     <div class="flex flex-col gap-2">
       <div class="flex flex-col gap-1">
+        {#if cashShort}
+          <div class="flex items-center gap-2 text-xs">
+            <div
+              class="size-4 shrink-0 rounded-xs"
+              style:background-color={CATEGORY_COLORS.cash}
+              aria-hidden="true"
+            ></div>
+            <span class="flex-1 truncate">{$_(CATEGORY_LABELS.cash)}</span>
+            <span class="flex items-center gap-1 truncate font-medium text-destructive">
+              <TriangleAlert class="size-3 shrink-0" aria-hidden="true" />
+              {$_('page.plan.missingFunds.title')}
+            </span>
+          </div>
+        {/if}
         {#each assetSegments as segment (segment.label)}
           <div class="flex items-center gap-2 text-xs">
             <div
