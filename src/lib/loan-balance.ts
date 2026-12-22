@@ -11,6 +11,7 @@ import {
   INSTALLMENT_PERIODS_PER_YEAR,
   financingToLiability,
   installmentPeriodRate,
+  partPeriodInterest,
   remainingInstallmentPeriods,
 } from '$lib/plan-projection'
 import type {
@@ -34,6 +35,8 @@ const MONEY_DECIMALS = 0
 
 /** Two decimals of a term still give back its whole number of installments. */
 const TERM_DECIMALS = 2
+
+const MONTHS_PER_YEAR = 12
 
 const MONTHS_PER_INSTALLMENT = { monthly: 1, yearly: 12 } as const
 
@@ -63,33 +66,58 @@ function periodsToTerm(
 }
 
 /**
- * The loan after `periods` installments: each adds the period's interest and
- * takes one installment off, and the last one of the term clears the rest.
+ * The installments the loan's term holds. A yearly loan whose term is not a
+ * whole number of years has a part one at the end: 1.5 for 18 months.
  */
-function amortize(
-  loan: ProfileLiability,
-  periods: number,
-): Pick<ProfileLiability, 'outstanding_balance' | 'remaining_term'> {
+function termPeriods(loan: ProfileLiability): number {
+  if (loan.installment_frequency !== 'yearly') return remainingInstallmentPeriods(loan)
+  const months = loan.remaining_term_unit === 'months' ? 1 : MONTHS_PER_YEAR
+  return Math.round(loan.remaining_term * months) / MONTHS_PER_YEAR
+}
+
+/** A loan's schedule up to a day. */
+interface Progress {
+  balance: Decimal
+  /** What has been paid, interest included. */
+  paid: Decimal
+  /** The installments left, the last one possibly a part of one. */
+  periodsLeft: number
+  /** The day of the last payment; undefined before the first. */
+  paidOn: string | undefined
+}
+
+/**
+ * The loan's payments due after `from`, up to and including `to`. Each
+ * installment adds the period's interest and comes off the balance; the one the
+ * term ends with clears the rest.
+ */
+function progress(loan: ProfileLiability, from: string, to: string): Progress {
+  const frequency = loan.installment_frequency
   const rate = installmentPeriodRate(loan)
-  let left = remainingInstallmentPeriods(loan)
+  const total = termPeriods(loan)
+  const whole = Math.floor(total)
+  const part = total - whole
   let balance = new Decimal(loan.outstanding_balance)
-  for (let paid = 0; paid < periods; paid++) {
-    if (balance.lessThanOrEqualTo(0)) {
-      left = 0
-      break
-    }
+  let paid = DECIMAL_0
+
+  const count = Math.min(installmentsDue(frequency, from, to), whole)
+  for (let n = 1; n <= count && balance.greaterThan(0); n++) {
     const due = balance.plus(balance.mul(rate))
-    const payment = left === 1 ? due : Decimal.min(loan.installment_amount, due)
+    const payment = n === total ? due : Decimal.min(loan.installment_amount, due)
     balance = Decimal.max(due.minus(payment), DECIMAL_0)
-    left -= 1
+    paid = paid.plus(payment)
+  }
+
+  const endsOn = part > 0 ? addMonths(from, Math.round(total * MONTHS_PER_YEAR)) : undefined
+  if (endsOn && endsOn <= to) {
+    paid = paid.plus(balance).plus(partPeriodInterest(balance, rate, part, loan))
+    return { balance: DECIMAL_0, paid, periodsLeft: 0, paidOn: endsOn }
   }
   return {
-    outstanding_balance: balance.toDecimalPlaces(MONEY_DECIMALS).toNumber(),
-    remaining_term: periodsToTerm(
-      left,
-      INSTALLMENT_PERIODS_PER_YEAR[loan.installment_frequency],
-      loan.remaining_term_unit,
-    ),
+    balance,
+    paid,
+    periodsLeft: balance.greaterThan(0) ? total - count : 0,
+    paidOn: count > 0 ? installmentDate(frequency, from, count) : undefined,
   }
 }
 
@@ -104,17 +132,34 @@ export function loanOn<L extends LoanItem>(loan: L, date: string, undatedFrom?: 
   const terms = loanTerms(loan)
   const from = loan.balance_date ?? undatedFrom
   if (!terms || !from) return loan
-  const frequency = terms.installment_frequency
-  const periods = Math.min(
-    installmentsDue(frequency, from, date),
-    remainingInstallmentPeriods(terms),
-  )
-  if (periods === 0) return loan.balance_date ? loan : { ...loan, balance_date: from }
+  const { balance, periodsLeft, paidOn } = progress(terms, from, date)
+  if (!paidOn) return loan.balance_date ? loan : { ...loan, balance_date: from }
   return {
     ...loan,
-    ...amortize(terms, periods),
-    balance_date: installmentDate(frequency, from, periods),
+    outstanding_balance: balance.toDecimalPlaces(MONEY_DECIMALS).toNumber(),
+    remaining_term: periodsToTerm(
+      periodsLeft,
+      INSTALLMENT_PERIODS_PER_YEAR[terms.installment_frequency],
+      terms.remaining_term_unit,
+    ),
+    balance_date: paidOn,
   }
+}
+
+/**
+ * What the loan's schedule pays after `after`, up to and including `until`.
+ * Negative for the payments between them when `until` is the earlier day.
+ */
+export function loanPaid(
+  loan: LoanItem,
+  after: string,
+  until: string,
+  undatedFrom?: string,
+): Decimal {
+  const terms = loanTerms(loan)
+  const from = loan.balance_date ?? undatedFrom
+  if (!terms || !from) return DECIMAL_0
+  return progress(terms, from, until).paid.minus(progress(terms, from, after).paid)
 }
 
 /** What decides a loan's schedule, with absent fields read as the engine does. */
@@ -171,9 +216,10 @@ export function enterBalance(loan: LoanFields, balance: number | undefined, toda
   if (loan.balance_date && loan.balance_date < today && loan.remaining_term) {
     const perYear = INSTALLMENT_PERIODS_PER_YEAR[loan.installment_frequency]
     const unitsPerYear = loan.remaining_term_unit === 'months' ? 12 : 1
-    const left =
-      Math.round((loan.remaining_term / unitsPerYear) * perYear) -
-      installmentsDue(loan.installment_frequency, loan.balance_date, today)
+    const term = (loan.remaining_term / unitsPerYear) * perYear
+    // A yearly loan's term can end between two installments.
+    const periods = loan.installment_frequency === 'yearly' ? term : Math.round(term)
+    const left = periods - installmentsDue(loan.installment_frequency, loan.balance_date, today)
     loan.remaining_term = periodsToTerm(Math.max(left, 0), perYear, loan.remaining_term_unit)
   }
   loan.outstanding_balance = balance

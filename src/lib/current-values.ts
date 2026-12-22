@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 
-import { DECIMAL_0, DECIMAL_1, daysBetween } from '$lib/@snaha/kalkul-maths'
+import { DECIMAL_0, DECIMAL_1, addDays, daysBetween } from '$lib/@snaha/kalkul-maths'
+import { loanPaid } from '$lib/loan-balance'
 import {
   CASH_ENDPOINT,
   annualizedAmount,
@@ -8,7 +9,7 @@ import {
   transferLegs,
 } from '$lib/plan-projection'
 import type { Profile } from '$lib/schemas'
-import { asLastRecorded, latestSnapshot, withLoansOn } from '$lib/snapshots'
+import { latestSnapshot, withLoansOn } from '$lib/snapshots'
 import { toDateOnlyString } from '$lib/utils'
 
 const DAYS_PER_YEAR = 365.25
@@ -34,14 +35,14 @@ interface TransferLeg {
 
 /** What is moving on `asOf`: the cash flow, and the transfers running that day. */
 interface AnnualFlows {
-  /** Net yearly cash flow from incomes, expenses and debt service. */
+  /** Net yearly cash flow from incomes and expenses. */
   cash: Decimal
   transfers: TransferLeg[]
 }
 
 /**
- * Net yearly cash flow from everything the profile runs: take-home income,
- * less living expenses, less debt service on loans that still carry a balance.
+ * Net yearly cash flow from the incomes and expenses the profile runs. Loan
+ * installments are not in it: cash pays each on its day (`carryForward`).
  * Financial data carries no planned timing (docs/product/projections.md), so
  * every flow on it is running today.
  */
@@ -56,24 +57,7 @@ function netAnnualCashFlow(profile: Profile): Decimal {
       sum.plus(annualizedAmount(new Decimal(e.amount), e.frequency ?? 'monthly', e.repeat_every)),
     DECIMAL_0,
   )
-  // A loan is serviced for as long as it still has a balance to pay off.
-  const debtService = [
-    ...(profile.liabilities ?? []),
-    ...(profile.tangible_assets ?? []).filter((a) => a.status === 'financed'),
-  ].reduce<Decimal>(
-    (sum, loan) =>
-      (loan.outstanding_balance ?? 0) > 0
-        ? sum.plus(
-            annualizedAmount(
-              new Decimal(loan.installment_amount ?? 0),
-              loan.installment_frequency ?? 'monthly',
-            ),
-          )
-        : sum,
-    DECIMAL_0,
-  )
-
-  return income.minus(expenses).minus(debtService)
+  return income.minus(expenses)
 }
 
 /**
@@ -223,12 +207,12 @@ function settleTransfers(
 /**
  * Balances as they stand *today*, projected forward from the most recent
  * snapshot. The stored profile holds the values the user last confirmed; this
- * grows investments at their effective APY, accrues cash at the net of income,
- * expenses and debt service over the elapsed time, moves the recurring
- * transfers running in it between cash and the investments. Each loan is paid
- * down from its own `balance_date` by the installments due since (`loanOn`),
- * whether or not cash could cover them; cash running short is reported apart
- * (`cashRunsShort`).
+ * grows investments at their effective APY, accrues cash at the net of income
+ * and expenses over the elapsed time, and moves the recurring transfers running
+ * in it between cash and the investments. Each loan is paid down from its own
+ * `balance_date` by the installments due since (`loanOn`), and cash pays the
+ * ones due since the snapshot (`loanPaid`). Loans are paid whether or not cash
+ * could cover them; cash running short is reported apart (`cashRunsShort`).
  *
  * Tangible asset *values* are returned untouched: they only change through an
  * explicit edit in financial data, and Quick update does not ask about them.
@@ -240,7 +224,18 @@ function settleTransfers(
  * today (or, defensively, in the future), only the loans move.
  */
 export function getCurrentProfile(profile: Profile, today: Date): Profile {
-  return carryForward(profile, today).profile
+  return carryForward(profile, toDateOnlyString(today)).profile
+}
+
+/**
+ * The balances a projection starting on `start` opens with: carried forward as
+ * `getCurrentProfile` does, but with an installment due on `start` itself not
+ * paid yet, since the projection pays it in its first month. Balances recorded
+ * on `start` have it paid already, so it is put back.
+ */
+export function getOpeningProfile(profile: Profile, start: Date): Profile {
+  const startDate = toDateOnlyString(start)
+  return carryForward(profile, startDate, addDays(startDate, -1)).profile
 }
 
 /**
@@ -251,30 +246,49 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
  * from `getCurrentProfile` counts cash as 0.
  */
 export function cashRunsShort(profile: Profile, today: Date): boolean {
-  return carryForward(profile, today).cashShort
+  return carryForward(profile, toDateOnlyString(today)).cashShort
 }
 
-/** The profile carried forward to `asOf`, and whether cash ran short on the way. */
-function carryForward(profile: Profile, asOf: Date): { profile: Profile; cashShort: boolean } {
+/**
+ * The profile carried forward to `asOf`, with the loan installments due up to
+ * and including `loansPaidTo`, and whether cash ran short on the way.
+ */
+function carryForward(
+  profile: Profile,
+  asOf: string,
+  loansPaidTo = asOf,
+): { profile: Profile; cashShort: boolean } {
   const snapshot = latestSnapshot(profile.snapshots)
   if (!snapshot) return { profile, cashShort: false }
 
-  const todayDate = toDateOnlyString(asOf)
-  const withLoans = withLoansOn(profile, todayDate)
-  if (snapshot.date >= todayDate) return { profile: withLoans, cashShort: false }
+  const withLoans = withLoansOn(profile, loansPaidTo)
+  if (snapshot.date > asOf) return { profile: withLoans, cashShort: false }
 
-  const yearFraction = new Decimal(daysBetween(snapshot.date, todayDate)).div(DAYS_PER_YEAR)
+  const installments = [
+    ...(profile.liabilities ?? []),
+    ...(profile.tangible_assets ?? []),
+  ].reduce<Decimal>(
+    (sum, loan) => sum.plus(loanPaid(loan, snapshot.date, loansPaidTo, snapshot.date)),
+    DECIMAL_0,
+  )
+  // Recorded on the day itself: nothing has moved but an installment put back.
+  if (snapshot.date === asOf && installments.isZero())
+    return { profile: withLoans, cashShort: false }
 
-  // Every flow runs for the whole elapsed window at today's rates, and every
-  // loan still owed at its start is paid throughout it.
-  const flows = annualFlows(asLastRecorded(profile))
+  const yearFraction = new Decimal(daysBetween(snapshot.date, asOf)).div(DAYS_PER_YEAR)
+
+  // Every flow runs for the whole elapsed window at today's rates.
+  const flows = annualFlows(profile)
 
   // Every balance after its own movement and before the transfers: cash after
   // the flows running on it, each investment after its growth. Growth first,
   // then the transfers over it — the order the projection's year loop uses, so
   // a contribution does not compound in the same window it arrives in.
   const before = new Map<string, Decimal>([
-    [CASH_ENDPOINT, new Decimal(profile.cash_amount ?? 0).plus(flows.cash.mul(yearFraction))],
+    [
+      CASH_ENDPOINT,
+      new Decimal(profile.cash_amount ?? 0).plus(flows.cash.mul(yearFraction)).minus(installments),
+    ],
     ...(profile.investments ?? []).map((investment): [string, Decimal] => [
       investment.id,
       new Decimal(investment.balance).mul(
@@ -283,7 +297,7 @@ function carryForward(profile: Profile, asOf: Date): { profile: Profile; cashSho
     ]),
   ])
   const after = settleTransfers(before, flows.transfers, yearFraction)
-  // Cash outrun by expenses stops at zero rather than going into overdraft —
+  // Cash outrun by expenses and installments stops at zero rather than going into overdraft —
   // the shortfall is not modelled as debt, and is reported as `cashShort`.
   // Transfers never take a balance below zero on their own; see
   // `settleTransfers`.

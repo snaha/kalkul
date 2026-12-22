@@ -100,8 +100,8 @@ concept has not moved here yet.
   one) keeps the date it had while its balance is the same. A new balance is
   from today, and a loan that arrives with its own history is from the newest
   snapshot in it.
-- Cash is charged a loan's installments from the newest snapshot to today at
-  their yearly rate, while the loan was still owed at that snapshot.
+- From the newest snapshot to today, cash pays the installments due in those
+  days, each on its day (`projections.md`, "Cash pays what the loans paid").
 
 ### Cash flows
 
@@ -248,8 +248,6 @@ a month.
   marker, and a loan's own terms may estimate it better than a straight line.
 - Should the snapshot dialog still let a debt be typed? It corrects History
   only, and nothing in the dialog says so.
-- Cash pays installments at their yearly rate while the loan is paid on fixed
-  days, so the two differ by up to an installment between them.
 - Should an unknown asset value with a number on one side only follow the
   asset's own yearly change (`value_rate`) from it? Today it holds that number.
 - Quick update and a financial data edit record an asset's value as a number

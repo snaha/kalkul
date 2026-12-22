@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { enterBalance, keepUntouchedLoans, loanOn } from './loan-balance'
+import { enterBalance, keepUntouchedLoans, loanOn, loanPaid } from './loan-balance'
 import type { ProfileLiability } from './schemas'
 
 const LOAN: ProfileLiability = {
@@ -92,5 +92,72 @@ describe('enterBalance', () => {
     })
     enterBalance(loan, 7_400, '2026-06-20')
     expect(loan).toMatchObject({ outstanding_balance: 7_400, remaining_term: 7 })
+  })
+})
+
+describe('a yearly loan whose term is not a whole number of years', () => {
+  // 1,000 at 12% simple, 120 a year: 10 of interest a month.
+  const yearly: ProfileLiability = {
+    ...LOAN,
+    outstanding_balance: 1_000,
+    installment_frequency: 'yearly',
+    annual_rate: 12,
+    interest_type: 'simple',
+    installment_amount: 120,
+    remaining_term: 18,
+  }
+
+  it.each([
+    ['2027-01-14', 1_000, 18, '2026-01-15'],
+    ['2027-01-15', 1_000, 6, '2027-01-15'],
+    ['2027-07-14', 1_000, 6, '2027-01-15'],
+    ['2027-07-15', 0, 0, '2027-07-15'],
+  ])('on %s owes %d', (date, balance, term, balanceDate) => {
+    expect(loanOn(yearly, date)).toMatchObject({
+      outstanding_balance: balance,
+      remaining_term: term,
+      balance_date: balanceDate,
+    })
+  })
+
+  it('pays the interest of the part year with the rest', () => {
+    expect(loanPaid(yearly, '2026-01-15', '2027-01-15').toNumber()).toBe(120)
+    expect(loanPaid(yearly, '2027-01-15', '2030-01-01').toNumber()).toBe(1_060)
+  })
+
+  it('settles one with less than half a year left', () => {
+    const short: ProfileLiability = { ...yearly, annual_rate: 0, remaining_term: 3 }
+    expect(loanOn(short, '2026-04-14').outstanding_balance).toBe(1_000)
+    expect(loanOn(short, '2026-04-15').outstanding_balance).toBe(0)
+  })
+
+  it('keeps its part year when a balance is typed', () => {
+    const loan = { ...yearly }
+    enterBalance(loan, 900, '2026-03-01')
+    expect(loan.remaining_term).toBe(18)
+    enterBalance(loan, 900, '2027-04-01')
+    expect(loan.remaining_term).toBe(6)
+  })
+})
+
+describe('loanPaid', () => {
+  it('counts the installments due after the first day, up to the second', () => {
+    expect(loanPaid(LOAN, '2026-01-15', '2026-02-14').toNumber()).toBe(0)
+    expect(loanPaid(LOAN, '2026-01-15', '2026-02-15').toNumber()).toBe(1_000)
+    expect(loanPaid(LOAN, '2026-02-15', '2026-04-20').toNumber()).toBe(2_000)
+  })
+
+  it('is negative when the days run backwards', () => {
+    expect(loanPaid(LOAN, '2026-02-15', '2026-02-14').toNumber()).toBe(-1_000)
+  })
+
+  it('includes the last payment, and nothing after it', () => {
+    const balloon: ProfileLiability = { ...LOAN, installment_amount: 100, remaining_term: 3 }
+    expect(loanPaid(balloon, '2026-01-15', '2030-01-01').toNumber()).toBe(12_000)
+  })
+
+  it('counts a loan without a date from the one given', () => {
+    const undated: ProfileLiability = { ...LOAN, balance_date: undefined }
+    expect(loanPaid(undated, '2026-04-20', '2026-06-20', '2026-04-20').toNumber()).toBe(2_000)
   })
 })
