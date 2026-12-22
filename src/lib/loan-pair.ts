@@ -1,6 +1,10 @@
 import Decimal from 'decimal.js'
 
-import { installmentAmountForLoan, termYearsForLoan } from '$lib/plan-projection'
+import {
+  INSTALLMENT_PERIODS_PER_YEAR,
+  installmentAmountForLoan,
+  termYearsForLoan,
+} from '$lib/plan-projection'
 import type { CompoundingFrequency, Frequency, InterestType, RemainingTermUnit } from '$lib/schemas'
 
 /** The loan fields a form holds while the user is still typing. */
@@ -23,6 +27,22 @@ function round2(value: number): number {
   return new Decimal(value).toDecimalPlaces(2).toNumber()
 }
 
+/** The most a term rounded to two decimals is off, in its own unit. */
+const TERM_ROUNDING = 0.005
+
+/**
+ * The loan's term in years. A term within rounding of a whole number of
+ * installments is exactly that many: 0.17 years of a monthly loan is 2 months.
+ */
+function termYears(term: number, perYear: number, frequency: Frequency): number {
+  const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[frequency]
+  const periods = new Decimal(term).div(perYear).mul(periodsPerYear)
+  const whole = periods.round()
+  const tolerance = new Decimal(TERM_ROUNDING).div(perYear).mul(periodsPerYear)
+  const isWhole = whole.greaterThan(0) && periods.minus(whole).abs().lessThanOrEqualTo(tolerance)
+  return (isWhole ? whole : periods).div(periodsPerYear).toNumber()
+}
+
 /**
  * Installment amount ⇄ Term. The side the user last edited is the
  * anchor; the other follows from the principal, rate and frequency, so changing
@@ -40,7 +60,7 @@ export function rederiveLoanPair(loan: LoanPairFields, anchor: LoanPairAnchor): 
   }
   const perYear = loan.remaining_term_unit === 'months' ? 12 : 1
   if (anchor === 'term') {
-    const years = (loan.remaining_term ?? 0) / perYear
+    const years = termYears(loan.remaining_term ?? 0, perYear, loan.installment_frequency)
     if (years <= 0) return
     const amount = installmentAmountForLoan({ ...terms, remaining_term: years })
     if (amount !== undefined) loan.installment_amount = round2(amount)

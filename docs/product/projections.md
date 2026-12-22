@@ -132,12 +132,23 @@ liability and for the loan of a financed asset.
 - Such an edit records the balances as of today, even when it changed no
   balance.
 - A loan the user did not edit keeps its installment.
+- The installment is derived over whole installments when the term is a rounded
+  number of them: a monthly loan with 0.17 years left has two.
+- Switching a financed asset to fully owned removes its loan. Switching it back
+  on the same visit to the page restores the loan as it stands today, with the
+  installments already due off its balance and term.
 
 A loan of 2,000 at 0%, repaid at 500 a year with 4 years left, has had one
 installment fall due since the last record. Changing the balance to 1,800
 stores 600 a year for 3 years. Typing an installment of 750 instead stores
 1,500 owed for 2 years, and typing a term of 5 years stores 1,500 at 300 a
 year.
+
+A monthly loan with two installments left, a term of 0.17 years, whose balance
+is changed to 1,500 at 0% stores 750 a month.
+
+A financed car owing 2,000 at 500 a year with 4 years left, one installment
+in, is switched to fully owned and back: it owes 1,500 for 3 years.
 
 ### A change to a loan is a pay-off and a new loan
 
@@ -1211,6 +1222,8 @@ rather than papering over it.
 - `withEditedLoansSettled` in `src/lib/edited-loans.ts` brings an edited loan
   to today when financial data is saved; `rederiveLoanPair` in
   `src/lib/loan-pair.ts` derives one of installment and term from the other.
+  `settleLoansOfOwnedAssets` keeps the loan of an asset switched to fully owned
+  as it stands today in the form.
 - `simulateLiability` in `src/lib/plan-projection.ts` runs a loan from its
   start month to its pay-off month; `liabilityTimingValid` in
   `src/lib/liability-form.ts` is what the plan's liability dialog accepts.

@@ -8,11 +8,13 @@ import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
+import { settleLoansOfOwnedAssets } from './edited-loans'
 import { type ListEditor, createListEditor } from './list-editor.svelte'
 import { loanAnchors, rederiveLoanPair } from './loan-pair'
 import type { Profile, ProfileInvestment, ProfileLiability, ProfileTangibleAsset } from './schemas'
 import storageKeys from './storage-keys'
 import { appStore } from './stores/app.svelte'
+import { type TangibleAssetUI, toStoredTangibleAsset } from './tangible-asset-form'
 
 interface StoredThing {
   id: string
@@ -780,6 +782,83 @@ describe('createListEditor over appStore', () => {
     settle()
     expect(appStore.profile.investments?.[0]).toMatchObject({ name: 'Renamed', balance: grown })
     cleanup()
+  })
+
+  describe('with an asset switched to fully owned and back', () => {
+    function editCars() {
+      let editor!: ListEditor<TangibleAssetUI>
+      const cleanup = $effect.root(() => {
+        editor = createListEditor<ProfileTangibleAsset, TangibleAssetUI>({
+          load: () => appStore.profile.tangible_assets,
+          toUI: (a) => ({
+            ...a,
+            outstanding_balance: a.outstanding_balance,
+            installment_frequency: a.installment_frequency ?? 'monthly',
+            annual_rate: a.annual_rate || undefined,
+            installment_amount: a.installment_amount,
+            remaining_term: a.remaining_term,
+            remaining_term_unit: a.remaining_term_unit ?? 'years',
+            value_over_time: 'appreciate',
+            value_rate: undefined,
+            property_tax: undefined,
+            showAdvanced: false,
+            editing: false,
+            derivedFrom: 'term',
+          }),
+          makeBlank: () => {
+            throw new Error('not used')
+          },
+          copyName: (name) => name,
+          hasValue: () => true,
+          toStored: toStoredTangibleAsset,
+          persist: (tangible_assets, ui) => {
+            const before = appStore.profile.toJSON()
+            appStore.updateProfile({ tangible_assets }, loanAnchors(ui))
+            settleLoansOfOwnedAssets(before, ui, new Date())
+          },
+          onChange: (listener) => appStore.onDataChange(listener),
+        })
+      })
+      flushSync()
+      const settle = () => {
+        flushSync()
+        vi.advanceTimersByTime(300)
+        flushSync()
+      }
+      return { editor, settle, cleanup }
+    }
+
+    it('keeps the loan as it stands today, and its installment', () => {
+      store({ tangible_assets: [{ ...asset, installment_amount: 200 }] })
+      const { editor, settle, cleanup } = editCars()
+      editor.items[0].status = 'fully_owned'
+      settle()
+      expect(appStore.profile.tangible_assets?.[0].outstanding_balance).toBeUndefined()
+      editor.items[0].status = 'financed'
+      settle()
+      expect(appStore.profile.tangible_assets?.[0]).toMatchObject({
+        outstanding_balance: 800,
+        installment_amount: 200,
+        remaining_term: 3,
+      })
+      cleanup()
+    })
+
+    it('keeps a balance typed just before the switch', () => {
+      store({ tangible_assets: [asset] })
+      const { editor, settle, cleanup } = editCars()
+      editor.items[0].outstanding_balance = 900
+      editor.items[0].status = 'fully_owned'
+      settle()
+      editor.items[0].status = 'financed'
+      settle()
+      expect(appStore.profile.tangible_assets?.[0]).toMatchObject({
+        outstanding_balance: 900,
+        installment_amount: 300,
+        remaining_term: 3,
+      })
+      cleanup()
+    })
   })
 
   describe('with edited loans', () => {

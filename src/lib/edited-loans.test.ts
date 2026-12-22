@@ -69,6 +69,30 @@ describe('withEditedLoansSettled', () => {
     ).toEqual([1500, 41.67, 3])
   })
 
+  it.each([
+    ['monthly', '2025-04-01', 12, 1500, 750],
+    ['weekly', '2025-02-25', 52, 1500, 375],
+  ] as const)(
+    'spreads a %s loan over the whole installments left',
+    (installment_frequency, recorded, periods, balance, installment) => {
+      const stored: ProfileLiability = {
+        ...loan,
+        installment_frequency,
+        outstanding_balance: periods * 100,
+        installment_amount: 100,
+        remaining_term: 1,
+      }
+      const next = { ...stored, outstanding_balance: balance }
+      const { profile: saved } = withEditedLoansSettled(
+        profile(stored, recorded),
+        { ...profile(stored, recorded), liabilities: [next] },
+        TODAY,
+        { l: 'term' },
+      )
+      expect(saved.liabilities?.[0].installment_amount).toBe(installment)
+    },
+  )
+
   it('derives the term from a typed installment and the balance today', () => {
     expect(settle({ installment_amount: 750, remaining_term: 2.67 }, 'amount').saved).toEqual([
       1500, 750, 2,

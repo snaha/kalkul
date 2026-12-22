@@ -15,6 +15,7 @@
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
+  import { settleLoansOfOwnedAssets } from '$lib/edited-loans'
   import { createListEditor } from '$lib/list-editor.svelte'
   import { loanAnchors, rederiveLoanPair } from '$lib/loan-pair'
   import type { ProfileTangibleAsset } from '$lib/schemas'
@@ -89,7 +90,11 @@
     // list: re-deriving it here unchecked the box (and dropped the step from
     // the flow) the moment a seeded card was collapsed without a value.
     onChange: (listener) => appStore.onDataChange(listener),
-    persist: (data, ui) => appStore.updateProfile({ tangible_assets: data }, loanAnchors(ui)),
+    persist: (data, ui) => {
+      const before = appStore.profile.toJSON()
+      appStore.updateProfile({ tangible_assets: data }, loanAnchors(ui))
+      settleLoansOfOwnedAssets(before, ui, new Date())
+    },
   })
   onDestroy(editor.flushSave)
 

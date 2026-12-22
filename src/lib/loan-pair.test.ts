@@ -36,6 +36,31 @@ describe('rederiveLoanPair', () => {
     expect(l.remaining_term).toBe(20)
   })
 
+  it('reads a term rounded to two decimals as the whole installments it stands for', () => {
+    const l: LoanPairFields = {
+      ...loan,
+      outstanding_balance: 1500,
+      annual_rate: 0,
+      remaining_term: 0.17,
+    }
+    rederiveLoanPair(l, 'term')
+    expect(l.installment_amount).toBe(750)
+    expect(l.remaining_term).toBe(0.17)
+  })
+
+  it('keeps a term that ends between two installments', () => {
+    const l: LoanPairFields = {
+      ...loan,
+      outstanding_balance: 1500,
+      annual_rate: 0,
+      installment_frequency: 'yearly',
+      remaining_term: 18,
+      remaining_term_unit: 'months',
+    }
+    rederiveLoanPair(l, 'term')
+    expect(l.installment_amount).toBe(1000)
+  })
+
   it('compounds the way the loan says it does', () => {
     const yearly: LoanPairFields = {
       ...loan,

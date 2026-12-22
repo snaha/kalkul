@@ -1,6 +1,7 @@
 import { getCurrentProfile } from '$lib/current-values'
 import { type LoanPairAnchor, type LoanPairFields, rederiveLoanPair } from '$lib/loan-pair'
 import type { Profile, ProfileLiability } from '$lib/schemas'
+import { type TangibleAssetUI, toStoredTangibleAsset } from '$lib/tangible-asset-form'
 
 /** The loan fields a liability and a financed asset share; an owned asset has none. */
 type LoanTerms = Partial<
@@ -121,5 +122,32 @@ export function withEditedLoansSettled(
       ),
     },
     loanIds,
+  }
+}
+
+/**
+ * Brings the loan a form still holds for an asset switched to fully owned to
+ * how it stands today. The save drops that loan from storage; the form shows
+ * it again when the asset is switched back. `stored` is the profile before the
+ * save. Writes in place.
+ */
+export function settleLoansOfOwnedAssets(
+  stored: Profile,
+  assets: TangibleAssetUI[],
+  today: Date,
+): void {
+  const current = getCurrentProfile(stored, today)
+  for (const asset of assets) {
+    if (asset.status === 'financed') continue
+    const before = stored.tangible_assets?.find((item) => item.id === asset.id)
+    const now = current.tangible_assets?.find((item) => item.id === asset.id)
+    if (!before || !now || before.status !== 'financed') continue
+    const held = toStoredTangibleAsset({ ...asset, status: 'financed' }, before)
+    const settled =
+      settleLoan(before, held, now, asset.derivedFrom) ??
+      (termsKey(held) === termsKey(before) ? now : held)
+    asset.outstanding_balance = settled.outstanding_balance || undefined
+    asset.installment_amount = settled.installment_amount || undefined
+    asset.remaining_term = settled.remaining_term || undefined
   }
 }
