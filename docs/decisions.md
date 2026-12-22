@@ -56,6 +56,36 @@ nothing once it is stored as a date. So was storing "Now" as a date and
 keeping `now` for items copied from financial data, which left two meanings
 for one value.
 
+## 2026-12-18 A change to a loan is a pay-off and a new loan
+
+**Context.** Loans change over their life: a mortgage fixed at 5% for three
+years moves to 3%, 20% of what is owed is repaid after five years, the
+installment is raised or lowered, a 20-year mortgage is refinanced to 30. A
+loan in Kalkul has one rate, one installment and one term. A list of dated
+changes on the loan (a new rate, an extra repayment, a new installment), and
+Extend and Refinance actions, had been drafted and built for a projection
+(#534 and an earlier draft of this record; neither merged). The team went
+through the cases on a mortgage and a two-year term loan and chose not to add
+them.
+
+**Decision.** A loan has no dated changes and no workflow for changing it.
+A new rate, an extra repayment, a new installment and a refinancing are all
+modelled the same way: the old loan is paid off in a month, and a new loan is
+taken out that month for what is still owed, on the new conditions. An extra
+repayment is a new loan smaller than what was owed. Extending a loan with
+nothing else changed is editing its term. The loan behind a financed asset
+gets a Pay-off date for this, as a liability has, and the asset is kept when
+it is paid off. How a fee for extending or refinancing is entered is not
+decided; a one-time expense stands for it.
+
+**Why.** Scope. For the MVP the team wanted these cases covered without a
+workflow of its own for each, and one model covers all of them: a rate
+change, an extra repayment, a new installment and a refinancing on new terms
+are each a loan paid off and a loan taken out.
+
+**Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
+new entry that names this one.
+
 ## 2026-12-18 The dashboard says "Missing funds" when cash cannot cover what was paid
 
 **Context.** The dashboard carries the balances forward from the last record

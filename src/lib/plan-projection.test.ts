@@ -6168,6 +6168,233 @@ describe('the cost basis of an investment (average cost, #495)', () => {
   })
 })
 
+describe("a planned pay-off of a financed asset's loan", () => {
+  // A house worth 100,000 with 50,000 owed at 0%, repaid at 500 a month.
+  const house: ProfileTangibleAsset = {
+    id: 'house',
+    name: 'House',
+    value: 100_000,
+    status: 'financed',
+    outstanding_balance: 50_000,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 500,
+    remaining_term: 100,
+    remaining_term_unit: 'months',
+  }
+  const plan = makePlan({ start_date: '2025-01-01', end_date: '2028-01-01' })
+  const paidOff: ProfileTangibleAsset = {
+    ...house,
+    pay_off: 'at_specific_date',
+    pay_off_year: 2026,
+    pay_off_month: 6,
+  }
+
+  it('settles what is owed from cash in its month and keeps the asset', () => {
+    // 17 installments to May 2026 leave 41,500; June pays its 500 and the
+    // remaining 41,000.
+    const profile = makeProfile({ cash_amount: 60_000, tangible_assets: [house] })
+    const run = projectPlan(planFrom(profile, { ...plan, tangible_assets: [paidOff] }), profile)
+    expect(run.error).toBeUndefined()
+    expect(run.years.map((y) => Math.round(y.liabilities))).toEqual([44_000, 0, 0, 0])
+    expect(run.years.map((y) => Math.round(y.cash))).toEqual([54_000, 10_000, 10_000, 10_000])
+    expect(run.years.map((y) => Math.round(y.tangibleAssets))).toEqual([
+      100_000, 100_000, 100_000, 100_000,
+    ])
+    expect(Math.round(run.years[1].installmentsByItem[0].value)).toBe(44_000)
+  })
+
+  it('stops there when cash cannot cover it, naming the asset', () => {
+    const profile = makeProfile({ cash_amount: 20_000, tangible_assets: [house] })
+    const run = projectPlan(planFrom(profile, { ...plan, tangible_assets: [paidOff] }), profile)
+    expect(run.error).toEqual({
+      year: 2026,
+      month: 6,
+      sourceId: 'cash',
+      item: { id: 'tangible-asset-financing-house', name: 'House', assetId: 'house' },
+    })
+  })
+
+  it('settles in the first month when dated before the plan starts', () => {
+    const profile = makeProfile({ cash_amount: 60_000, tangible_assets: [house] })
+    const early: ProfileTangibleAsset = { ...paidOff, pay_off_year: 2024, pay_off_month: 6 }
+    const run = projectPlan(planFrom(profile, { ...plan, tangible_assets: [early] }), profile)
+    expect(run.years.map((y) => Math.round(y.liabilities))).toEqual([0, 0, 0, 0])
+    expect(Math.round(run.years[0].cash)).toBe(10_000)
+  })
+
+  it('yields to an earlier sale, which settles the loan from the proceeds', () => {
+    const profile = makeProfile({ tangible_assets: [house] })
+    const sold: ProfileTangibleAsset = {
+      ...paidOff,
+      sale: 'at_specific_date',
+      sale_year: 2025,
+      sale_month: 12,
+    }
+    const run = projectPlan(
+      planFrom(profile, {
+        ...plan,
+        cash_amount: 6000,
+        tangible_assets: [sold],
+      }),
+      profile,
+    )
+    expect(run.error).toBeUndefined()
+    // 12 installments, then 100,000 in and 44,000 out.
+    expect(Math.round(run.years[0].cash)).toBe(56_000)
+  })
+
+  it('yields to a sale in the same month too', () => {
+    const profile = makeProfile({ tangible_assets: [house] })
+    const sold: ProfileTangibleAsset = {
+      ...paidOff,
+      sale: 'at_specific_date',
+      sale_year: 2026,
+      sale_month: 6,
+    }
+    const run = projectPlan(
+      planFrom(profile, { ...plan, cash_amount: 9000, tangible_assets: [sold] }),
+      profile,
+    )
+    expect(run.error).toBeUndefined()
+    // 18 installments out of 9,000, then 100,000 in and 41,000 out.
+    expect(run.years.map((y) => Math.round(y.cash))).toEqual([3000, 59_000, 59_000, 59_000])
+    expect(run.years.map((y) => Math.round(y.liabilities))).toEqual([44_000, 0, 0, 0])
+  })
+
+  it('settles in the purchase month when dated before a planned purchase', () => {
+    const profile = makeProfile({ cash_amount: 200_000 })
+    const bought: ProfileTangibleAsset = {
+      ...paidOff,
+      id: 'cabin',
+      name: 'Cabin',
+      purchase: 'at_specific_date',
+      purchase_year: 2027,
+      purchase_month: 3,
+    }
+    const run = projectPlan(planFrom(profile, { ...plan, tangible_assets: [bought] }), profile)
+    expect(run.error).toBeUndefined()
+    // March 2027: 50,000 down and the 50,000 borrowed paid straight back.
+    expect(run.years.map((y) => Math.round(y.liabilities))).toEqual([0, 0, 0, 0])
+    expect(run.years.map((y) => Math.round(y.cash))).toEqual([200_000, 200_000, 100_000, 100_000])
+  })
+
+  it('pays the interest of every month up to the pay-off', () => {
+    // 12% simple on 50,000 is 500 a month, so the 500 installments leave
+    // 50,000 owed. A pay-off in March 2025 pays three installments and it.
+    const profile = makeProfile({ cash_amount: 60_000, tangible_assets: [house] })
+    const withInterest: ProfileTangibleAsset = {
+      ...paidOff,
+      annual_rate: 12,
+      interest_type: 'simple',
+      pay_off_year: 2025,
+      pay_off_month: 3,
+    }
+    const run = projectPlan(
+      planFrom(profile, { ...plan, tangible_assets: [withInterest] }),
+      profile,
+    )
+    expect(run.error).toBeUndefined()
+    expect(Math.round(run.years[0].cash)).toBe(8500)
+    expect(Math.round(run.years[0].liabilities)).toBe(0)
+  })
+
+  it('charges the interest of the months since the last installment', () => {
+    // 50,000 at 12% simple, 6,000 each December: paid off in November it
+    // costs the 50,000 and eleven months of 500.
+    const yearly: ProfileTangibleAsset = {
+      ...house,
+      installment_frequency: 'yearly',
+      installment_amount: 6000,
+      remaining_term: 30,
+      remaining_term_unit: 'years',
+      annual_rate: 12,
+      interest_type: 'simple',
+    }
+    const profile = makeProfile({ cash_amount: 100_000, tangible_assets: [yearly] })
+    const cashAfter = (month: number) =>
+      Math.round(
+        projectPlan(
+          planFrom(profile, {
+            ...plan,
+            tangible_assets: [
+              { ...yearly, pay_off: 'at_specific_date', pay_off_year: 2025, pay_off_month: month },
+            ],
+          }),
+          profile,
+        ).years[0].cash,
+      )
+    expect(cashAfter(11)).toBe(44_500)
+    expect(cashAfter(12)).toBe(44_000)
+  })
+
+  it('refinances a mortgage: paid off and borrowed again in one month, cash unchanged', () => {
+    // January 2026: 43,500 is owed after thirteen installments. A new loan of
+    // 43,500 at 400 a month pays it off, so the pay-off needs no cash.
+    const refinanced: ProfileTangibleAsset = { ...paidOff, pay_off_month: 1 }
+    const newLoan: ProfileLiability = {
+      id: 'new',
+      name: 'New mortgage',
+      outstanding_balance: 43_500,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 400,
+      remaining_term: 20,
+      start: 'at_specific_date',
+      start_year: 2026,
+      start_month: 1,
+    }
+    const profile = makeProfile({
+      cash_amount: 400,
+      tangible_assets: [house],
+      incomes: [
+        {
+          id: 'pay',
+          name: 'Salary',
+          amount: 500,
+          schedule: 'recurring',
+          frequency: 'monthly',
+          start: 'immediately',
+          end: 'never',
+          change_over_time: 'none',
+        },
+      ],
+    })
+    const run = projectPlan(
+      planFrom(profile, { ...plan, tangible_assets: [refinanced], liabilities: [newLoan] }),
+      profile,
+    )
+    expect(run.error).toBeUndefined()
+    // 2025: income pays the installments. January 2026: 500 of income and
+    // 43,500 borrowed in; the old loan's 500 and its 43,500, and the new
+    // loan's first 400, out. Every month after it keeps 100.
+    expect(run.years.map((y) => Math.round(y.cash))).toEqual([400, 1100, 2300, 3500])
+    expect(run.years.map((y) => Math.round(y.liabilities))).toEqual([
+      44_000, 38_700, 33_900, 29_100,
+    ])
+
+    // An extra repayment of 10,000: the new loan is 33,500 and cash pays the rest.
+    const smaller = { ...newLoan, outstanding_balance: 33_500 }
+    const repaid = projectPlan(
+      planFrom(
+        { ...profile, cash_amount: 10_400 },
+        { ...plan, tangible_assets: [refinanced], liabilities: [smaller] },
+      ),
+      profile,
+    )
+    expect(repaid.error).toBeUndefined()
+    expect(repaid.years.map((y) => Math.round(y.cash))).toEqual([10_400, 1100, 2300, 3500])
+    expect(Math.round(repaid.years[1].liabilities)).toBe(28_700)
+
+    // Without that cash the plan stops at the pay-off.
+    const short = projectPlan(
+      planFrom(profile, { ...plan, tangible_assets: [refinanced], liabilities: [smaller] }),
+      profile,
+    )
+    expect(short.error).toMatchObject({ year: 2026, month: 1, sourceId: 'cash' })
+  })
+})
+
 describe('"Now" in a plan that has started', () => {
   // docs/product/projections.md, worked example 27: "Now" picked in June 2027
   // is stored as June 2027.

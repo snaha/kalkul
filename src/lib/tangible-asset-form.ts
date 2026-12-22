@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 
+import { payOffBeforeStart, payOffWithinPlan } from '$lib/liability-form'
 import { type PlanRange, timingWithinPlan } from '$lib/plan-range'
 import {
   type CashFlowEnd,
@@ -7,6 +8,7 @@ import {
   type CompoundingFrequency,
   type Frequency,
   type InterestType,
+  type LiabilityPayOff,
   type ProfileTangibleAsset,
   type RemainingTermUnit,
   type TangibleAssetStatus,
@@ -113,6 +115,50 @@ export function storedPurchase(
     purchase_month: f.purchase === 'at_specific_date' ? f.purchase_month : undefined,
     purchase_age: f.purchase === 'when_age_is' ? f.purchase_age : undefined,
   }
+}
+
+type LoanPayOffTiming = PurchaseTiming & {
+  pay_off: LiabilityPayOff
+  pay_off_year: number | undefined
+  pay_off_month: number | undefined
+}
+
+/**
+ * Whether the pay-off of a financed asset's loan falls before the month the
+ * asset is bought in. False for an imported asset, which has no purchase.
+ */
+export function loanPayOffBeforePurchase(
+  range: PlanRange,
+  f: LoanPayOffTiming,
+  imported: boolean,
+): boolean {
+  return payOffBeforeStart(
+    range,
+    {
+      start: f.purchase,
+      start_year: f.purchase_year,
+      start_month: f.purchase_month,
+      start_age: f.purchase_age,
+      pay_off: f.pay_off,
+      pay_off_year: f.pay_off_year,
+      pay_off_month: f.pay_off_month,
+    },
+    imported,
+  )
+}
+
+/**
+ * Whether a planned pay-off of a financed asset's loan has its year and month,
+ * and falls neither before the plan nor before the purchase.
+ */
+export function loanPayOffValid(range: PlanRange, f: LoanPayOffTiming, imported: boolean): boolean {
+  if (f.pay_off !== 'at_specific_date') return true
+  return (
+    f.pay_off_year !== undefined &&
+    f.pay_off_month !== undefined &&
+    payOffWithinPlan(range, f) &&
+    !loanPayOffBeforePurchase(range, f, imported)
+  )
 }
 
 /** Editable shape of a tangible asset on the financial-data card. */

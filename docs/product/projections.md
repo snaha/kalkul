@@ -14,17 +14,18 @@ The dependency is one-way: projections read financial data, they never write it.
 
 ## Vocabulary
 
-| Term in this doc   | UI label                     | Code                                                            |
-| ------------------ | ---------------------------- | --------------------------------------------------------------- |
-| Financial data     | Financial data, Quick update | `Profile`, written through `updateProfile`                      |
-| Projection         | Projection, plan             | `Portfolio`                                                     |
-| Base               | not shown                    | `Portfolio.base`, the financial data the plan was created from  |
-| Outdated           | "Financial data has changed" | `isPlanOutdated`                                                |
-| Current projection | Current projection           | `buildCurrentProjectionPlan`, built fresh on every read         |
-| Down payment       | Down payment                 | `down_payment` on a tangible asset added in a projection        |
-| Imported           | "Local override"             | an item whose id is in its list in `base`, `isImportedPlanItem` |
-| Birth month        | Date of birth, in Settings   | `Profile.birth_date`, a month and a year                        |
-| Cost basis         | not shown                    | `costBasisNominal` in the projection run, `costBasisByItem`     |
+| Term in this doc   | UI label                     | Code                                                                                          |
+| ------------------ | ---------------------------- | --------------------------------------------------------------------------------------------- |
+| Financial data     | Financial data, Quick update | `Profile`, written through `updateProfile`                                                    |
+| Projection         | Projection, plan             | `Portfolio`                                                                                   |
+| Base               | not shown                    | `Portfolio.base`, the financial data the plan was created from                                |
+| Outdated           | "Financial data has changed" | `isPlanOutdated`                                                                              |
+| Current projection | Current projection           | `buildCurrentProjectionPlan`, built fresh on every read                                       |
+| Down payment       | Down payment                 | `down_payment` on a tangible asset added in a projection                                      |
+| Pay-off            | Pay-off                      | `pay_off`, `pay_off_year`, `pay_off_month` on a liability or a financed asset in a projection |
+| Imported           | "Local override"             | an item whose id is in its list in `base`, `isImportedPlanItem`                               |
+| Birth month        | Date of birth, in Settings   | `Profile.birth_date`, a month and a year                                                      |
+| Cost basis         | not shown                    | `costBasisNominal` in the projection run, `costBasisByItem`                                   |
 
 ## Rules
 
@@ -90,6 +91,9 @@ pay-off at term, no exit or sale date, and never one-time. `profileSchema`
 rejects anything else, so a new projection always starts every financial-data
 item at the plan's start with no end.
 
+A pay-off of a financed asset's loan is planned as well, and is rejected in
+financial data like a liability's.
+
 Stored data from before this rule is repaired on load: every plan first takes
 its copy of the items it included, timing intact, and only then is the profile
 stripped. An item that is running on the repair date is set to running; one
@@ -108,6 +112,35 @@ Existing debt has no start. It is owed from the projection's first month, its
 dialog offers no Start, and a start stored on the plan's copy of it is not
 read. Saving the dialog drops such a start (`storedLiabilityStart` in
 `src/lib/liability-form.ts`).
+
+### A change to a loan is a pay-off and a new loan
+
+A loan has one rate, one installment and one term. Nothing changes them from a
+date, and no dialog walks through a change. What a lender calls a new fixation,
+an extra repayment, a new installment or a refinancing is modelled the way the
+lender books it: the old loan is paid off and a new one is taken out.
+
+- The old loan gets a Pay-off date. A liability has one in "Pay-off &
+  interest"; the loan behind a financed asset has one in "Financing details",
+  and the asset is kept.
+- A new liability is added with a Start in the same month, for what is owed
+  after that month's installment, at the new rate, installment and term.
+- In that month the new loan's balance is paid into cash before the old loan
+  is paid off, so a plan needs no cash for the change itself. The month still
+  pays the old loan's last installment, and the new loan's first when it is
+  paid monthly or weekly.
+- An extra repayment is a new loan smaller than what is owed: cash pays the
+  difference.
+- A longer term with nothing else changed is not a new loan: the term is
+  edited.
+- A pay-off of a financed asset's loan settles it from cash in its month,
+  after that month's installment. Dated before the loan's first month, which
+  only an MCP tool can write, it settles in that first month. A sale in that
+  month or before it settles the loan from the proceeds instead.
+  The asset's value, property tax and sale are untouched.
+- A pay-off counts as that year's installment: it is listed under Liability
+  installments and can be what the projection stops at (see "The projection
+  stops at its first error"). The new loan's balance is not income.
 
 ### The liabilities breakdown lists every loan
 
@@ -276,6 +309,11 @@ transfer, a value for a tangible asset, and a balance owed for a liability or a 
 financed asset also needs a term or an installment, since a loan with neither is never repaid; one
 added in the plan whose down payment covers the whole price says so beside the down payment. An
 investment may be saved empty, to be fed by transfers, and cash may be 0.
+
+Financing details of a financed asset ends with a Pay-off row, imported or not, like the
+liability's: "Auto — at term" or "On specific date" with a year and a month. A pay-off dated
+before the projection's start month, or before the purchase month of an asset added in the
+plan, cannot be saved.
 
 Balances and values are as of the projection's start. A field that is not
 shown keeps whatever the item stores, except the Start of an imported
@@ -519,7 +557,8 @@ source.
     loan (for the loan behind a financed asset, the asset), the taxed asset
     or the expense.
 - Everything a loan takes out of cash counts as its installment here: a
-  scheduled installment, a planned pay-off, and the last scheduled payment,
+  scheduled installment, a planned pay-off (of a liability, or of the loan
+  behind an asset that is kept), and the last scheduled payment,
   which settles whatever is still owed. A loan is therefore never paid down
   with money the plan did not have: in the last year shown it still owes what
   it owed. The settlement of a loan by the sale of its asset is not an error
@@ -581,8 +620,8 @@ source.
   months after its last installment owes half a period's interest, compounded
   on a compound loan and as a share of it on any other. A loan with no
   interest type is compound when it has a compounding frequency and simple
-  when it has none. The same holds when the sale of a financed asset settles its
-  loan.
+  when it has none. The same holds when a pay-off or the
+  sale of a financed asset settles its loan.
 - A term that is not a whole number of periods ends in the month it runs out,
   which settles what is left with the interest of the part period, as a
   pay-off would. A pay-off after that month finds nothing owed.
@@ -956,6 +995,23 @@ rather than papering over it.
     December three installments have fallen due: the loan reads 97,000, and
     cash has no figure. The Cash row and the alert read "Missing funds", and
     net worth counts cash as 0.
+36. **A mortgage paid off, the house kept.** A house worth 100,000 with 50,000
+    owed at 0%, repaid at 500 a month, in a plan from January 2025 with
+    60,000 of cash. A pay-off in June 2026 pays that month's 500 and the
+    41,000 left: the loan reads 44,000 at the end of 2025 and 0 from 2026,
+    cash 54,000 and then 10,000, and the house stays at 100,000. 2026 lists
+    44,000 under Liability installments. With 20,000 of cash it stops: "Cash
+    can't cover House in Jun 2026". Sold in December 2025, the house settles
+    the loan from the proceeds and the pay-off never comes.
+37. **Refinancing.** The mortgage of example 36 gets a new installment in
+    January 2026: its pay-off is set to January 2026, and a liability of
+    43,500 at 400 a month is added with a start of January 2026. The plan
+    holds 400 of cash and a salary of 500 a month. January 2026 receives the
+    500 and the 43,500, pays the old loan's 500 and its remaining 43,500,
+    and the new loan's first 400, leaving nothing. Cash ends 2026 at 1,100
+    and the debt at 38,700. A new rate, or a longer term on new conditions,
+    is the same two edits; an extra repayment of 10,000 is a new loan of
+    33,500, with cash paying the other 10,000.
 
 ## Open questions
 
@@ -1045,6 +1101,22 @@ rather than papering over it.
   its chart's last point counts cash as 0 without saying so. Whether History
   shows the Missing funds alert is not decided.
 - The Missing funds alert and Cash row on the dashboard have no Figma frame.
+- A change to a loan as a pay-off and a new loan was decided on 2026-12-18 for
+  the MVP and may be revoked later (`docs/decisions.md`).
+- A fee for extending or refinancing a loan (1% of a refinanced mortgage,
+  say) has no field. A one-time expense in the month of the change stands for
+  it. Whether a loan gets a fee of its own is not decided.
+- A pay-off, and so every refinancing, is listed under Liability installments
+  in the year's cash flow, while the new loan's balance is not listed as
+  income. FI % does not count a pay-off as an outflow
+  (`financial-independence.md`), but it still moves in that year: the cash
+  that paid it is gone and the loan's installments no longer count.
+- The new loan of a refinanced mortgage is a liability, not the asset's loan.
+  It comes off the investable net worth and its installments are not FI
+  outflows, where the mortgage's were the reverse, so FI % moves in the year
+  of the refinancing; and a later sale of the asset does not settle it.
+  Whether a new loan can stay secured by the asset is not decided.
+- The Pay-off row of a financed asset has no Figma frame.
 
 ## Where this lives in the code
 
@@ -1098,6 +1170,9 @@ rather than papering over it.
 - `simulateLiability` in `src/lib/plan-projection.ts` runs a loan from its
   start month to its pay-off month; `liabilityTimingValid` in
   `src/lib/liability-form.ts` is what the plan's liability dialog accepts.
+- A financed asset's pay-off is read where `financedLoans` is built in
+  `runPlanProjection`. Its row is in
+  `src/lib/components/tangible-asset-fields.svelte`.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.

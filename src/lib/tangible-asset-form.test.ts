@@ -5,6 +5,8 @@ import {
   type TangibleAssetTiming,
   type TangibleAssetUI,
   financedAmount,
+  loanPayOffBeforePurchase,
+  loanPayOffValid,
   seededDownPayment,
   storedPurchase,
   tangibleAssetComplete,
@@ -196,5 +198,51 @@ describe('an imported asset has no purchase', () => {
       purchase_age: 50,
     })
     expect(storedPurchase(timing(), false)).toEqual({})
+  })
+})
+
+describe("the pay-off of a financed asset's loan", () => {
+  const range = planRangeOf(
+    { start_date: '2026-09-01', end_date: '2040-01-01' },
+    new Date(1980, 2, 15),
+  )
+  const loan = (overrides: Partial<Parameters<typeof loanPayOffValid>[1]> = {}) => ({
+    purchase: 'at_specific_date' as const,
+    purchase_year: 2028,
+    purchase_month: 6,
+    purchase_age: undefined,
+    pay_off: 'at_specific_date' as const,
+    pay_off_year: 2028,
+    pay_off_month: 6,
+    ...overrides,
+  })
+
+  it('may fall in the purchase month, not before it', () => {
+    expect(loanPayOffValid(range, loan(), false)).toBe(true)
+    const early = loan({ pay_off_month: 5 })
+    expect(loanPayOffBeforePurchase(range, early, false)).toBe(true)
+    expect(loanPayOffValid(range, early, false)).toBe(false)
+  })
+
+  it('is checked against the birthday month of a purchase age', () => {
+    // 50 in March 2030.
+    const at50 = { purchase: 'when_age_is' as const, purchase_age: 50, pay_off_year: 2030 }
+    expect(loanPayOffValid(range, loan({ ...at50, pay_off_month: 3 }), false)).toBe(true)
+    expect(loanPayOffValid(range, loan({ ...at50, pay_off_month: 2 }), false)).toBe(false)
+  })
+
+  it('ignores a purchase left on an imported asset', () => {
+    expect(loanPayOffValid(range, loan({ pay_off_month: 5 }), true)).toBe(true)
+  })
+
+  it('needs its year and month, in or after the first month of the plan', () => {
+    expect(loanPayOffValid(range, loan({ pay_off_month: undefined }), false)).toBe(false)
+    const before = loan({ purchase: 'immediately', pay_off_year: 2026, pay_off_month: 8 })
+    expect(loanPayOffValid(range, before, false)).toBe(false)
+    expect(loanPayOffValid(range, { ...before, pay_off_month: 9 }, false)).toBe(true)
+  })
+
+  it('needs no date at term', () => {
+    expect(loanPayOffValid(range, loan({ pay_off: 'at_term', pay_off_month: 1 }), false)).toBe(true)
   })
 })

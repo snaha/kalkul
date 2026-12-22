@@ -17,6 +17,7 @@
     FeeType,
     Frequency,
     InterestType,
+    LiabilityPayOff,
     ProfileInvestment,
     ProfileTangibleAsset,
     RemainingTermUnit,
@@ -26,6 +27,7 @@
   import { appStore } from '$lib/stores/app.svelte'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
   import {
+    loanPayOffValid,
     seededDownPayment,
     storedPurchase,
     tangibleAssetComplete,
@@ -115,6 +117,11 @@
     // must not switch the loan to another cadence.
     interest_type: InterestType
     compounding_frequency: CompoundingFrequency | undefined
+    // Financed tangible asset: a planned pay-off of the loan while the asset
+    // is kept.
+    pay_off: LiabilityPayOff
+    pay_off_year: number | undefined
+    pay_off_month: number | undefined
   }
 
   let currencyLabel = $derived(appStore.profile.currencyOrDefault)
@@ -172,6 +179,9 @@
       remaining_term_unit: 'years',
       interest_type: 'compound',
       compounding_frequency: undefined,
+      pay_off: 'at_term',
+      pay_off_year: undefined,
+      pay_off_month: undefined,
     }
   }
 
@@ -213,6 +223,9 @@
       f.remaining_term_unit = a.remaining_term_unit ?? 'years'
       f.interest_type = a.interest_type ?? 'compound'
       f.compounding_frequency = a.compounding_frequency
+      f.pay_off = a.pay_off ?? 'at_term'
+      f.pay_off_year = a.pay_off_year
+      f.pay_off_month = a.pay_off_month
       f.purchase = a.purchase ?? 'immediately'
       f.purchase_year = a.purchase_year
       f.purchase_month = a.purchase_month
@@ -242,7 +255,12 @@
   )
   // An investment may open empty and be fed by transfers; a tangible asset
   // needs its value, and a financed one what is owed on it.
-  const canSave = $derived(timingWithin && (kind === 'investment' || tangibleAssetComplete(form)))
+  // A pay-off of the financing names its month, not before the plan or the
+  // purchase.
+  const payOffValid = $derived(form.status !== 'financed' || loanPayOffValid(range, form, imported))
+  const canSave = $derived(
+    timingWithin && (kind === 'investment' || (tangibleAssetComplete(form) && payOffValid)),
+  )
   // Re-seed form whenever the dialog opens.
   let wasOpen = false
   $effect(() => {
@@ -307,6 +325,10 @@
       interest_type:
         f.status === 'financed' && f.interest_type !== 'compound' ? f.interest_type : undefined,
       compounding_frequency: f.status === 'financed' ? f.compounding_frequency : undefined,
+      // 'at_term' is the engine default, so it collapses to undefined.
+      ...(f.status === 'financed' && f.pay_off === 'at_specific_date'
+        ? { pay_off: f.pay_off, pay_off_year: f.pay_off_year, pay_off_month: f.pay_off_month }
+        : { pay_off: undefined, pay_off_year: undefined, pay_off_month: undefined }),
     }
   }
 

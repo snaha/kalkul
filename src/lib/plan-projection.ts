@@ -656,6 +656,9 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
     remaining_term_unit: asset.remaining_term_unit,
     interest_type: asset.interest_type,
     compounding_frequency: asset.compounding_frequency,
+    pay_off: asset.pay_off,
+    pay_off_year: asset.pay_off_year,
+    pay_off_month: asset.pay_off_month,
   }
 }
 
@@ -1598,11 +1601,19 @@ function runPlanProjection(
     borrowedByMonth.set(firstAt, soFar.plus(new Decimal(liability.outstanding_balance)))
   }
   // A financed asset's loan only runs while the asset is owned: from the month
-  // it is bought, and its sale settles whatever is left.
+  // it is bought, and its sale settles whatever is left. A planned pay-off
+  // settles it from cash while the asset is kept, in its month or in the
+  // loan's first when dated before it; whichever of the two comes first ends
+  // the loan.
   const financedLoans = tangibleAssetLiabilities.map(({ asset, liability }) => {
     const window = assetWindows.get(asset.id) ?? emptyWindow
     const firstAt = Math.max(window.startsAt, planStartsAt)
-    const settleAt = Number.isFinite(window.exitsAt) ? window.exitsAt : undefined
+    const payOffAt =
+      liability.pay_off === 'at_specific_date' && liability.pay_off_year !== undefined
+        ? Math.max(monthIndex(liability.pay_off_year, liability.pay_off_month ?? 12), firstAt)
+        : Infinity
+    const endsAt = Math.min(window.exitsAt, payOffAt)
+    const settleAt = Number.isFinite(endsAt) ? endsAt : undefined
     return {
       assetId: asset.id,
       liability,
