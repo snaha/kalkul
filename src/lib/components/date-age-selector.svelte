@@ -4,6 +4,7 @@
   import SelectField, { type SelectFieldItem } from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Label } from '$lib/components/ui/label'
+  import { isNowStart, nowStart } from '$lib/now-start'
   import { type PlanRange, planYearOptions, timingWithinPlan } from '$lib/plan-range'
   import { type CashFlowEnd, type CashFlowStart, ageRangeEmpty } from '$lib/schemas'
   import { monthToOption, optionToMonth, yearItemsIncluding } from '$lib/utils'
@@ -86,13 +87,35 @@
       (mode === 'start' ? $_('page.setup.common.start') : $_('page.setup.common.end')),
   )
 
+  // "Now" is not stored: picking it stores the current month as a date, and a
+  // start dated in the current month shows as "Now" until another option is
+  // picked.
+  let pickedNow = $state<boolean | undefined>(undefined)
+  let shown = $derived<T | 'now'>(
+    mode === 'start' && (pickedNow ?? isNowStart(value, year, month, new Date())) ? 'now' : value,
+  )
+
+  function pick(v: T | 'now') {
+    if (v !== 'now') {
+      pickedNow = false
+      onValueChange(v)
+      return
+    }
+    pickedNow = true
+    const now = nowStart(new Date())
+    // 'at_specific_date' is a CashFlowStart member, the type of a start's T.
+    onValueChange(now.start as T)
+    onYearChange(now.year)
+    onMonthChange(now.month)
+  }
+
   // Option-aware description: shown next to the dropdown when the selected
   // option doesn't have its own input (i.e. not 'at_specific_date' or
   // 'when_age_is'). Callers can override via the `description` prop.
   let computedDescription = $derived.by(() => {
-    if (value === 'immediately') return $_('page.setup.common.immediatelyDescription')
-    if (value === 'now') return $_('page.setup.common.nowDescription')
-    if (value === 'never') return $_('page.setup.common.neverDescription')
+    if (shown === 'immediately') return $_('page.setup.common.immediatelyDescription')
+    if (shown === 'now') return $_('page.setup.common.nowDescription')
+    if (shown === 'never') return $_('page.setup.common.neverDescription')
     return ''
   })
   let effectiveDescription = $derived(description ?? computedDescription)
@@ -122,7 +145,7 @@
           { value: 'never', label: neverLabel ?? $_('page.setup.common.never') },
           { value: 'at_specific_date', label: $_('page.setup.common.atSpecificDate') },
           whenAgeIsItem,
-        ]) as SelectFieldItem<T>[],
+        ]) as SelectFieldItem<T | 'now'>[],
   )
   // `value` is a CashFlowStart/CashFlowEnd member for the mode (see modeItems).
   let outsidePlan = $derived(
@@ -143,14 +166,14 @@
     <Label for="{uid}-mode">{label}</Label>
     <SelectField
       id="{uid}-mode"
-      {value}
+      value={shown}
       items={modeItems}
       onValueChange={(v) => {
-        if (v) onValueChange(v)
+        if (v) pick(v)
       }}
     />
   </div>
-  {#if value === 'at_specific_date'}
+  {#if shown === 'at_specific_date'}
     <div class="flex flex-1 items-center gap-2">
       <SelectField
         class="max-w-24"
@@ -172,7 +195,7 @@
         }}
       />
     </div>
-  {:else if value === 'when_age_is'}
+  {:else if shown === 'when_age_is'}
     <div class="flex flex-1 flex-col gap-2">
       <SuffixedInput
         value={age}

@@ -85,7 +85,7 @@ changes the shape of what was recorded, not what the user had, and leaving
 
 When something starts, ends, is bought, sold or paid off is a modelled change.
 It lives on the projection's copy of the item, never on the profile. A profile
-item is always already running: start `immediately` or `now`, end `never`,
+item is always already running: start `immediately`, end `never`,
 pay-off at term, no exit or sale date, and never one-time. `profileSchema`
 rejects anything else, so a new projection always starts every financial-data
 item at the plan's start with no end.
@@ -311,6 +311,22 @@ An asset an MCP tool wrote into a plan with a balance but no down payment
 opens at the price less the balance owed. Financial data does not store a
 down payment: `profileSchema` rejects it, and the MCP `update_profile` and
 `upsert_plan_item` descriptions say which copy carries which field.
+
+### "Now" is the month it is picked in
+
+A plan item starts "When projection starts" (`immediately`), on a date or at
+an age. "Now" in a Start or Purchase field is not stored: picking it stores
+the current month as a date, and the dialog shows a start dated in the
+current month as "Now" until another option is picked. From the next month
+on it shows the date. So a plan does not change by itself as months pass.
+
+The month then counts as any date does. A start before the plan's first month
+is part of what the plan opens with. From the first month on, the plan makes
+the change in that month: it buys an investment or asset with cash, takes on
+a loan or starts a flow. A new plan starts on the first of the next month, so
+"Now" picked while making it falls before its first month and the item is
+there from the start, as with "When projection starts". In a plan that has
+already started, "Now" is a purchase made this month.
 
 ### An age is reached in the birthday month
 
@@ -774,6 +790,13 @@ rather than papering over it.
     beside a loan with 24,000 owed, keeps two thirds of the liabilities
     segment.
 
+27. **"Now" in a plan that has started.** A plan from January 2027 holds
+    5,000 of cash. In June 2027 an investment of 1,000 at 0% is added with a
+    start of "Now", stored as June 2027: the plan buys it then, and 2027
+    ends with 4,000 of cash and 1,000 invested. Opened in 2028, it still
+    buys it in June 2027, and the dialog shows June 2027. With no cash the
+    plan stops: "Cash can't cover Investment 1 in Jun 2027".
+
 ## Open questions
 
 - The Figma frame for the right sidebar's Fees and taxes group also has an
@@ -793,6 +816,10 @@ rather than papering over it.
 - A recurring "Max" transfer sweeps on its frequency: a monthly or weekly
   one every month it runs, a yearly one once a year, in its first month that
   year. Which month a yearly payment falls in is part of #490.
+- An investment or asset added in a plan with a start of "When projection
+  starts" is held from the first month without being paid for, though one
+  added in a projection is bought there. Whether it is bought with cash in
+  the plan's first month is not decided.
 - A balance the plan opens with counts as paid in, so growth before the plan
   is never taxed. An optional "of which paid in" on the investment would fix
   that, but needs a Figma frame (#495).
@@ -845,7 +872,10 @@ rather than papering over it.
   `upsertPlanItem` writes a whole item (the MCP
   tool) and `removePlanItem` drops one. They are read off the `Portfolio`.
 - `profileSchema` and `repairStoredData` in `src/lib/schemas.ts` enforce and
-  repair the no-planned-timing rule.
+  repair the no-planned-timing rule; `repairStoredData` also turns a stored
+  `now` into `immediately`.
+- "Now" is `nowStart` and `isNowStart` (`src/lib/now-start.ts`), used by the
+  start selector `src/lib/components/date-age-selector.svelte`.
 - `activeMonthFraction` and `birthOf` in `src/lib/plan-projection.ts` place an
   age in its month; `ageRangeEmpty` in `src/lib/schemas.ts` rejects an empty
   range of ages and `timingWithinPlan` in `src/lib/plan-range.ts` an end
