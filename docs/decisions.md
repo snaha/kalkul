@@ -10,6 +10,30 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-18 Stored data the app cannot read is kept until the user decides
+
+**Context.** When the data in `kalkul-data` was not JSON or failed the
+schema, the app logged the error and opened empty, and its first save
+overwrote the only copy of the user's data (#99). Earlier drafts kept copies
+under extra storage keys, versioned the stored shape and salvaged valid
+records; that is more machinery than a pre-production app needs.
+
+**Decision.** The app keeps the unreadable text in memory and saves nothing
+while it holds it. A dialog that cannot be closed any other way offers two
+actions: download the text exactly as stored, or discard it, which deletes it
+from the browser and lets the app start over. Importing a backup, or another
+tab saving readable data, replaces it like any other data. When another tab
+saves text this one cannot read either, it holds that newer text instead, so
+the download and the discard act on what storage holds. Nothing is copied
+to another key and nothing is salvaged. A tab that already holds readable
+data ignores a save it cannot read and overwrites it with its own next save;
+that is left to data versioning (#14).
+
+**Why.** The user is the one who knows whether the data matters. Blocking
+saves is enough to make the loss impossible without a choice, and a download
+keeps the copy outside the browser, where storage limits and other tabs cannot
+reach it.
+
 ## 2026-12-18 A dialog saves fields that belong together as one group
 
 **Context.** A dialog applied the fields it changed one by one (2026-10-19).
