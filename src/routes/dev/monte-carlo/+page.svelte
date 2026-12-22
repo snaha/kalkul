@@ -32,8 +32,16 @@
 
   let planId = $state<string | undefined>(undefined)
   let runCount = $state(200)
+  let seed = $state<number | undefined>(undefined)
   let volatilityPercent = $state(15)
+  // A volatility of its own for an investment, by id; blank follows the one above.
+  let volatilityById = $state<Record<string, number | undefined>>({})
+  let correlation = $state(0.7)
   let inflationVolatilityPercent = $state(1)
+  let inflationPersistence = $state(0.5)
+  let spikeChancePercent = $state(0)
+  let spikeYears = $state(3)
+  let spikeRatePercent = $state(8)
 
   // Raw: a thousand runs of a year list each are replaced, never edited.
   let runs = $state.raw<SimulationRun[]>([])
@@ -64,20 +72,34 @@
   // run is a whole projection of the plan, tens of milliseconds of Decimal maths.
   let workers: Worker[] = []
 
+  // A cleared number input holds no number: undefined, or an empty string.
+  const isBlank = (value: unknown) => value === undefined || value === '' || Number.isNaN(value)
+
   function start(): void {
     if (!selected || planError) return
     stop()
     // Plain copies: a worker cannot be posted the stores' reactive proxies.
     const plan = $state.snapshot(selected.toJSON())
     const profile = $state.snapshot(appStore.profile.toJSON())
+    const own = Object.entries(volatilityById).flatMap(([id, value]) =>
+      isBlank(value) ? [] : [[id, Number(value)] as const],
+    )
     const params = {
+      seed: isBlank(seed) ? undefined : Math.round(Number(seed)),
       volatilityPercent: Number(volatilityPercent) || 0,
+      volatilityById: Object.fromEntries(own),
+      correlation: Number(correlation) || 0,
       inflationVolatilityPercent: Number(inflationVolatilityPercent) || 0,
+      inflationPersistence: Math.min(1, Math.max(0, Number(inflationPersistence) || 0)),
+      spikeChancePercent: Number(spikeChancePercent) || 0,
+      spikeYears: Number(spikeYears) || 1,
+      spikeRatePercent: Number(spikeRatePercent) || 0,
     }
     runs = []
     workerError = undefined
     target = Math.max(1, Math.round(Number(runCount) || 0))
     const count = Math.min(target, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))
+    let assigned = 0
     workers = Array.from({ length: count }, (_, i) => {
       const worker = new Worker(new URL('./simulation-worker.ts', import.meta.url), {
         type: 'module',
@@ -91,7 +113,12 @@
         stop()
       }
       const share = Math.floor(target / count) + (i < target % count ? 1 : 0)
-      const job: SimulationJob = { plan, profile, params: { ...params, runs: share } }
+      const job: SimulationJob = {
+        plan,
+        profile,
+        params: { ...params, runs: share, firstRun: assigned },
+      }
+      assigned += share
       worker.postMessage(job)
       return worker
     })
@@ -172,19 +199,17 @@
     <Button variant="outline" href={resolve(routes.DEV)}>Back to dev tools</Button>
   </div>
   <p class="text-sm text-muted-foreground">
-    Experimental. Each run projects the plan with a random return and a random inflation rate for
-    every year. The return is each investment's APY plus a normal draw with the return volatility
-    below, the same draw for all investments in a year. Inflation is the plan's rate plus its own
-    normal draw with the inflation volatility. Everything else in the plan stays as it is. A run
-    stops at the first thing the plan cannot pay for, as the plan does in the app: it counts as
-    failed, and the charts of a year show the runs that reached that year.
+    Experimental. Each run projects the plan with a random return for every investment and a random
+    inflation rate for every year; everything else in the plan stays as it is. A run stops at the
+    first thing the plan cannot pay for, as the plan does in the app: it counts as failed, and the
+    charts of a year show the runs that reached that year.
   </p>
 
   {#if plans.length === 0}
     <p>No plans yet. Create one in the app, or load a preset from the dev tools.</p>
   {:else}
-    <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-3">
-      <div class="flex flex-col gap-1">
+    <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-4">
+      <div class="flex flex-col gap-1 sm:col-span-2">
         <Label for="plan">Plan</Label>
         <SelectField
           id="plan"
@@ -198,19 +223,109 @@
         <Input id="runs" type="number" min="1" step="1" bind:value={runCount} />
       </div>
       <div class="flex flex-col gap-1">
-        <Label for="volatility">Return volatility (% points a year)</Label>
-        <Input id="volatility" type="number" min="0" step="any" bind:value={volatilityPercent} />
+        <Label for="seed">Seed (blank: new draws every time)</Label>
+        <Input id="seed" type="number" step="1" bind:value={seed} />
       </div>
-      <div class="flex flex-col gap-1">
-        <Label for="inflation-volatility">Inflation volatility (% points a year)</Label>
-        <Input
-          id="inflation-volatility"
-          type="number"
-          min="0"
-          step="any"
-          bind:value={inflationVolatilityPercent}
-        />
+    </div>
+
+    <div class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">Returns</h2>
+      <p class="text-sm text-muted-foreground">
+        An investment's growth in a year is lognormal around its own APY, which stays the median
+        year; the volatility is how wide it swings. Each year's move is part a market draw shared by
+        all investments and part the investment's own: the correlation sets the mix, from 0 (each on
+        its own) to 1 (all together).
+      </p>
+      <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-4">
+        <div class="flex flex-col gap-1">
+          <Label for="volatility">Volatility (% a year)</Label>
+          <Input id="volatility" type="number" min="0" step="any" bind:value={volatilityPercent} />
+        </div>
+        <div class="flex flex-col gap-1">
+          <Label for="correlation">Correlation (0 to 1)</Label>
+          <Input
+            id="correlation"
+            type="number"
+            min="0"
+            max="1"
+            step="0.05"
+            bind:value={correlation}
+          />
+        </div>
       </div>
+      {#if selected && selected.investments.length > 0}
+        <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-4">
+          {#each selected.investments as investment (investment.id)}
+            <div class="flex flex-col gap-1">
+              <Label for="volatility-{investment.id}" class="truncate">
+                {investment.name} ({appStore.formatNumber(investment.apy)}%)
+              </Label>
+              <Input
+                id="volatility-{investment.id}"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="{volatilityPercent} (the volatility above)"
+                bind:value={volatilityById[investment.id]}
+              />
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
+
+    <div class="flex flex-col gap-3">
+      <h2 class="text-xl font-bold">Inflation</h2>
+      <p class="text-sm text-muted-foreground">
+        Inflation hovers around a level, the plan's rate. Each year it gets a new shock of the size
+        of the volatility and keeps a share of last year's gap from the level (the persistence: 0
+        forgets it, near 1 lets a rise linger for years). A spike moves the level itself to the
+        spike rate for a few years, then it returns to the plan's rate.
+      </p>
+      <div class="grid grid-cols-1 items-end gap-4 sm:grid-cols-5">
+        <div class="flex flex-col gap-1">
+          <Label for="inflation-volatility">Volatility (% points a year)</Label>
+          <Input
+            id="inflation-volatility"
+            type="number"
+            min="0"
+            step="any"
+            bind:value={inflationVolatilityPercent}
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <Label for="inflation-persistence">Persistence (0 to 1)</Label>
+          <Input
+            id="inflation-persistence"
+            type="number"
+            min="0"
+            max="1"
+            step="0.05"
+            bind:value={inflationPersistence}
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <Label for="spike-chance">Spike chance (% a year)</Label>
+          <Input
+            id="spike-chance"
+            type="number"
+            min="0"
+            step="any"
+            bind:value={spikeChancePercent}
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <Label for="spike-years">Spike length (years)</Label>
+          <Input id="spike-years" type="number" min="1" step="any" bind:value={spikeYears} />
+        </div>
+        <div class="flex flex-col gap-1">
+          <Label for="spike-rate">Spike rate (% a year)</Label>
+          <Input id="spike-rate" type="number" step="any" bind:value={spikeRatePercent} />
+        </div>
+      </div>
+    </div>
+
+    <div>
       {#if running}
         <Button variant="outline" onclick={stop}>Stop ({runs.length} / {target})</Button>
       {:else}

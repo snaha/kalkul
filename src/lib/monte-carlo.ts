@@ -1,15 +1,50 @@
-import { projectPlan } from './plan-projection'
+import { projectPlan, yearOf } from './plan-projection'
 import type { Portfolio, Profile } from './schemas'
 
 // Experimental (the /dev/monte-carlo page): the plan projected many times, each
-// with randomly drawn yearly investment returns and inflation.
+// with randomly drawn yearly investment returns and inflation. Returns are
+// lognormal, with a volatility per investment and one shared market factor
+// behind their correlation; inflation is mean-reverting around a level that
+// spikes can move for a few years.
 
 export interface SimulationParams {
   runs: number
-  /** Standard deviation of an investment's yearly return, in percentage points. */
+  /**
+   * Makes the draws repeatable: run number n of a seed always gets the same
+   * ones, whatever the other parameters. Without it every run is new.
+   */
+  seed?: number
+  /** With a seed, the number of the first of these runs; 0 when left out. */
+  firstRun?: number
+  /**
+   * How much an investment's yearly growth swings: the standard deviation of
+   * its log growth, in percent. The growth is lognormal around the investment's
+   * own APY, which stays the median year.
+   */
   volatilityPercent: number
-  /** Standard deviation of the yearly inflation rate, in percentage points. */
+  /** A volatility of its own for an investment, by id, in place of `volatilityPercent`. */
+  volatilityById?: Record<string, number>
+  /**
+   * How much the investments move together, 0 to 1: the correlation between
+   * the yearly moves of any two. Each move is part a market draw shared by all
+   * and part the investment's own; at 1 they all get the same draw.
+   */
+  correlation: number
+  /** The size of a year's new inflation shock: its standard deviation, in percentage points. */
   inflationVolatilityPercent: number
+  /**
+   * How much of last year's gap between inflation and its level carries into
+   * this year, 0 to 1. At 0 every year is drawn afresh.
+   */
+  inflationPersistence: number
+  /**
+   * Inflation spikes: in a calm year one starts with this chance, lasts
+   * `spikeYears` on average and moves the level inflation hovers around from
+   * the plan's rate to `spikeRatePercent`. 0 for none.
+   */
+  spikeChancePercent: number
+  spikeYears: number
+  spikeRatePercent: number
 }
 
 export interface SimulationRun {
@@ -34,39 +69,101 @@ export interface SimulationRun {
 const normal = (rng: () => number) =>
   Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng())
 
-/** One normal draw per year, scaled by `volatility` and kept for the run. */
-function yearlyDraws(volatility: number, rng: () => number): (year: number) => number {
-  const draws = new Map<number, number>()
-  return (year) => {
-    let draw = draws.get(year)
-    if (draw === undefined) {
-      draw = volatility * normal(rng)
-      draws.set(year, draw)
-    }
-    return draw
+/** A small seeded generator (mulberry32) of numbers in [0, 1). */
+function seeded(seed: number): () => number {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
+}
+
+/** What one run draws for one year. */
+interface YearDraws {
+  /** The market's move, shared by every investment. */
+  market: number
+  /** Each investment's own move, by id. */
+  own: Map<string, number>
+  inflationShock: number
+  /** Decides whether an inflation spike starts or ends this year. */
+  spike: number
+}
+
+/**
+ * Everything a run draws, taken up front in a fixed order (every normal draw,
+ * year by year, then the spike draws), so a seeded run keeps its draws
+ * whatever the parameters make of them.
+ */
+function drawYears(plan: Portfolio, rng: () => number): Map<number, YearDraws> {
+  const draws = new Map<number, YearDraws>()
+  for (let year = yearOf(plan.start_date); year <= yearOf(plan.end_date); year++) {
+    draws.set(year, {
+      market: normal(rng),
+      inflationShock: normal(rng),
+      own: new Map(plan.investments.map((i) => [i.id, normal(rng)])),
+      spike: 0,
+    })
+  }
+  for (const year of draws.values()) year.spike = rng()
+  return draws
+}
+
+/** The inflation rate of each year of a run, as a fraction. */
+function inflationPath(
+  plan: Portfolio,
+  draws: Map<number, YearDraws>,
+  params: SimulationParams,
+): Map<number, number> {
+  const rates = new Map<number, number>()
+  let spiking = false
+  // How far inflation is from the level it hovers around.
+  let gap = 0
+  for (const [year, draw] of draws) {
+    spiking = spiking
+      ? draw.spike >= 1 / Math.max(1, params.spikeYears)
+      : draw.spike < params.spikeChancePercent / 100
+    const level = spiking ? params.spikeRatePercent / 100 : plan.inflation_rate
+    gap =
+      params.inflationPersistence * gap +
+      (params.inflationVolatilityPercent / 100) * draw.inflationShock
+    // Floored at -50% a year: the price level has to stay above zero.
+    rates.set(year, Math.max(-0.5, level + gap))
+  }
+  return rates
 }
 
 export function simulatePlan(
   plan: Portfolio,
   profile: Profile,
-  { runs, volatilityPercent, inflationVolatilityPercent }: SimulationParams,
-  rng: () => number = Math.random,
+  params: SimulationParams,
+  rng?: () => number,
 ): SimulationRun[] {
-  return Array.from({ length: runs }, () => {
-    // shortcut: one draw a year moves every investment by the same points (a
-    // market year, fully correlated), whatever the asset; upgrade to a
-    // volatility per investment when a savings account and a stock fund need
-    // telling apart.
-    const moveIn = yearlyDraws(volatilityPercent, rng)
-    // Its own draw, independent of the year's returns.
-    const inflationMoveIn = yearlyDraws(inflationVolatilityPercent, rng)
+  const shared = Math.sqrt(Math.min(1, Math.max(0, params.correlation)))
+  const apart = Math.sqrt(1 - shared * shared)
+  return Array.from({ length: params.runs }, (_, k) => {
+    const run = (params.firstRun ?? 0) + k
+    const draws = drawYears(
+      plan,
+      rng ??
+        (params.seed === undefined
+          ? Math.random
+          : seeded(Math.imul(params.seed, 0x9e3779b1) ^ Math.imul(run + 1, 0x85ebca6b))),
+    )
+    const inflation = inflationPath(plan, draws, params)
     // Stops at the first thing it cannot pay for, as the app does: what would
     // come after is not an outcome of the plan.
     const { years, error } = projectPlan(plan, profile, {
-      investmentApy: (investment, year) => investment.apy + moveIn(year),
-      // Floored at -50% a year: the price level has to stay above zero.
-      inflationRate: (year) => Math.max(-0.5, plan.inflation_rate + inflationMoveIn(year) / 100),
+      investmentApy: (investment, year) => {
+        const draw = draws.get(year)
+        if (!draw) return investment.apy
+        const move = shared * draw.market + apart * (draw.own.get(investment.id) ?? 0)
+        const volatility = params.volatilityById?.[investment.id] ?? params.volatilityPercent
+        return ((1 + investment.apy / 100) * Math.exp((volatility / 100) * move) - 1) * 100
+      },
+      inflationRate: (year) => inflation.get(year) ?? plan.inflation_rate,
     })
     return {
       netWorths: years.map((y) => y.netWorth),

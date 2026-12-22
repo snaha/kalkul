@@ -35,7 +35,28 @@ const zIsOne = () => {
   return () => (i++ % 2 === 0 ? 1 - Math.exp(-0.5) : 0)
 }
 
-const STILL = { runs: 1, volatilityPercent: 0, inflationVolatilityPercent: 0 }
+/** No randomness at all: every swing off, investments fully together. */
+const STILL = {
+  runs: 1,
+  volatilityPercent: 0,
+  correlation: 1,
+  inflationVolatilityPercent: 0,
+  inflationPersistence: 0,
+  spikeChancePercent: 0,
+  spikeYears: 3,
+  spikeRatePercent: 8,
+}
+
+/** Two investments of 1000 at 10% in place of the one. */
+const two: Profile = {
+  ...profile,
+  investments: [
+    { id: 'i1', name: 'Stocks', balance: 1000, apy: 10 },
+    { id: 'i2', name: 'Bonds', balance: 1000, apy: 10 },
+  ],
+}
+const twoData = snapshotFinancialData(two)
+const twoPlan = { ...plan, ...twoData, base: twoData }
 
 describe('simulatePlan', () => {
   it('is the plain projection at zero volatility', () => {
@@ -49,18 +70,61 @@ describe('simulatePlan', () => {
     }
   })
 
-  it('moves each year by volatility times a standard normal draw', () => {
-    // z = 1 both years: 10% + 20% = 30% a year.
-    const params = { ...STILL, runs: 1, volatilityPercent: 20 }
+  it('grows an investment lognormally around its APY', () => {
+    // z = 1 both years at a volatility of 20%: 1.1 x e^0.2 a year.
+    const params = { ...STILL, volatilityPercent: 20 }
     const [run] = simulatePlan(plan, profile, params, zIsOne())
-    expect(run.netWorths[1]).toBeCloseTo(1690, 6)
+    expect(run.netWorths[1]).toBeCloseTo(1805.107884, 5)
   })
 
-  it('moves each year of inflation the same way', () => {
+  it('gives an investment its own volatility', () => {
+    // The stocks swing at 20%, the bonds not at all: 1805.107884 + 1210.
+    const params = { ...STILL, volatilityPercent: 0, volatilityById: { i1: 20 } }
+    const [run] = simulatePlan(twoPlan, two, params, zIsOne())
+    expect(run.netWorths[1]).toBeCloseTo(3015.107884, 5)
+  })
+
+  it('mixes the market draw and the own draw by the correlation', () => {
+    // Every draw is 1, so at a correlation of 0.25 each move is
+    // sqrt(0.25) + sqrt(0.75) = 1.366025: 1210 x e^(2 x 0.2 x 1.366025).
+    const params = { ...STILL, volatilityPercent: 20, correlation: 0.25 }
+    const [run] = simulatePlan(plan, profile, params, zIsOne())
+    expect(run.netWorths[1]).toBeCloseTo(2089.72091, 5)
+  })
+
+  it('draws a new inflation shock each year', () => {
     // z = 1 both years: 0% + 10 points of inflation a year under 10% growth.
-    const params = { ...STILL, runs: 1, inflationVolatilityPercent: 10 }
+    const params = { ...STILL, inflationVolatilityPercent: 10 }
     const [run] = simulatePlan(plan, profile, params, zIsOne())
     expect(run.netWorths[1]).toBeCloseTo(1000, 6)
+  })
+
+  it("carries part of last year's inflation gap into this year", () => {
+    // 10% in 2025, then half of that gap and a new 10 points: 15% in 2026.
+    const params = { ...STILL, inflationVolatilityPercent: 10, inflationPersistence: 0.5 }
+    const [run] = simulatePlan(plan, profile, params, zIsOne())
+    expect(run.netWorths[0]).toBeCloseTo(1000, 6)
+    expect(run.netWorths[1]).toBeCloseTo(956.521739, 5)
+  })
+
+  it('moves inflation to the spike rate while a spike lasts', () => {
+    // The spike draws are 0.393 then 0: it starts in 2025 (under the 50%
+    // chance) and ends in 2026 (under one in three). 21% then the plan's 0%.
+    const params = { ...STILL, spikeChancePercent: 50, spikeYears: 3, spikeRatePercent: 21 }
+    const [run] = simulatePlan(plan, profile, params, zIsOne())
+    expect(run.netWorths[0]).toBeCloseTo(909.090909, 5)
+    expect(run.netWorths[1]).toBeCloseTo(1000, 6)
+  })
+
+  it('repeats a seeded run, whichever batch it is in', () => {
+    const params = { ...STILL, volatilityPercent: 15, inflationVolatilityPercent: 1, seed: 7 }
+    const all = simulatePlan(plan, profile, { ...params, runs: 4 })
+    const head = simulatePlan(plan, profile, { ...params, runs: 2 })
+    const tail = simulatePlan(plan, profile, { ...params, runs: 2, firstRun: 2 })
+    expect([...head, ...tail]).toEqual(all)
+    const ends = all.map((r) => r.netWorths[1])
+    expect(new Set(ends).size).toBe(4)
+    expect(simulatePlan(plan, profile, { ...params, runs: 4, seed: 8 })).not.toEqual(all)
   })
 
   it('stops a run at the first thing it could not pay for, with no year from there on', () => {
