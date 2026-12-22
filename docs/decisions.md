@@ -26,7 +26,13 @@ counted from today.
 
 **Why.** The app should not allow an installment that changes in the middle of
 a loan. Keeping the installment and leaving the rest to the last payment was
-the alternative.
+the alternative, proposed in #527 for loans in financial data so that figures
+copied from a statement stay as typed. It was turned down: a mortgage of
+391,949 with 350 months left at 2,013.45 a month, its rate changed from 4.5% to
+5%, would leave about 94,000 for the last payment. The cost is that correcting
+a balance or a rate replaces an installment copied from a statement; it can be
+typed again, and the term follows. #527 also allowed interest-only loans; they
+are still wanted, and will be done differently.
 
 ## 2026-12-21 An item added with "When projection starts" is bought in the first month
 

@@ -1057,6 +1057,10 @@ rather than papering over it.
   dashboard rounds that to three installments, so the last one is 400. A
   projection pays 300 three times and 100 when the term ends. Whether the
   remainder is a smaller extra payment on the dashboard too is not decided.
+- Interest-only loans are wanted later and cannot be entered today: an
+  installment that only covers the interest does not keep the term typed beside
+  it. They get a way of their own, not an installment and a term that disagree.
+  What it looks like is not decided.
 - A loan whose term has run out by today has no term to derive an installment
   from. Giving it a new balance stores the installment of the term as last
   recorded beside a term of 0. Whether the form asks for a term is not
