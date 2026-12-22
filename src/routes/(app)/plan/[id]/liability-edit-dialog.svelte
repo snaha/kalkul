@@ -8,6 +8,7 @@
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import LoanStartField from '$lib/components/loan-start-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Input } from '$lib/components/ui/input'
@@ -40,7 +41,13 @@
   } from '$lib/select-options'
   import { appStore } from '$lib/stores/app.svelte'
   import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
-  import { getMonthOptions, monthToOption, optionToMonth, yearItemsIncluding } from '$lib/utils'
+  import {
+    getMonthOptions,
+    monthToOption,
+    optionToMonth,
+    storedLoanStart,
+    yearItemsIncluding,
+  } from '$lib/utils'
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
   import LocalOverrideNotice from './local-override-notice.svelte'
@@ -78,6 +85,9 @@
     pay_off: LiabilityPayOff
     pay_off_year: number | undefined
     pay_off_month: number | undefined
+    // Debt the user already carries only: the month it was taken out.
+    taken_out_year: number | undefined
+    taken_out_month: number | undefined
     interest_type: InterestType
     compounding_frequency: CompoundingFrequency | undefined
   }
@@ -103,6 +113,8 @@
       pay_off: 'at_term',
       pay_off_year: undefined,
       pay_off_month: undefined,
+      taken_out_year: undefined,
+      taken_out_month: undefined,
       interest_type: 'simple',
       compounding_frequency: undefined,
     }
@@ -126,6 +138,8 @@
     f.pay_off = src.pay_off ?? 'at_term'
     f.pay_off_year = src.pay_off_year
     f.pay_off_month = src.pay_off_month
+    f.taken_out_year = src.taken_out_year
+    f.taken_out_month = src.taken_out_month
     // Legacy rows omit interest_type (the engine then compounds at the
     // installment frequency); a stored compounding frequency means they were
     // compound, the rest are shown as simple.
@@ -149,6 +163,9 @@
       ...(f.pay_off === 'at_specific_date'
         ? { pay_off: f.pay_off, pay_off_year: f.pay_off_year, pay_off_month: f.pay_off_month }
         : {}),
+      // A loan the plan takes on runs from its start; only debt the user
+      // already carries says when it was taken out.
+      ...(imported ? storedLoanStart(f) : {}),
       interest_type: f.interest_type,
       compounding_frequency: f.interest_type === 'compound' ? f.compounding_frequency : undefined,
     }
@@ -475,6 +492,20 @@
       </div>
     </div>
   </div>
+
+  {#if imported && form.installment_frequency === 'yearly'}
+    <LoanStartField
+      idPrefix={uid}
+      year={form.taken_out_year}
+      month={form.taken_out_month}
+      onYearChange={(v) => (form.taken_out_year = v)}
+      onMonthChange={(v) => (form.taken_out_month = v)}
+      onClear={() => {
+        form.taken_out_year = undefined
+        form.taken_out_month = undefined
+      }}
+    />
+  {/if}
 
   <FormSection
     icon={FileText}

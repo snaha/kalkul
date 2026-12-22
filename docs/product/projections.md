@@ -91,6 +91,10 @@ pay-off at term, no exit or sale date, and never one-time. `profileSchema`
 rejects anything else, so a new projection always starts every financial-data
 item at the plan's start with no end.
 
+The month a loan was taken out is a date of its contract, not planned timing,
+so financial data holds it (see "A yearly installment falls on the loan's
+anniversary").
+
 A pay-off of a financed asset's loan is planned as well, and is rejected in
 financial data like a liability's.
 
@@ -112,6 +116,53 @@ Existing debt has no start. It is owed from the projection's first month, its
 dialog offers no Start, and a start stored on the plan's copy of it is not
 read. Saving the dialog drops such a start (`storedLiabilityStart` in
 `src/lib/liability-form.ts`).
+
+### A yearly installment falls on the loan's anniversary
+
+| UI label   | Field                               | Meaning                                                             |
+| ---------- | ----------------------------------- | ------------------------------------------------------------------- |
+| Loan start | `taken_out_year`, `taken_out_month` | The month a loan the user already carries was taken out             |
+| Start      | `start` and its year, month or age  | The month a projection takes a loan on                              |
+| Purchase   | `purchase` and its year, month, age | The month a projection buys a financed asset, and takes on its loan |
+
+- A loan paid yearly pays one installment a year, in the month it was taken
+  out, from the year after. It pays nothing in the month it is taken out.
+- A loan a projection takes on counts from its start month, and the loan of
+  an asset added in a projection from the purchase month. One that starts or
+  is bought before the projection, and an asset added with no purchase date,
+  counts from the projection's start month. A Loan start stored on either is
+  not read.
+- Debt the user already carries, standalone or behind an asset already owned,
+  counts from its Loan start. The field shows on the loan's card in financial
+  data, and in the projection's dialog for an imported loan, while the
+  installment frequency is Yearly. The forms store it for a yearly loan only,
+  and only once both the year and the month are picked. A button beside the
+  field empties it. One stored on a loan
+  paid monthly or weekly is not read.
+- Without a Loan start, such a loan pays in every twelfth month from the
+  projection's start month, and on the dashboard on the anniversary of its
+  "Balance as of" date.
+- Each installment is charged a whole year of interest, wherever it falls in
+  the projection.
+- A pay-off, a sale and a term in months count from the same month as the
+  installments. Between two installments, the interest is that of the months
+  since the last anniversary: December to the next January is one month. In
+  the month the loan is taken out no interest is owed yet. A term of 18 months
+  ends 18 months after the loan is taken out or, for existing debt with a Loan
+  start, after its last anniversary before the projection. When that is before
+  the projection, the loan is settled in the projection's first month.
+- A loan taken on in the projection's first month, with a term as long as the
+  projection, still owes its last installment at the end: it falls due in the
+  month after.
+- The dashboard carries a loan forward on the same dates: an installment is
+  paid on the first day of the Loan start month, whatever day the balance is
+  from. One due on the day the balance is from is taken as already paid, and
+  one due today as paid.
+  The Current projection opens with the installments due before its first
+  day paid; one due on that day is paid in its first month. A saved
+  projection opens with the balances as last recorded.
+- Monthly and weekly installments do not read the Loan start: they fall every
+  month a loan runs, from its first.
 
 ### A change to a loan is a pay-off and a new loan
 
@@ -310,6 +361,9 @@ financed asset also needs a term or an installment, since a loan with neither is
 added in the plan whose down payment covers the whole price says so beside the down payment. An
 investment may be saved empty, to be fed by transfers, and cash may be 0.
 
+A loan paid yearly also shows Loan start when it is imported: under the Installment ⇄ Remaining
+term row of a liability, and in Financing details of a financed asset.
+
 Financing details of a financed asset ends with a Pay-off row, imported or not, like the
 liability's: "Auto — at term" or "On specific date" with a year and a month. A pay-off dated
 before the projection's start month, or before the purchase month of an asset added in the
@@ -448,7 +502,8 @@ A recurring amount is spread evenly over the months it runs: 1,200 a year is
 100 a month. A one-time item is paid in its month, a planned purchase in its
 start month (January when it has none) and a planned sale in its sale month
 (December when it has none); one timed by an age, in the birthday month. A loan's installments fall on its cadence from
-the month it runs from: monthly every month, yearly in every twelfth month.
+the month it runs from: monthly every month, a yearly one on the loan's
+anniversary (see "A yearly installment falls on the loan's anniversary").
 
 A year's balances are those at the end of its December; its flows are the sum
 of its months.
@@ -662,8 +717,9 @@ cash.
   when it starts "immediately" or on an earlier date that year.
 - A one-time item dated before the start month does not happen.
 - A loan runs from the start month: its installments fall on their cadence
-  from there, and the rest of its term follows on. A loan the plan takes on
-  runs from its own start month instead, when that is later.
+  from there, a yearly one on its anniversary, and the rest of its term
+  follows on. A loan the plan takes on runs from its own start month instead,
+  when that is later.
 - Property tax is paid a twelfth a month, so the first year pays for its
   months only.
 - Balances grow from the start month.
@@ -788,7 +844,8 @@ rather than papering over it.
 
 7. **Every loan is in the breakdown.** A plan starting in January holds a standalone loan of
    1,000 paid off at 250 a year, and a house financed with 3,000,000
-   outstanding paid off at 300,000 a year, both at 0% interest. Its first year
+   outstanding paid off at 300,000 a year, both at 0% interest, both from
+   financial data with no Loan start. Its first year
    lists "Loan" at 750 and "House" at 2,700,000, the house's row marked as tied
    to the house; they add up to the liabilities total of 2,700,750. From the
    fourth year "Loan" stays listed at 0.
@@ -925,7 +982,8 @@ rather than papering over it.
     takes 1,030.40 out of it, and the tax is 30.40. The cost basis falls by
     the same share as the balance, 1,030.40 ÷ 24,399.79 of it, to 21,070.94.
 25. **A loan the plan cannot pay.** A plan from January 2025 holds 600 of
-    cash and owes 1,000 at 0%, repaid at 250 each December for four years.
+    cash and owes 1,000 at 0%, debt from financial data with no Loan start,
+    repaid at 250 each December for four years.
     December 2025 and 2026 are paid, leaving cash at 350 and then 100 and
     the debt at 750 and then 500; December 2027 is not: "Cash can't cover
     Loan in Dec 2027", and the chart ends at 2026 still owing 500. The same
@@ -988,13 +1046,12 @@ rather than papering over it.
     left, pays its installment in June 2026. Its term runs out in December
     2026, which settles the 1,000 with half a year's interest: 2026 pays 1,180
     and nothing is owed after. A pay-off in March 2027 changes nothing.
-32. **A loan for two months.** A plan from January 2025 with 100 of cash
-    takes on 1,000 at 12% simple interest, repaid at 120 a year, from
-    December 2026 with a pay-off in January 2027. December pays no
-    installment, since the first yearly one would fall in November 2027.
-    January pays the interest of two months, the start month and the pay-off
-    month each counted whole: 2026 ends with 1,100 of cash and 1,000 owed, and
-    2027 pays 1,020 and ends with 80 of cash.
+32. **A yearly loan paid off after a month.** A plan from January 2025 with
+    100 of cash takes on 1,000 at 12% simple interest, repaid at 120 a year,
+    from December 2026 with a pay-off in January 2027. The first yearly
+    installment would fall in December 2027. January pays the interest of one
+    month: 2026 ends with 1,100 of cash and 1,000 owed, and 2027 pays 1,010
+    and ends with 90 of cash.
 33. **Existing debt has no start.** Financial data holds 1,000 of cash and a
     loan of 1,000 at 0%, repaid at 250 a year for four years. The plan's copy
     of the loan carries a start of January 2027. The plan from January 2025
@@ -1043,6 +1100,38 @@ rather than papering over it.
     the Current projection starts on 1 July. It opens owing 11,000 with 4,000 of
     cash: 1 June is paid, and July pays the one due on 1 July. Recorded again on
     1 July, at 10,000 and 3,000, it opens the same.
+40. **A yearly installment on the anniversary.** A plan from January 2025
+    takes on 1,000 at 0% in January 2026, repaid at 250 a year for four
+    years. 2026 pays nothing and ends owing 1,000; 250 is paid each January
+    from 2027, so the following years end at 750, 500, 250 and 0. The same
+    loan of 10,000 at 6% simple, 2,000 a year, pays 600 of interest and 1,400
+    of the loan in January 2027, leaving 8,600. A car added to the plan with
+    no purchase date, owing 1,000 at 250 a year, counts from January 2025 and
+    is paid each January from 2026. A plan that borrows the 1,000
+    in January 2025 and spends it in March stops at "Cash can't cover Loan in
+    Jan 2026". Claire's family loan of 1,000, 250 a year, was taken out in
+    May 2021: a plan from March 2025 pays it each May and ends 2025 to 2028
+    at 750, 500, 250 and 0. Taken out in a March, it is due in the plan's
+    first month. With no Loan start, it is paid each February from 2026, and
+    2025 ends owing 1,000.
+41. **A yearly installment carried to today.** The family loan of example 40,
+    1,000 as of 1 January 2026, recorded that day. On 30 April the dashboard shows
+    1,000 owed; from 1 May, 750 and a remaining term of 3 years; on 1 June
+    2028, 250. As of 2 May 2026 instead, it stays at 1,000 until 1
+    May 2027. With no Loan start, the balance of 1 January 2026 reads 1,000 on
+    2 July and 750 on 2 January 2027. Taken out in a July, recorded on 10
+    June 2026 and opened on 20 June, its Current projection starts on 1 July
+    owing 1,000 and pays 250 in that first month. With 5,000 of cash recorded
+    beside it, that projection opens with the 5,000. On the dashboard, the
+    5,000 recorded with the loan on 1 January 2026 stays until 30 April and
+    reads 4,750 on 1 May.
+42. **Counting from the anniversary.** 1,000 at 12% simple interest, repaid at
+    120 a year, costs 10 of interest a month. Existing debt taken out in
+    September 2021 and paid off in January 2025, the plan's first month, pays
+    1,040: the 1,000 and four months since September. Paid off in September
+    2025 it pays 1,120, that month's installment and the 1,000, and in October
+    1,130. Taken on in January 2026 with a term of 18 months, it pays 120 in
+    January 2027 and 1,060 in July 2027, when the term ends.
 
 ## Open questions
 
@@ -1149,6 +1238,26 @@ rather than papering over it.
   of the refinancing; and a later sale of the asset does not settle it.
   Whether a new loan can stay secured by the asset is not decided.
 - The Pay-off row of a financed asset has no Figma frame.
+- A yearly installment on the loan's anniversary was decided on 2026-12-18 for
+  the MVP and may be revoked later (`docs/decisions.md`).
+- Loan start is optional. Without it a yearly loan's year runs from the day its
+  balance is from on the dashboard and from the start month in a projection, so the
+  two disagree by up to a year. Whether a yearly loan must have one is not
+  decided.
+- A monthly or weekly loan pays its first installment in the month it is
+  taken out; a yearly one, a year later. Whether a monthly loan's first
+  installment should fall a month after its start is not decided.
+- The runway card spreads a loan's installments evenly over the months
+  (`docs/product/runway.md`), so a yearly installment has no date there.
+- A balance from the first day of a yearly loan's Loan start month is
+  taken as already paid, but the Current projection opened that same day
+  starts that day and pays the installment in its first month.
+- A Loan start later than today can be picked, in a later month of this
+  year, and stored through the MCP tools in any year. The first installment
+  is then a year after it: a loan recorded on 1 March 2026 with a Loan start
+  of November 2026 pays nothing until November 2027. Whether the field
+  refuses a month after today is not decided.
+- The Loan start field has no Figma frame.
 
 ## Where this lives in the code
 
@@ -1208,6 +1317,11 @@ rather than papering over it.
 - A financed asset's pay-off is read where `financedLoans` is built in
   `runPlanProjection`. Its row is in
   `src/lib/components/tangible-asset-fields.svelte`.
+- `countsFrom` in `src/lib/plan-projection.ts` is the month a loan's
+  installments, part periods and term count from, and reads the Loan start.
+  `anniversariesIn` in `src/lib/current-values.ts` is the dashboard's side,
+  and `getOpeningProfile` the balances a projection opens with. The Loan
+  start field is `src/lib/components/loan-start-field.svelte`.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.

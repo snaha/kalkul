@@ -83,6 +83,44 @@ export function yearItemsIncluding(
   return [...years].sort((a, b) => Number(a) - Number(b)).map((y) => ({ value: y, label: y }))
 }
 
+/** How far back the year a recorded loan was taken out can be picked. */
+const LOAN_START_YEARS = 60
+
+/**
+ * Year select items for the month a recorded loan was taken out: this year
+ * back {@link LOAN_START_YEARS} years, newest first, plus the stored year when
+ * it is older.
+ */
+export function loanStartYearItems(
+  today: Date,
+  stored?: number,
+): { value: string; label: string }[] {
+  const thisYear = today.getFullYear()
+  const years = Array.from({ length: LOAN_START_YEARS + 1 }, (_, i) => thisYear - i)
+  if (stored !== undefined && !years.includes(stored)) years.push(stored)
+  return years.sort((a, b) => b - a).map((y) => ({ value: String(y), label: String(y) }))
+}
+
+/**
+ * The month a recorded loan was taken out as it is stored: both fields, or
+ * neither while one is still to be picked, and only for yearly installments,
+ * the one cadence that reads it (docs/product/projections.md).
+ */
+export function storedLoanStart(loan: {
+  installment_frequency: string | undefined
+  taken_out_year?: number
+  taken_out_month?: number
+}): { taken_out_year: number | undefined; taken_out_month: number | undefined } {
+  const complete =
+    loan.installment_frequency === 'yearly' &&
+    loan.taken_out_year !== undefined &&
+    loan.taken_out_month !== undefined
+  return {
+    taken_out_year: complete ? loan.taken_out_year : undefined,
+    taken_out_month: complete ? loan.taken_out_month : undefined,
+  }
+}
+
 export function getBirthYearOptions(earliestYear = 1930): string[] {
   const currentYear = new Date().getFullYear()
   return Array.from({ length: currentYear - earliestYear + 1 }, (_, i) => String(currentYear - i))

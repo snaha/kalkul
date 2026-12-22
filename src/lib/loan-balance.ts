@@ -56,6 +56,25 @@ function installmentDate(frequency: Frequency, from: string, count: number): str
     : addMonths(from, count * MONTHS_PER_INSTALLMENT[frequency])
 }
 
+type LoanStart = Pick<
+  ProfileLiability,
+  'installment_frequency' | 'taken_out_year' | 'taken_out_month'
+>
+
+/**
+ * The day the installments of a loan whose balance is from `from` count from:
+ * the last anniversary of a yearly loan's Loan start, or `from` itself.
+ */
+function countsFrom(loan: LoanStart, from: string): string {
+  const { installment_frequency: frequency, taken_out_year: year, taken_out_month: month } = loan
+  if (frequency !== 'yearly' || year === undefined || month === undefined) return from
+  const day = `-${String(month).padStart(2, '0')}-01`
+  const start = `${year}${day}`
+  if (start >= from) return start
+  const anniversary = `${from.slice(0, 4)}${day}`
+  return anniversary <= from ? anniversary : addMonths(anniversary, -MONTHS_PER_YEAR)
+}
+
 function periodsToTerm(
   periods: number,
   periodsPerYear: number,
@@ -87,11 +106,12 @@ interface Progress {
 }
 
 /**
- * The loan's payments due after `from`, up to and including `to`. Each
- * installment adds the period's interest and comes off the balance; the one the
+ * The loan's payments due after its balance of `balanceDate`, up to and
+ * including `to`. Each installment adds the period's interest and comes off the balance; the one the
  * term ends with clears the rest.
  */
-function progress(loan: ProfileLiability, from: string, to: string): Progress {
+function progress(loan: ProfileLiability, balanceDate: string, to: string): Progress {
+  const from = countsFrom(loan, balanceDate)
   const frequency = loan.installment_frequency
   const rate = installmentPeriodRate(loan)
   const total = termPeriods(loan)
@@ -108,7 +128,9 @@ function progress(loan: ProfileLiability, from: string, to: string): Progress {
     paid = paid.plus(payment)
   }
 
-  const endsOn = part > 0 ? addMonths(from, Math.round(total * MONTHS_PER_YEAR)) : undefined
+  const termEnd = part > 0 ? addMonths(from, Math.round(total * MONTHS_PER_YEAR)) : undefined
+  // A term that ran out before the balance is settled the day after it.
+  const endsOn = termEnd && termEnd <= balanceDate ? addDays(balanceDate, 1) : termEnd
   if (endsOn && endsOn <= to) {
     paid = paid.plus(balance).plus(partPeriodInterest(balance, rate, part, loan))
     return { balance: DECIMAL_0, paid, periodsLeft: 0, paidOn: endsOn }
@@ -174,6 +196,7 @@ const scheduleOf = (loan: LoanItem): string =>
     loan.remaining_term_unit ?? 'years',
     loan.interest_type ?? (loan.compounding_frequency ? 'compound' : 'simple'),
     loan.compounding_frequency,
+    loan.installment_frequency === 'yearly' ? [loan.taken_out_year, loan.taken_out_month] : [],
   ])
 
 /**
@@ -206,6 +229,8 @@ interface LoanFields {
   installment_frequency: Frequency
   remaining_term: number | undefined
   remaining_term_unit?: RemainingTermUnit
+  taken_out_year?: number
+  taken_out_month?: number
 }
 
 /**
@@ -219,7 +244,8 @@ export function enterBalance(loan: LoanFields, balance: number | undefined, toda
     const term = (loan.remaining_term / unitsPerYear) * perYear
     // A yearly loan's term can end between two installments.
     const periods = loan.installment_frequency === 'yearly' ? term : Math.round(term)
-    const left = periods - installmentsDue(loan.installment_frequency, loan.balance_date, today)
+    const from = countsFrom(loan, loan.balance_date)
+    const left = periods - installmentsDue(loan.installment_frequency, from, today)
     loan.remaining_term = periodsToTerm(Math.max(left, 0), perYear, loan.remaining_term_unit)
   }
   loan.outstanding_balance = balance

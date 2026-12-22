@@ -660,6 +660,9 @@
         "annualRate": "Roční úroková sazba",
         "installmentAmount": "Výše splátky",
         "remainingTerm": "Zbývající doba",
+        "loanStart": "Začátek úvěru",
+        "clearLoanStart": "Vymazat začátek úvěru",
+        "loanStartDescription": "Roční splátka se platí každý rok v tomto měsíci.",
         "defaultName": "Závazek {index}"
       },
       "investments": {
@@ -848,6 +851,7 @@
     "pay_off_before_purchase": "Splacení je před nákupem",
     "required_when_financed": "Povinné při financování",
     "required_when_pay_off_at_specific_date": "Povinné při splacení ke konkrétnímu datu",
+    "required_with_loan_start": "Začátek úvěru potřebuje rok i měsíc",
     "required_when_compound": "Povinné při složeném úročení",
     "required_for_one_time_transfer": "Povinné pro jednorázový převod",
     "required_for_recurring_transfer": "Povinné pro opakovaný převod",

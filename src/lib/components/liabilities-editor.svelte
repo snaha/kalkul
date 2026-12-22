@@ -11,6 +11,7 @@
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import LoanStartField from '$lib/components/loan-start-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
@@ -33,7 +34,7 @@
   } from '$lib/select-options'
   import { asLastRecorded, latestSnapshot } from '$lib/snapshots'
   import { appStore } from '$lib/stores/app.svelte'
-  import { toDateOnlyString } from '$lib/utils'
+  import { storedLoanStart, toDateOnlyString } from '$lib/utils'
 
   interface LiabilityUI {
     id: string
@@ -45,6 +46,9 @@
     installment_amount: number | undefined
     remaining_term: number | undefined
     remaining_term_unit: RemainingTermUnit
+    // The month the loan was taken out, asked for when it is paid yearly.
+    taken_out_year: number | undefined
+    taken_out_month: number | undefined
     interest_type: InterestType
     // Absent until the user picks one: the engine's default is to compound at
     // the installment frequency, and merely opening the Interest section must
@@ -73,6 +77,8 @@
       installment_amount: l.installment_amount > 0 ? l.installment_amount : undefined,
       remaining_term: l.remaining_term > 0 ? l.remaining_term : undefined,
       remaining_term_unit: l.remaining_term_unit ?? 'years',
+      taken_out_year: l.taken_out_year,
+      taken_out_month: l.taken_out_month,
       // Legacy rows omit interest_type (the engine compounds at the installment
       // frequency); a stored compounding frequency means they were compound,
       // otherwise simple is the exact equivalent.
@@ -94,6 +100,8 @@
       installment_amount: undefined,
       remaining_term: undefined,
       remaining_term_unit: 'years',
+      taken_out_year: undefined,
+      taken_out_month: undefined,
       interest_type: 'simple',
       compounding_frequency: undefined,
       showAdvanced: false,
@@ -115,6 +123,7 @@
       installment_amount: l.installment_amount ?? 0,
       remaining_term: l.remaining_term ?? 0,
       remaining_term_unit: l.remaining_term_unit,
+      ...storedLoanStart(l),
       // Compound interest requires a cadence (enforced by the schema);
       // 'simple' has none, so any stale frequency is dropped.
       interest_type: l.interest_type,
@@ -282,6 +291,20 @@
               </div>
             </div>
           </div>
+
+          {#if liability.installment_frequency === 'yearly'}
+            <LoanStartField
+              idPrefix={liability.id}
+              year={liability.taken_out_year}
+              month={liability.taken_out_month}
+              onYearChange={(v) => (liability.taken_out_year = v)}
+              onMonthChange={(v) => (liability.taken_out_month = v)}
+              onClear={() => {
+                liability.taken_out_year = undefined
+                liability.taken_out_month = undefined
+              }}
+            />
+          {/if}
 
           <FormSection
             icon={Percent}

@@ -266,6 +266,7 @@ describe('a projection stops at a loan it cannot pay', () => {
 
   it('stops at the first installment once the loan it borrowed has bought a car', () => {
     // The plan borrows 1,000 in January 2025 and spends it on a car in March.
+    // The first installment is a year after the loan, in January 2026.
     const run = stopping(
       makePlan({
         liabilities: [
@@ -286,12 +287,12 @@ describe('a projection stops at a loan it cannot pay', () => {
       makeProfile(),
     )
     expect(run.error).toEqual({
-      year: 2025,
-      month: 12,
+      year: 2026,
+      month: 1,
       sourceId: 'cash',
       item: { id: 'loan', name: 'Loan' },
     })
-    expect(run.years).toEqual([])
+    expect(run.years.map((y) => y.liabilities)).toEqual([1000])
   })
 
   it('stops at an installment cash cannot cover, with the debt still owed', () => {
@@ -2476,11 +2477,13 @@ describe('projectPlan', () => {
     expect(result[1].liabilities).toBeCloseTo(0, 6)
     expect(result[1].cash).toBeCloseTo(5000, 6)
     // Purchase year: 200 leaves cash, the asset is worth the full 1000, and
-    // 800 of debt appears — less the first installment paid that year.
+    // 800 of debt appears. The first installment is a year after the purchase.
     expect(result[2].tangibleAssets).toBeCloseTo(1000, 6)
-    expect(result[2].liabilities).toBeCloseTo(700, 6)
-    expect(result[2].cash).toBeCloseTo(4700, 6)
+    expect(result[2].liabilities).toBeCloseTo(800, 6)
+    expect(result[2].cash).toBeCloseTo(4800, 6)
     expect(result[2].netWorth).toBeCloseTo(5000, 6)
+    expect(result[3].liabilities).toBeCloseTo(700, 6)
+    expect(result[3].cash).toBeCloseTo(4700, 6)
   })
 
   it('sells a tangible asset into cash at its sale year', () => {
@@ -4647,7 +4650,7 @@ describe('liability start and pay-off', () => {
       makePlan({ start_date: '2025-01-01', end_date: '2030-01-01', liabilities }),
       makeProfile(),
     )
-    expect(result.map((r) => Math.round(r.liabilities))).toEqual([0, 0, 750, 500, 250, 0])
+    expect(result.map((r) => Math.round(r.liabilities))).toEqual([0, 0, 1000, 750, 500, 250])
   })
 
   it('ignores a start on debt the user already carries', () => {
@@ -4704,7 +4707,8 @@ describe('liability start and pay-off', () => {
       { ...loan, start: 'at_specific_date', start_year: 2027, start_month: 1 },
     ]
     const result = project({ ...plan, liabilities }, makeProfile())
-    expect(result.map((r) => Math.round(r.cash))).toEqual([0, 0, 750, 500, 250, 0])
+    // Borrowed in January 2027, repaid each January from 2028.
+    expect(result.map((r) => Math.round(r.cash))).toEqual([0, 0, 1000, 750, 500, 250])
     expect(result.map((r) => Math.round(r.netWorth))).toEqual([0, 0, 0, 0, 0, 0])
     expect(result.map((r) => r.totalIncome)).toEqual([0, 0, 0, 0, 0, 0])
   })
@@ -4712,7 +4716,7 @@ describe('liability start and pay-off', () => {
   it('pays the principal in the first year when the loan starts with the plan', () => {
     const liabilities: ProfileLiability[] = [{ ...loan }]
     const result = project({ ...plan, liabilities }, makeProfile())
-    expect(result.map((r) => Math.round(r.cash))).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => Math.round(r.cash))).toEqual([1000, 750, 500, 250, 0, 0])
   })
 
   it('adds nothing to cash for a loan the user already carries', () => {
@@ -4760,8 +4764,8 @@ describe('liability start and pay-off', () => {
       { ...loan, start: 'at_specific_date', start_year: 2020, start_month: 1 },
     ]
     const result = project({ ...plan, liabilities }, makeProfile())
-    expect(result.map((r) => Math.round(r.cash))).toEqual([750, 500, 250, 0, 0, 0])
-    expect(result.map((r) => Math.round(r.liabilities))).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => Math.round(r.cash))).toEqual([1000, 750, 500, 250, 0, 0])
+    expect(result.map((r) => Math.round(r.liabilities))).toEqual([1000, 750, 500, 250, 0, 0])
   })
 
   it('leaves net worth unchanged by the loan under inflation too', () => {
@@ -4949,9 +4953,9 @@ describe('a loan follows its start and pay-off month', () => {
     expect(yearlyPaidOffIn(12)[0].totalInstallments).toBe(1120)
   })
 
-  it('counts the start month and the pay-off month as whole months of interest', () => {
-    // Worked example 32: taken out in December 2026 and paid off in January 2027, two months of
-    // the year's 120.
+  it('counts the months of a yearly loan the plan takes on from its start month', () => {
+    // Worked example 32: taken out in December 2026 and paid off in January
+    // 2027, one month of the year's 120.
     const liabilities: ProfileLiability[] = [
       {
         ...yearly,
@@ -4964,10 +4968,10 @@ describe('a loan follows its start and pay-off month', () => {
       },
     ]
     const result = project(makePlan({ liabilities }), makeProfile({ cash_amount: 100 }))
-    // No installment falls in December 2026; January 2027 pays 20 and the 1,000.
-    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1020, 0, 0, 0])
+    // No installment falls in December 2026; January 2027 pays 10 and the 1,000.
+    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1010, 0, 0, 0])
     expect(result.map((r) => r.liabilities)).toEqual([0, 1000, 0, 0, 0, 0])
-    expect(result.map((r) => r.cash)).toEqual([100, 1100, 80, 80, 80, 80])
+    expect(result.map((r) => r.cash)).toEqual([100, 1100, 90, 90, 90, 90])
   })
 
   it('charges simple interest for the part period when interest options are not set', () => {
@@ -6640,6 +6644,368 @@ describe('an imported asset is already owned', () => {
       makeProfile({ cash_amount: 5000 }),
     )
     expect(result.map((r) => r.tangibleAssets)).toEqual([0, 0, 5000, 5000, 5000, 5000])
-    expect(result.map((r) => r.liabilities)).toEqual([0, 0, 750, 500, 250, 0])
+    expect(result.map((r) => r.liabilities)).toEqual([0, 0, 1000, 750, 500, 250])
+  })
+})
+
+describe('a yearly installment falls on the loan anniversary', () => {
+  // 1,000 at 0%, repaid at 250 a year for four years.
+  const yearlyLoan: ProfileLiability = {
+    id: 'loan',
+    name: 'Loan',
+    outstanding_balance: 1000,
+    installment_frequency: 'yearly',
+    annual_rate: 0,
+    installment_amount: 250,
+    remaining_term: 4,
+  }
+  const plan = makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' })
+  const owed = (years: { liabilities: number }[]) => years.map((y) => Math.round(y.liabilities))
+
+  it('pays a loan the plan takes on a year after it starts, not in its twelfth month', () => {
+    // Taken on in January 2026: the first installment is January 2027, so the
+    // whole 1,000 is still owed at the end of 2026.
+    const liabilities: ProfileLiability[] = [
+      { ...yearlyLoan, start: 'at_specific_date', start_year: 2026, start_month: 1 },
+    ]
+    const years = project({ ...plan, liabilities }, makeProfile())
+    expect(owed(years)).toEqual([0, 1000, 750, 500, 250, 0])
+    expect(years.map((y) => Math.round(y.cash))).toEqual([0, 1000, 750, 500, 250, 0])
+  })
+
+  it('stops in the anniversary month when cash cannot pay', () => {
+    const liabilities: ProfileLiability[] = [
+      { ...yearlyLoan, start: 'at_specific_date', start_year: 2026, start_month: 1 },
+    ]
+    const run = stopping(
+      {
+        ...plan,
+        liabilities,
+        expenses: [
+          {
+            id: 'car',
+            name: 'Car',
+            amount: 1000,
+            schedule: 'one_time',
+            transaction_year: 2026,
+            transaction_month: 3,
+            change_over_time: 'none',
+          },
+        ],
+      },
+      makeProfile(),
+    )
+    expect(run.error).toEqual({
+      year: 2027,
+      month: 1,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+  })
+
+  it('counts from the month the plan takes the loan on, its own start month', () => {
+    const spend = (year: number, month: number): Expense => ({
+      id: 'car',
+      name: 'Car',
+      amount: 1000,
+      schedule: 'one_time',
+      transaction_year: year,
+      transaction_month: month,
+      change_over_time: 'none',
+    })
+    // Taken on in June 2026, paid each June.
+    const later = stopping(
+      {
+        ...plan,
+        liabilities: [
+          { ...yearlyLoan, start: 'at_specific_date', start_year: 2026, start_month: 6 },
+        ],
+        expenses: [spend(2026, 8)],
+      },
+      makeProfile(),
+    )
+    expect(later.error).toMatchObject({ year: 2027, month: 6, item: { id: 'loan' } })
+    // A start before the plan's first month counts from that month.
+    const sameYear = stopping(
+      {
+        ...makePlan({ start_date: '2025-03-01', end_date: '2030-01-01' }),
+        liabilities: [
+          { ...yearlyLoan, start: 'at_specific_date', start_year: 2025, start_month: 1 },
+        ],
+        expenses: [spend(2025, 4)],
+      },
+      makeProfile(),
+    )
+    expect(sameYear.error).toMatchObject({ year: 2026, month: 3, item: { id: 'loan' } })
+  })
+
+  it('charges a whole year of interest at the first anniversary', () => {
+    // 10,000 at 6% simple, 2,000 a year: January 2027 pays 600 of interest
+    // and 1,400 of principal.
+    const liabilities: ProfileLiability[] = [
+      {
+        ...yearlyLoan,
+        outstanding_balance: 10_000,
+        annual_rate: 6,
+        interest_type: 'simple',
+        installment_amount: 2000,
+        remaining_term: 10,
+        start: 'at_specific_date',
+        start_year: 2026,
+        start_month: 1,
+      },
+    ]
+    const years = project({ ...plan, liabilities }, makeProfile())
+    expect(owed(years).slice(0, 3)).toEqual([0, 10_000, 8600])
+  })
+
+  it('pays debt the user already carries in the month it was taken out', () => {
+    // Taken out in May 2021. A plan from March 2025 pays every May: 250 in
+    // May 2025, 2026, 2027 and 2028.
+    const profile = makeProfile({
+      cash_amount: 1000,
+      liabilities: [{ ...yearlyLoan, taken_out_year: 2021, taken_out_month: 5 }],
+    })
+    const march = makePlan({ start_date: '2025-03-01', end_date: '2030-01-01' })
+    const run = projectPlan(planFrom(profile, march), profile)
+    expect(owed(run.years)).toEqual([750, 500, 250, 0, 0, 0])
+    expect(run.years.map((y) => Math.round(y.cash))).toEqual([750, 500, 250, 0, 0, 0])
+  })
+
+  it('pays in the first month of a plan that starts in the anniversary month', () => {
+    const profile = makeProfile({
+      liabilities: [{ ...yearlyLoan, taken_out_year: 2021, taken_out_month: 3 }],
+    })
+    const march = makePlan({ start_date: '2025-03-01', end_date: '2030-01-01' })
+    expect(projectPlan(planFrom(profile, march), profile).error).toEqual({
+      year: 2025,
+      month: 3,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+  })
+
+  it('pays nothing in the month the debt was taken out', () => {
+    // Recorded and taken out in March 2025: the first installment is March 2026.
+    const profile = makeProfile({
+      liabilities: [{ ...yearlyLoan, taken_out_year: 2025, taken_out_month: 3 }],
+    })
+    const march = makePlan({ start_date: '2025-03-01', end_date: '2030-01-01' })
+    expect(projectPlan(planFrom(profile, march), profile).error).toEqual({
+      year: 2026,
+      month: 3,
+      sourceId: 'cash',
+      item: { id: 'loan', name: 'Loan' },
+    })
+  })
+
+  it('keeps debt without a start date in the twelfth month from the start of the plan', () => {
+    const profile = makeProfile({ cash_amount: 1000, liabilities: [yearlyLoan] })
+    const march = makePlan({ start_date: '2025-03-01', end_date: '2030-01-01' })
+    const run = projectPlan(planFrom(profile, march), profile)
+    // February 2026, 2027, 2028 and 2029.
+    expect(owed(run.years)).toEqual([1000, 750, 500, 250, 0, 0])
+  })
+
+  it('ignores the taken-out month of a loan the plan takes on', () => {
+    const liabilities: ProfileLiability[] = [
+      {
+        ...yearlyLoan,
+        start: 'at_specific_date',
+        start_year: 2026,
+        start_month: 1,
+        taken_out_year: 2020,
+        taken_out_month: 6,
+      },
+    ]
+    expect(owed(project({ ...plan, liabilities }, makeProfile()))).toEqual([
+      0, 1000, 750, 500, 250, 0,
+    ])
+  })
+
+  const house: ProfileTangibleAsset = {
+    id: 'house',
+    name: 'House',
+    value: 5000,
+    status: 'financed',
+    outstanding_balance: 1000,
+    installment_frequency: 'yearly',
+    annual_rate: 0,
+    installment_amount: 250,
+    remaining_term: 4,
+  }
+
+  it('pays the loan of an asset the plan buys a year after the purchase', () => {
+    // Bought in June 2025 with 4,000 down: installments in June 2026 to 2029.
+    const tangible_assets: ProfileTangibleAsset[] = [
+      {
+        ...house,
+        down_payment: 4000,
+        purchase: 'at_specific_date',
+        purchase_year: 2025,
+        purchase_month: 6,
+      },
+    ]
+    const run = stopping({ ...plan, tangible_assets }, makeProfile({ cash_amount: 5000 }))
+    expect(run.error).toBeUndefined()
+    expect(owed(run.years)).toEqual([1000, 750, 500, 250, 0, 0])
+  })
+
+  it('pays the loan of an asset already owned in the month it was taken out', () => {
+    const profile = makeProfile({
+      cash_amount: 1000,
+      tangible_assets: [{ ...house, taken_out_year: 2019, taken_out_month: 11 }],
+    })
+    const run = projectPlan(planFrom(profile, plan), profile)
+    expect(run.error).toBeUndefined()
+    expect(owed(run.years)).toEqual([750, 500, 250, 0, 0, 0])
+  })
+
+  it('pays the loan of an asset added in the plan a year after the plan starts', () => {
+    // Added with no purchase date, the plan buys it in its first month. Its loan is one
+    // the plan takes on at its start, as a liability added there is: the first
+    // installment is January 2026, not December 2025.
+    const run = stopping({ ...plan, tangible_assets: [house] }, makeProfile({ cash_amount: 5000 }))
+    expect(run.error).toBeUndefined()
+    expect(owed(run.years)).toEqual([1000, 750, 500, 250, 0, 0])
+  })
+
+  it('counts an asset added in the plan with an earlier purchase from the start of the plan', () => {
+    const tangible_assets: ProfileTangibleAsset[] = [
+      { ...house, purchase: 'at_specific_date', purchase_year: 2022, purchase_month: 6 },
+    ]
+    const run = stopping({ ...plan, tangible_assets }, makeProfile({ cash_amount: 1000 }))
+    expect(run.error).toBeUndefined()
+    expect(owed(run.years)).toEqual([1000, 750, 500, 250, 0, 0])
+  })
+
+  it('ignores the taken-out month of an asset added in the plan', () => {
+    const tangible_assets: ProfileTangibleAsset[] = [
+      { ...house, taken_out_year: 2019, taken_out_month: 11 },
+    ]
+    const run = stopping({ ...plan, tangible_assets }, makeProfile({ cash_amount: 5000 }))
+    expect(run.error).toBeUndefined()
+    expect(owed(run.years)).toEqual([1000, 750, 500, 250, 0, 0])
+  })
+
+  // 1,000 at 12% simple, 120 a year: 10 of interest a month.
+  const interestOnly: ProfileLiability = {
+    ...yearlyLoan,
+    annual_rate: 12,
+    interest_type: 'simple',
+    installment_amount: 120,
+    remaining_term: 10,
+  }
+  const paidIn = (years: { totalInstallments: number }[]) => years.map((y) => y.totalInstallments)
+
+  it('counts the part period of a pay-off from the last anniversary', () => {
+    // docs/product/projections.md, worked example 42.
+    // Taken out in September: a pay-off in January 2025, the plan's first
+    // month, owes September to January, four months. One in September 2025
+    // pays that month's installment and the 1,000.
+    const loan = { ...interestOnly, taken_out_year: 2021, taken_out_month: 9 }
+    const profile = makeProfile({ cash_amount: 2000, liabilities: [loan] })
+    const paidOffIn = (month: number) =>
+      paidIn(
+        projectPlan(
+          planFrom(profile, {
+            ...plan,
+            liabilities: [
+              { ...loan, pay_off: 'at_specific_date', pay_off_year: 2025, pay_off_month: month },
+            ],
+          }),
+          profile,
+        ).years,
+      )
+    expect(paidOffIn(1)).toEqual([1040, 0, 0, 0, 0, 0])
+    expect(paidOffIn(9)).toEqual([1120, 0, 0, 0, 0, 0])
+    // October: September's installment, then one month and the 1,000.
+    expect(paidOffIn(10)).toEqual([1130, 0, 0, 0, 0, 0])
+  })
+
+  it('ends a term in months counted from the start of a loan the plan takes on', () => {
+    // 18 months from January 2026: 120 in January 2027, then half a year's
+    // interest and the 1,000 in July 2027.
+    const liabilities: ProfileLiability[] = [
+      {
+        ...interestOnly,
+        remaining_term: 18,
+        remaining_term_unit: 'months',
+        start: 'at_specific_date',
+        start_year: 2026,
+        start_month: 1,
+      },
+    ]
+    const years = project({ ...plan, liabilities }, makeProfile({ cash_amount: 200 }))
+    expect(paidIn(years)).toEqual([0, 0, 1180, 0, 0, 0])
+    expect(owed(years)).toEqual([0, 1000, 0, 0, 0, 0])
+  })
+
+  it('ends a term in months counted from the last anniversary of existing debt', () => {
+    // Taken out in a May, 18 months left: 120 in May 2025, the rest in
+    // November 2025.
+    const loan: ProfileLiability = {
+      ...interestOnly,
+      remaining_term: 18,
+      remaining_term_unit: 'months',
+      taken_out_year: 2021,
+      taken_out_month: 5,
+    }
+    const profile = makeProfile({ cash_amount: 2000, liabilities: [loan] })
+    const from = makePlan({ start_date: '2025-03-01', end_date: '2028-01-01' })
+    expect(paidIn(projectPlan(planFrom(profile, from), profile).years)).toEqual([1180, 0, 0, 0])
+    // Six months left ran out in November 2024: settled in the first month.
+    const ended = makeProfile({
+      cash_amount: 2000,
+      liabilities: [{ ...loan, remaining_term: 6 }],
+    })
+    expect(paidIn(projectPlan(planFrom(ended, from), ended).years)).toEqual([1060, 0, 0, 0])
+  })
+
+  it('still owes the last installment of a term as long as the plan', () => {
+    const liabilities: ProfileLiability[] = [
+      {
+        ...yearlyLoan,
+        outstanding_balance: 3000,
+        installment_amount: 1000,
+        remaining_term: 3,
+        start: 'at_specific_date',
+        start_year: 2025,
+        start_month: 1,
+      },
+    ]
+    const short = makePlan({ start_date: '2025-01-01', end_date: '2027-01-01' })
+    expect(owed(project({ ...short, liabilities }, makeProfile()))).toEqual([3000, 2000, 1000])
+  })
+
+  it('charges no interest when a yearly loan is paid off in the month it starts', () => {
+    const liabilities: ProfileLiability[] = [
+      {
+        ...interestOnly,
+        start: 'at_specific_date',
+        start_year: 2026,
+        start_month: 6,
+        pay_off: 'at_specific_date',
+        pay_off_year: 2026,
+        pay_off_month: 6,
+      },
+    ]
+    expect(paidIn(project({ ...plan, liabilities }, makeProfile()))).toEqual([0, 1000, 0, 0, 0, 0])
+  })
+
+  it('leaves monthly installments where they were', () => {
+    const liabilities: ProfileLiability[] = [
+      {
+        ...yearlyLoan,
+        outstanding_balance: 1200,
+        installment_frequency: 'monthly',
+        installment_amount: 100,
+        remaining_term: 1,
+        start: 'at_specific_date',
+        start_year: 2026,
+        start_month: 1,
+      },
+    ]
+    expect(owed(project({ ...plan, liabilities }, makeProfile()))).toEqual([0, 0, 0, 0, 0, 0])
   })
 })

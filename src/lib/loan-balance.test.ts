@@ -161,3 +161,92 @@ describe('loanPaid', () => {
     expect(loanPaid(undated, '2026-04-20', '2026-06-20', '2026-04-20').toNumber()).toBe(2_000)
   })
 })
+
+describe('a yearly loan with a Loan start', () => {
+  // 1,000 at 0%, 250 a year, taken out in May 2021, with a balance from March.
+  const family: ProfileLiability = {
+    ...LOAN,
+    outstanding_balance: 1_000,
+    installment_frequency: 'yearly',
+    installment_amount: 250,
+    remaining_term: 4,
+    remaining_term_unit: 'years',
+    balance_date: '2026-03-10',
+    taken_out_year: 2021,
+    taken_out_month: 5,
+  }
+
+  it.each([
+    ['2026-04-30', 1_000, 4, '2026-03-10'],
+    ['2026-05-01', 750, 3, '2026-05-01'],
+    ['2027-04-30', 750, 3, '2026-05-01'],
+    ['2028-06-01', 250, 1, '2028-05-01'],
+    ['2030-01-01', 0, 0, '2029-05-01'],
+  ])('on %s owes %d', (date, balance, term, balanceDate) => {
+    const loan = loanOn(family, date)
+    expect(loan).toMatchObject({
+      outstanding_balance: balance,
+      remaining_term: term,
+      balance_date: balanceDate,
+    })
+    expect(loanPaid(family, '2026-03-10', date).toNumber()).toBe(1_000 - balance)
+  })
+
+  it('owes the same however often it is brought forward', () => {
+    let loan = family
+    for (const date of ['2026-06-20', '2026-12-31', '2027-05-01', '2027-08-08'])
+      loan = loanOn(loan, date)
+    expect(loan.outstanding_balance).toBe(500)
+  })
+
+  it('takes a balance from the day of an installment as having it paid', () => {
+    const paid: ProfileLiability = { ...family, balance_date: '2026-05-01' }
+    expect(loanOn(paid, '2027-04-30').outstanding_balance).toBe(1_000)
+    expect(loanOn(paid, '2027-05-01').outstanding_balance).toBe(750)
+  })
+
+  it('pays a year after a start that is later than the balance', () => {
+    const fresh: ProfileLiability = { ...family, taken_out_year: 2026 }
+    expect(loanOn(fresh, '2027-04-30').outstanding_balance).toBe(1_000)
+    expect(loanOn(fresh, '2027-05-01').outstanding_balance).toBe(750)
+  })
+
+  it('counts a term in months from the last anniversary', () => {
+    const months: ProfileLiability = {
+      ...family,
+      balance_date: '2026-06-10',
+      remaining_term: 18,
+      remaining_term_unit: 'months',
+    }
+    expect(loanOn(months, '2027-10-31').outstanding_balance).toBe(750)
+    expect(loanOn(months, '2027-11-01').outstanding_balance).toBe(0)
+  })
+
+  it('settles a term that ran out before the balance on the day after it', () => {
+    const over: ProfileLiability = {
+      ...family,
+      balance_date: '2026-10-01',
+      remaining_term: 3,
+      remaining_term_unit: 'months',
+    }
+    expect(loanOn(over, '2026-10-01').outstanding_balance).toBe(1_000)
+    expect(loanOn(over, '2026-10-02')).toMatchObject({
+      outstanding_balance: 0,
+      balance_date: '2026-10-02',
+    })
+  })
+
+  it('takes the installments due since the last balance off the term', () => {
+    const loan = { ...family }
+    enterBalance(loan, 740, '2026-06-20')
+    expect(loan).toMatchObject({ remaining_term: 3, balance_date: '2026-06-20' })
+    enterBalance(loan, 730, '2027-03-20')
+    expect(loan.remaining_term).toBe(3)
+  })
+
+  it('keeps the figures shown when only the Loan start is edited', () => {
+    const shown = loanOn(family, '2026-06-20')
+    const [saved] = keepUntouchedLoans([family], [{ ...shown, taken_out_month: 2 }], '2026-06-20')
+    expect(saved).toMatchObject({ outstanding_balance: 750, balance_date: '2026-05-01' })
+  })
+})

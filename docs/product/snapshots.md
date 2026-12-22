@@ -79,7 +79,9 @@ concept has not moved here yet.
 - A loan in financial data counts from its own "Balance as of" date, not from
   the newest snapshot. What it owes on a later day is its balance after every
   installment due since then: on the same day of each month, on the
-  anniversary for a yearly loan, every seven days for a weekly one. From the
+  anniversary for a yearly loan, every seven days for a weekly one. A yearly
+  loan with a Loan start is paid on the first day of that month instead
+  (`projections.md`). From the
   31st, an installment falls on the last day of a shorter month.
 - A snapshot records what each loan owed on its date and the term it had left.
   Saving, editing, re-dating or deleting a snapshot never changes a loan, nor
