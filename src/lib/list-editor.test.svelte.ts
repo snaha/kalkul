@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { type ListEditor, createListEditor } from './list-editor.svelte'
+import type { Profile, ProfileInvestment, ProfileLiability, ProfileTangibleAsset } from './schemas'
+import storageKeys from './storage-keys'
+import { appStore } from './stores/app.svelte'
 
 interface StoredThing {
   id: string
@@ -36,12 +39,13 @@ function setup(options?: {
   cleanup: () => void
 } {
   const persisted: StoredThing[][] = []
+  let stored = options?.initial ?? []
   let editor!: ListEditor<ThingUI>
   // $effect.root provides the effect context the factory's autosave $effect
   // needs outside a component.
   const cleanup = $effect.root(() => {
     editor = createListEditor<StoredThing, ThingUI>({
-      load: () => options?.initial ?? [],
+      load: () => stored,
       toUI: (s) => ({
         id: s.id,
         name: s.name,
@@ -57,7 +61,11 @@ function setup(options?: {
       copyName: (name) => `${name} copy`,
       hasValue: (i) => (i.value ?? 0) > 0,
       toStored: (i, stored) => ({ ...stored, id: i.id, name: i.name, value: i.value ?? 0 }),
-      persist: options?.persist ?? ((items) => persisted.push(items)),
+      persist: (items) => {
+        if (options?.persist) options.persist(items)
+        else persisted.push(items)
+        stored = items
+      },
       // Nothing changes elsewhere in these tests; see setupShared for that.
       onChange: () => () => {},
       seedBlank: options?.seedBlank,
@@ -114,11 +122,10 @@ describe('createListEditor', () => {
 
   it('does not persist the seeded blank until it has a value', () => {
     const { editor, persisted, cleanup } = setup()
-    // Collapsing the untouched card is an edit that triggers autosave.
     editor.items[0].editing = false
     flushSync()
     vi.advanceTimersByTime(300)
-    expect(persisted).toEqual([[]])
+    expect(persisted).toEqual([])
     editor.items[0].value = 5
     flushSync()
     vi.advanceTimersByTime(300)
@@ -167,6 +174,40 @@ describe('createListEditor', () => {
     const { persisted, cleanup } = setup({ initial: [one] })
     vi.advanceTimersByTime(1000)
     expect(persisted).toEqual([])
+    cleanup()
+  })
+
+  it('saves nothing when a card is expanded or collapsed', () => {
+    const { editor, persisted, cleanup } = setup({ initial: [one] })
+    for (const editing of [true, false]) {
+      editor.items[0].editing = editing
+      flushSync()
+      vi.advanceTimersByTime(300)
+    }
+    editor.flushSave()
+    expect(persisted).toEqual([])
+    cleanup()
+  })
+
+  it('saves an edit made after a card was expanded', () => {
+    const { editor, persisted, cleanup } = setup({ initial: [one] })
+    editor.items[0].editing = true
+    flushSync()
+    editor.items[0].value = 42
+    flushSync()
+    vi.advanceTimersByTime(300)
+    expect(persisted).toEqual([[{ id: 'a', name: 'Existing', value: 42 }]])
+    cleanup()
+  })
+
+  it('keeps a pending edit when a card is collapsed before the save', () => {
+    const { editor, persisted, cleanup } = setup({ initial: [one] })
+    editor.items[0].value = 42
+    flushSync()
+    editor.items[0].editing = true
+    flushSync()
+    vi.advanceTimersByTime(300)
+    expect(persisted).toEqual([[{ id: 'a', name: 'Existing', value: 42 }]])
     cleanup()
   })
 
@@ -505,5 +546,238 @@ describe('createListEditor with changes made elsewhere', () => {
     cleanup()
     changeElsewhere([two])
     expect(editor.items.map((i) => i.id)).toEqual(['a'])
+  })
+})
+
+/** A store that changes other fields of the list while saving it. */
+function setupAdjusting(initial: StoredThing[], adjust: (items: StoredThing[]) => StoredThing[]) {
+  let stored = initial
+  const persisted: StoredThing[][] = []
+  let editor!: ListEditor<ThingUI>
+  const cleanup = $effect.root(() => {
+    editor = createListEditor<StoredThing, ThingUI>({
+      load: () => stored,
+      toUI: (s) => ({
+        id: s.id,
+        name: s.name,
+        value: s.value > 0 ? s.value : undefined,
+        editing: false,
+      }),
+      makeBlank: (index) => ({
+        id: `new-${index}`,
+        name: `Item ${index}`,
+        value: undefined,
+        editing: true,
+      }),
+      copyName: (name) => `${name} copy`,
+      hasValue: (i) => (i.value ?? 0) > 0,
+      toStored: (i, original) => ({ ...original, id: i.id, name: i.name, value: i.value ?? 0 }),
+      isComplete: (i) => i.name !== 'incomplete',
+      persist: (items) => {
+        persisted.push(items)
+        stored = adjust(items)
+      },
+      onChange: () => () => {},
+    })
+  })
+  flushSync()
+  const settle = () => {
+    flushSync()
+    vi.advanceTimersByTime(300)
+    flushSync()
+    vi.advanceTimersByTime(300)
+  }
+  return { editor, persisted, settle, cleanup }
+}
+
+describe('createListEditor after its own save', () => {
+  const two: StoredThing = { id: 'b', name: 'Second', value: 20 }
+  const lowerSecond = (items: StoredThing[]) =>
+    items.map((i) => (i.id === 'b' && i.value === 20 ? { ...i, value: 15, note: 'carried' } : i))
+
+  it('shows what was stored, and saves nothing for it', () => {
+    const { editor, persisted, settle, cleanup } = setupAdjusting([one, two], lowerSecond)
+    editor.items[0].value = 11
+    settle()
+    expect(editor.items.map((i) => i.value)).toEqual([11, 15])
+    expect(persisted).toHaveLength(1)
+    cleanup()
+  })
+
+  it('sends the stored values, rendered or not, with the next edit', () => {
+    const { editor, persisted, settle, cleanup } = setupAdjusting([one, two], lowerSecond)
+    editor.items[0].value = 11
+    settle()
+    editor.items[0].value = 12
+    settle()
+    expect(persisted.at(-1)).toEqual([
+      { id: 'a', name: 'Existing', value: 12 },
+      { id: 'b', name: 'Second', value: 15, note: 'carried' },
+    ])
+    cleanup()
+  })
+
+  it('keeps the item objects, open cards and drafts', () => {
+    const { editor, settle, cleanup } = setupAdjusting([one, two], lowerSecond)
+    editor.items[1].editing = true
+    editor.items.push({ id: 'draft', name: 'incomplete', value: 5, editing: true })
+    const before = [...editor.items]
+    editor.items[0].value = 11
+    settle()
+    expect(editor.items).toHaveLength(3)
+    expect(editor.items.every((item, i) => item === before[i])).toBe(true)
+    expect(editor.items.map((i) => i.editing)).toEqual([false, true, true])
+    cleanup()
+  })
+
+  it('leaves a field alone when the store kept what was sent', () => {
+    const { editor, settle, cleanup } = setupAdjusting([one, two], lowerSecond)
+    editor.items[0].value = 0
+    settle()
+    expect(editor.items[0].value).toBe(0)
+    cleanup()
+  })
+})
+
+describe('createListEditor over appStore', () => {
+  const loan = {
+    outstanding_balance: 1000,
+    installment_frequency: 'yearly',
+    annual_rate: 0,
+    installment_amount: 250,
+    remaining_term: 4,
+    remaining_term_unit: 'years',
+  } as const
+  const liability: ProfileLiability = { id: 'l', name: 'Loan', ...loan }
+  const asset: ProfileTangibleAsset = {
+    id: 't',
+    name: 'Car',
+    value: 5000,
+    status: 'financed',
+    ...loan,
+  }
+  const investment: ProfileInvestment = { id: 'i', name: 'ETF', balance: 1000, apy: 10 }
+
+  function store(profile: Partial<Profile>): void {
+    localStorage.setItem(
+      storageKeys.DATA,
+      JSON.stringify({
+        lastUpdated: new Date(2025, 0, 1).getTime(),
+        profile: { name: 'Test', email: '', cash_amount: 9000, ...profile },
+        portfolios: [],
+      }),
+    )
+    appStore.load()
+  }
+
+  /** An editor over one list of the profile, its items edited in their stored shape. */
+  function edit<T extends { id: string; name: string }>(
+    load: () => T[] | undefined,
+    persist: (items: T[]) => void,
+  ) {
+    let editor!: ListEditor<T & { editing: boolean }>
+    const cleanup = $effect.root(() => {
+      editor = createListEditor<T, T & { editing: boolean }>({
+        load,
+        toUI: (s) => ({ ...s, editing: false }),
+        makeBlank: () => {
+          throw new Error('not used')
+        },
+        copyName: (name) => name,
+        hasValue: () => true,
+        toStored: ({ editing: _editing, ...item }, prev) => ({ ...prev, ...item }) as unknown as T,
+        persist,
+        onChange: (listener) => appStore.onDataChange(listener),
+      })
+    })
+    flushSync()
+    const settle = () => {
+      flushSync()
+      vi.advanceTimersByTime(300)
+      flushSync()
+    }
+    return { editor, settle, cleanup }
+  }
+
+  const editLiabilities = () =>
+    edit(
+      () => appStore.profile.liabilities,
+      (liabilities) => appStore.updateProfile({ liabilities }),
+    )
+  const editAssets = () =>
+    edit(
+      () => appStore.profile.tangible_assets,
+      (tangible_assets) => appStore.updateProfile({ tangible_assets }),
+    )
+  const editInvestments = () =>
+    edit(
+      () => appStore.profile.investments,
+      (investments) => appStore.updateProfile({ investments }),
+    )
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date(2026, 1, 1))
+  })
+
+  afterEach(() => {
+    appStore.clear()
+  })
+
+  it('leaves storage alone when a card is expanded', () => {
+    store({ liabilities: [liability] })
+    const before = localStorage.getItem(storageKeys.DATA)
+    const { editor, settle, cleanup } = editLiabilities()
+    editor.items[0].editing = true
+    settle()
+    expect(localStorage.getItem(storageKeys.DATA)).toBe(before)
+    cleanup()
+  })
+
+  it('keeps the repaid balance of a liability through a second edit', () => {
+    const other: ProfileLiability = { ...liability, id: 'm', name: 'Other' }
+    store({ liabilities: [liability, other] })
+    const { editor, settle, cleanup } = editLiabilities()
+    editor.items[1].outstanding_balance = 600
+    settle()
+    expect(editor.items[0]).toMatchObject({ outstanding_balance: 750, remaining_term: 3 })
+    editor.items[0].name = 'Renamed'
+    settle()
+    expect(appStore.profile.liabilities?.[0]).toMatchObject({
+      name: 'Renamed',
+      outstanding_balance: 750,
+      remaining_term: 3,
+    })
+    cleanup()
+  })
+
+  it('keeps the repaid balance of a financed asset through a second edit', () => {
+    store({ tangible_assets: [asset] })
+    const { editor, settle, cleanup } = editAssets()
+    editor.items[0].value = 6000
+    settle()
+    expect(editor.items[0]).toMatchObject({ outstanding_balance: 750, remaining_term: 3 })
+    editor.items[0].value = 7000
+    settle()
+    expect(appStore.profile.tangible_assets?.[0]).toMatchObject({
+      value: 7000,
+      outstanding_balance: 750,
+      remaining_term: 3,
+    })
+    cleanup()
+  })
+
+  it('keeps the grown balance of an investment through a second edit', () => {
+    const other: ProfileInvestment = { ...investment, id: 'j', name: 'Other' }
+    store({ investments: [investment, other] })
+    const { editor, settle, cleanup } = editInvestments()
+    editor.items[1].balance = 2000
+    settle()
+    const grown = appStore.profile.investments?.[0].balance
+    expect(grown).toBeGreaterThan(1100)
+    expect(editor.items[0].balance).toBe(grown)
+    editor.items[0].name = 'Renamed'
+    settle()
+    expect(appStore.profile.investments?.[0]).toMatchObject({ name: 'Renamed', balance: grown })
+    cleanup()
   })
 })

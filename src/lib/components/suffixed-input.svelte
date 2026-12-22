@@ -39,7 +39,8 @@
   }: Props = $props()
 
   let focused = $state(false)
-  let draft = $state('')
+  // What the user typed since focusing the field; undefined until they type.
+  let draft = $state<string>()
 
   // Characters the user may type while editing.
   // Digits, both decimal separators, and the operators of a sum (+ - * /)
@@ -55,17 +56,21 @@
     return evaluateNumberInput(raw, decimalSep)
   }
 
-  // What the input should show given focus state.
-  let displayValue = $derived(focused ? draft : formatNumberInput(value, formatNumber))
+  // What the input should show given focus state. A focused field starts from
+  // the raw number so the user sees exactly what they can edit.
+  let displayValue = $derived.by(() => {
+    if (!focused) return formatNumberInput(value, formatNumber)
+    return draft ?? (value === undefined ? '' : numberDraft(value, decimalSep))
+  })
 
   function handleFocus() {
     focused = true
-    // Start editing from the raw number so the user sees exactly what they can edit.
-    draft = value === undefined ? '' : numberDraft(value, decimalSep)
+    draft = undefined
   }
 
   function handleBlur() {
     focused = false
+    if (draft === undefined) return
     const parsed = parseDraft(draft)
     if (parsed !== value) onValueChange(parsed)
   }
