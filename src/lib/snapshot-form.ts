@@ -1,18 +1,14 @@
 import { getCurrentProfile } from '$lib/current-values'
-import {
-  type Frequency,
-  type Profile,
-  type RemainingTermUnit,
-  type Snapshot,
-  normalizeSnapshots,
-} from '$lib/schemas'
+import type { Frequency, Profile, RemainingTermUnit, Snapshot } from '$lib/schemas'
 import {
   byId,
   captureSnapshot,
   countedCashFlows,
   profileAtSnapshot,
   recordsDebt,
+  resolveSnapshots,
   withMissingEntries,
+  withSavedSnapshot,
 } from '$lib/snapshots'
 import { parseDateOnly } from '$lib/utils'
 
@@ -37,6 +33,7 @@ export interface SnapshotField {
    * frequency has to survive the round trip.
    */
   frequency?: Frequency
+  repeatEvery?: number
   /**
    * Carried through untouched for a debt, the same way: the design draws no
    * term control, but a snapshot records the term beside the balance, and
@@ -46,11 +43,33 @@ export interface SnapshotField {
   remaining_term_unit?: RemainingTermUnit
   /** Figure the field opens with, and what it falls back to when cleared. */
   value: number
+  /** The snapshot records this figure as unknown; it stays so unless edited. */
+  unknown?: boolean
 }
 
 export interface SnapshotSection {
   id: SnapshotSectionId
   fields: SnapshotField[]
+  /**
+   * Set when a save records every field of the section, typed or not: the
+   * cash flows of a row saved as the newest, whose fields hold the profile's
+   * figures and are written onto it.
+   */
+  recordsEveryField?: boolean
+}
+
+type DebtTerm = Pick<SnapshotField, 'remaining_term' | 'remaining_term_unit'>
+
+/**
+ * The term a debt field carries: the one recorded beside the debt, which may be
+ * none, or the loan's own where `entry` records nothing owed.
+ */
+function debtTerm(
+  entry: (DebtTerm & { outstanding_balance?: number }) | undefined,
+  loan: DebtTerm,
+): DebtTerm {
+  const { remaining_term, remaining_term_unit } = entry?.outstanding_balance ? entry : loan
+  return { remaining_term, remaining_term_unit }
 }
 
 /**
@@ -75,25 +94,29 @@ export interface SnapshotSection {
  * estimate is that snapshot itself, so an item it never recorded still opens
  * at zero — it did not exist yet as far as the history knows.
  *
- * Cash flows make one exception, on the newest snapshot's own date. They are
- * history rather than baseline — the profile's may have moved on since without
- * recording anything — so there the estimate, which runs on the profile's
- * flows, would put today's onto that day. A flow opens at what the history
- * recorded for the date whenever it has a snapshot for it.
+ * Cash flows make one exception. A snapshot saved as the newest states the
+ * flows running now and writes them onto the profile, so on a date that makes
+ * it the newest each flow opens at the profile's figure and the section is
+ * marked `recordsEveryField`. `originalDate` is the date of the row being
+ * edited, which vacates that date when it moves.
  *
  * `estimateOn` is the date the unrecorded figures are estimated for, when it
  * is not `date`: see `editEstimateDate`.
+ *
+ * A figure `source` records as unknown opens at the value History calculates
+ * for it once `source` is saved on `date`, off `originalDate`.
  */
 export function buildSnapshotSections(
   profile: Profile,
   source: Snapshot,
   date: string,
+  originalDate?: string,
   estimateOn = date,
 ): SnapshotSection[] {
   const estimate = seedSnapshotOn(profile, estimateOn)
-  // Where a cash flow `source` never recorded is read from: see the exception above.
-  const flowFallback =
-    (profile.snapshots ?? []).find((snapshot) => snapshot.date === date) ?? estimate
+  const savedAsNewest = (profile.snapshots ?? []).every(
+    (snapshot) => snapshot.date === originalDate || snapshot.date < date,
+  )
 
   /** An item's entry in `source`, or in the estimate when `source` has none. */
   const lookup = <T extends { id: string }>(
@@ -104,24 +127,33 @@ export function buildSnapshotSections(
     const inEstimate = byId(estimated)
     return (id: string) => inSource.get(id) ?? inEstimate.get(id)
   }
+  const calculated = resolveSnapshots(
+    withSavedSnapshot(profile, { ...source, date }, originalDate),
+  ).find((snapshot) => snapshot.date === date)
+  const sourceInvestments = byId(source.investments)
   const investmentEntry = lookup(source.investments, estimate.investments)
+  const calculatedEntry = lookup(calculated?.investments, estimate.investments)
+  const sourceAssets = byId(source.tangible_assets)
   const assetEntry = lookup(source.tangible_assets, estimate.tangible_assets)
+  const calculatedAsset = lookup(calculated?.tangible_assets, estimate.tangible_assets)
   const liabilityEntry = lookup(source.liabilities, estimate.liabilities)
 
   // Incomes and expenses are the same shape and the same rules; one section
   // builder covers both.
   const cashFlowSection = (id: 'incomes' | 'expenses'): SnapshotSection => {
-    const entryOf = lookup(source[id], flowFallback[id])
+    const entryOf = lookup(source[id], estimate[id])
     return {
       id,
+      recordsEveryField: savedAsNewest,
       fields: countedCashFlows(profile[id]).map((flow) => {
-        const entry = entryOf(flow.id)
+        const entry = savedAsNewest ? flow : entryOf(flow.id)
         return {
           key: `${id}:${flow.id}`,
           itemId: flow.id,
           label: flow.name,
           kind: 'amount' as const,
           frequency: entry?.frequency ?? flow.frequency,
+          repeatEvery: entry ? entry.repeat_every : flow.repeat_every,
           value: entry?.amount ?? 0,
         }
       }),
@@ -130,12 +162,14 @@ export function buildSnapshotSections(
 
   const tangibleFields = (profile.tangible_assets ?? []).flatMap((asset): SnapshotField[] => {
     const entry = assetEntry(asset.id)
+    const recorded = sourceAssets.get(asset.id)
     const value: SnapshotField = {
       key: `tangible_assets:${asset.id}`,
       itemId: asset.id,
       label: asset.name,
       kind: 'value',
-      value: entry?.value ?? 0,
+      value: entry?.value ?? calculatedAsset(asset.id)?.value ?? 0,
+      unknown: recorded !== undefined && recorded.value === undefined,
     }
     // A snapshot that recorded debt keeps its field even once the asset is paid
     // off, so the figure stays the user's to correct instead of disappearing on
@@ -149,8 +183,7 @@ export function buildSnapshotSections(
         itemId: asset.id,
         label: asset.name,
         kind: 'debt',
-        remaining_term: entry?.remaining_term,
-        remaining_term_unit: entry?.remaining_term_unit,
+        ...debtTerm(entry, asset),
         value: entry?.outstanding_balance ?? 0,
       },
     ]
@@ -165,19 +198,25 @@ export function buildSnapshotSections(
           itemId: 'cash',
           label: '',
           kind: 'cash',
-          value: source.cash_amount ?? estimate.cash_amount ?? 0,
+          value: source.cash_amount ?? calculated?.cash_amount ?? estimate.cash_amount ?? 0,
+          unknown: source.cash_amount === undefined,
         },
       ],
     },
     {
       id: 'investments',
-      fields: (profile.investments ?? []).map((investment) => ({
-        key: `investments:${investment.id}`,
-        itemId: investment.id,
-        label: investment.name,
-        kind: 'balance',
-        value: investmentEntry(investment.id)?.balance ?? 0,
-      })),
+      fields: (profile.investments ?? []).map((investment) => {
+        const recorded = sourceInvestments.get(investment.id)
+        return {
+          key: `investments:${investment.id}`,
+          itemId: investment.id,
+          label: investment.name,
+          kind: 'balance',
+          value:
+            investmentEntry(investment.id)?.balance ?? calculatedEntry(investment.id)?.balance ?? 0,
+          unknown: recorded !== undefined && recorded.balance === undefined,
+        }
+      }),
     },
     { id: 'tangible_assets', fields: tangibleFields },
     {
@@ -189,8 +228,7 @@ export function buildSnapshotSections(
           itemId: liability.id,
           label: liability.name,
           kind: 'debt',
-          remaining_term: entry?.remaining_term,
-          remaining_term_unit: entry?.remaining_term_unit,
+          ...debtTerm(entry, liability),
           value: entry?.outstanding_balance ?? 0,
         }
       }),
@@ -198,6 +236,40 @@ export function buildSnapshotSections(
     cashFlowSection('incomes'),
     cashFlowSection('expenses'),
   ]
+}
+
+/** How often a cash-flow field repeats: its frequency and the count of periods. */
+export type FieldFrequency = Required<Pick<SnapshotField, 'frequency'>> &
+  Pick<SnapshotField, 'repeatEvery'>
+
+/** How often `field` repeats, when it is a cash flow. */
+export function frequencyOf(field: SnapshotField): FieldFrequency | undefined {
+  return field.frequency && { frequency: field.frequency, repeatEvery: field.repeatEvery }
+}
+
+/**
+ * `sections` with each typed cash flow at the frequency it was typed under.
+ *
+ * How often a cash-flow field repeats follows the date: the profile's
+ * frequency and count of periods on a row saved as the newest, the recorded
+ * ones on any other. A typed amount survives a re-date, and it was typed as
+ * so much a month, every 2 months or a year, so `typed` holds what each typed
+ * field showed (`frequencyOf`), keyed by field key, and the field keeps it.
+ * Otherwise 3,100 typed a month would be saved as 3,100 a year.
+ */
+export function withTypedFrequencies(
+  sections: SnapshotSection[],
+  typed: Record<string, FieldFrequency | undefined>,
+): SnapshotSection[] {
+  return sections.map((section) => ({
+    ...section,
+    fields: section.fields.map((field) => {
+      const pinned = field.frequency && typed[field.key]
+      return pinned
+        ? { ...field, frequency: pinned.frequency, repeatEvery: pinned.repeatEvery }
+        : field
+    }),
+  }))
 }
 
 /**
@@ -208,6 +280,8 @@ export function buildSnapshotSections(
  * missing or cleared falls back to the field's seeded value — an empty box
  * means "I have not said", the same convention Quick update uses. Recording a
  * balance of zero therefore takes a typed `0`; clearing the box does not do it.
+ * An unknown cash, investment or asset value figure stays unknown unless the
+ * user typed one.
  */
 export function snapshotFromFields(
   base: Snapshot,
@@ -218,10 +292,10 @@ export function snapshotFromFields(
   const fieldsOf = (id: SnapshotSectionId) =>
     sections.find((section) => section.id === id)?.fields ?? []
   const valueOf = (field: SnapshotField) => edits[field.key] ?? field.value
+  const figureOf = (field: SnapshotField) => (field.unknown ? edits[field.key] : valueOf(field))
 
   // The dialog edits no loan terms — the design draws none — so each debt is
-  // written back with the term its field carried, which is the one recorded
-  // beside the figure it opened at. Dropping it would restart the loan's clock
+  // written back with the term its field carried (`debtTerm`). Dropping it would restart the loan's clock
   // the next time the profile is re-baselined onto this snapshot.
   const tangibleFields = fieldsOf('tangible_assets')
   const tangible = tangibleFields
@@ -230,9 +304,10 @@ export function snapshotFromFields(
       const debt = tangibleFields.find(
         (other) => other.itemId === field.itemId && other.kind === 'debt',
       )
+      const value = figureOf(field)
       return {
         id: field.itemId,
-        value: valueOf(field),
+        ...(value === undefined ? {} : { value }),
         outstanding_balance: debt ? valueOf(debt) : undefined,
         remaining_term: debt?.remaining_term,
         remaining_term_unit: debt?.remaining_term_unit,
@@ -251,6 +326,7 @@ export function snapshotFromFields(
         amount: valueOf(field),
         // Every cash-flow field carries one; the fallback only satisfies the type.
         frequency: field.frequency ?? 'monthly',
+        repeat_every: field.repeatEvery,
       })),
       base[id],
     )
@@ -261,9 +337,12 @@ export function snapshotFromFields(
   // Entries the dialog wrote, followed by the ones from `base` it never covered.
   return {
     date,
-    cash_amount: cashField ? valueOf(cashField) : base.cash_amount,
+    cash_amount: cashField ? figureOf(cashField) : base.cash_amount,
     investments: withMissingEntries(
-      fieldsOf('investments').map((field) => ({ id: field.itemId, balance: valueOf(field) })),
+      fieldsOf('investments').map((field) => {
+        const balance = figureOf(field)
+        return balance === undefined ? { id: field.itemId } : { id: field.itemId, balance }
+      }),
       base.investments,
     ),
     tangible_assets: withMissingEntries(tangible, base.tangible_assets),
@@ -300,7 +379,7 @@ export function snapshotFromFields(
  * agrees with the figures the user sees there.
  */
 export function seedSnapshotOn(profile: Profile, date: string): Snapshot {
-  const snapshots = normalizeSnapshots(profile.snapshots ?? [])
+  const snapshots = resolveSnapshots(profile)
   const latest = snapshots.at(-1)
   if (!latest || date >= latest.date) {
     return captureSnapshot(getCurrentProfile(profile, parseDateOnly(date)), date)
@@ -353,6 +432,11 @@ export function editEstimateDate(
  * its value is edited, whatever the profile says of it today. Entries keep
  * their place; a newly recorded one is appended. As in `snapshotFromFields`,
  * a cleared field is not an edit.
+ *
+ * A section marked `recordsEveryField` is the exception: the cash flows of a
+ * row saved as the newest are written whether typed or not. The store writes
+ * that row's flows onto the profile, so left as recorded they would put a
+ * figure the dialog never showed over the one it did.
  */
 export function snapshotWithEdits(
   snapshot: Snapshot,
@@ -364,7 +448,7 @@ export function snapshotWithEdits(
   const editedItems = new Set(
     sections.flatMap((section) =>
       section.fields
-        .filter((field) => edits[field.key] !== undefined)
+        .filter((field) => section.recordsEveryField || edits[field.key] !== undefined)
         .map((field) => itemKey(section, field)),
     ),
   )

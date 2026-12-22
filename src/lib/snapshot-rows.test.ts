@@ -89,9 +89,10 @@ describe('buildSnapshotRows', () => {
   test('states financial independence against the outflows of the day', () => {
     const profile: Profile = { ...PROFILE, snapshots: [captureSnapshot(PROFILE, '2026-06-01')] }
     // Investable net worth 20,000 + 80,000 − 5,000 = 95,000, against yearly
-    // outflows of 12,000 living + 12,000 mortgage + 3,000 card = 27,000.
-    // 95,000 / (27,000 × 25) = 14.074…%
-    expect(buildSnapshotRows(profile)[0].fiPercent).toBeCloseTo(14.0741, 4)
+    // outflows of 12,000 living + 12,000 mortgage = 24,000. The card's 3,000
+    // stays out: its balance already came off the investable net worth.
+    // 95,000 / (24,000 × 25) = 15.833…%
+    expect(buildSnapshotRows(profile)[0].fiPercent).toBeCloseTo(15.8333, 4)
   })
 
   test('leaves financial independence undefined when nothing flows out', () => {
@@ -117,8 +118,8 @@ describe('buildSnapshotRows', () => {
   test('states financial independence when no expenses were recorded as running', () => {
     const snapshot = { ...captureSnapshot(PROFILE, '2026-06-01'), expenses: [] }
     const profile: Profile = { ...PROFILE, snapshots: [snapshot] }
-    // 95,000 / (15,000 × 25) = 25.333…%
-    expect(buildSnapshotRows(profile)[0].fiPercent).toBeCloseTo(25.3333, 4)
+    // Only the mortgage flows out: 95,000 / (12,000 × 25) = 31.666…%
+    expect(buildSnapshotRows(profile)[0].fiPercent).toBeCloseTo(31.6667, 4)
   })
 
   test('nets a row off its own totals, whatever the profile holds today', () => {
@@ -183,5 +184,76 @@ describe('buildSnapshotRows', () => {
     expect(buildSnapshotRows(emptied)[0].deletable).toBe(true)
     const emptiedOlder: Profile = { ...bare, snapshots: [captureSnapshot(bare, '2026-01-01')] }
     expect(buildSnapshotRows(emptiedOlder)[0].deletable).toBe(true)
+  })
+})
+
+describe('buildSnapshotRows with unknown figures', () => {
+  test('totals an unknown figure at its calculated value', () => {
+    const rows = buildSnapshotRows({
+      name: 'Alice',
+      email: 'a@example.com',
+      cash_amount: 2_200,
+      snapshots: [
+        { date: '2026-01-01', cash_amount: 1_000 },
+        { date: '2026-03-01' },
+        { date: '2026-05-01', cash_amount: 2_200 },
+      ],
+    })
+    expect(rows.map((row) => row.netWorth)).toEqual([2_200, 1_590, 1_000])
+    expect(rows[1].totalAssets).toBe(1_590)
+  })
+
+  test('totals an unknown asset value at its calculated value', () => {
+    const rows = buildSnapshotRows({
+      name: 'Alice',
+      email: 'a@example.com',
+      cash_amount: 0,
+      tangible_assets: [{ id: 't1', name: 'Flat', value: 112_000, status: 'fully_owned' }],
+      snapshots: [
+        { date: '2026-01-01', cash_amount: 0, tangible_assets: [{ id: 't1', value: 100_000 }] },
+        { date: '2026-03-01', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+        { date: '2026-05-01', cash_amount: 0, tangible_assets: [{ id: 't1', value: 112_000 }] },
+      ],
+    })
+    expect(rows.map((row) => row.netWorth)).toEqual([112_000, 105_900, 100_000])
+    expect(rows[1].totalAssets).toBe(105_900)
+  })
+
+  test('an unknown asset value leaves total assets and net worth calculated, not FI', () => {
+    const rows = buildSnapshotRows({
+      name: 'Alice',
+      email: 'a@example.com',
+      cash_amount: 0,
+      tangible_assets: [{ id: 't1', name: 'Flat', value: 112_000, status: 'fully_owned' }],
+      snapshots: [
+        { date: '2026-01-01', cash_amount: 0, tangible_assets: [{ id: 't1', value: 100_000 }] },
+        { date: '2026-03-01', cash_amount: 0, tangible_assets: [{ id: 't1' }] },
+        { date: '2026-05-01', cash_amount: 0, tangible_assets: [{ id: 't1', value: 112_000 }] },
+      ],
+    })
+    expect(rows.map((row) => row.given)).toEqual([
+      { totalAssets: true, netWorth: true, fiPercent: true },
+      { totalAssets: false, netWorth: false, fiPercent: true },
+      { totalAssets: true, netWorth: true, fiPercent: true },
+    ])
+  })
+
+  test('an unknown cash or investment figure leaves FI calculated too', () => {
+    const rows = buildSnapshotRows({
+      name: 'Alice',
+      email: 'a@example.com',
+      cash_amount: 2_200,
+      investments: [{ id: 'inv1', name: 'ETF', balance: 5_000, apy: 0 }],
+      snapshots: [
+        { date: '2026-01-01', cash_amount: 1_000, investments: [{ id: 'inv1', balance: 4_000 }] },
+        { date: '2026-03-01', investments: [{ id: 'inv1', balance: 4_500 }] },
+        { date: '2026-05-01', cash_amount: 2_200, investments: [{ id: 'inv1' }] },
+      ],
+    })
+    expect(rows.map((row) => row.given)).toEqual([
+      { totalAssets: false, netWorth: false, fiPercent: false },
+      { totalAssets: false, netWorth: false, fiPercent: false },
+      { totalAssets: true, netWorth: true, fiPercent: true },
+    ])
   })
 })

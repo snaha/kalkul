@@ -11,14 +11,9 @@ concurrency:
 permissions:
   contents: read
 
+# No dependency audit here: a pull request is checked for what it adds
+# (audit-pr.yaml) and main is audited daily (audit-drift.yaml).
 jobs:
-  # An advisory in the lockfile that is not on the accepted list stops the
-  # deploy (audit.yaml).
-  audit:
-    uses: ./.github/workflows/audit.yaml
-    permissions:
-      contents: read
-
   # Installs and builds with a read-only token that is not left in the
   # checkout, so no dependency's install or build script can push.
   build:
@@ -60,7 +55,7 @@ jobs:
   # downloads the build and pushes it.
   deploy:
     runs-on: ubuntu-latest
-    needs: [audit, build]
+    needs: build
     permissions:
       contents: write
     steps:
