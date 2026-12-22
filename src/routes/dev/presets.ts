@@ -114,11 +114,13 @@ function rewoundSnapshot(
 
   return {
     ...snapshot,
-    cash_amount: round((snapshot.cash_amount ?? 0) * liquidFactor),
-    investments: snapshot.investments?.map((investment) => ({
-      ...investment,
-      balance: round((investment.balance ?? 0) * liquidFactor),
-    })),
+    cash_amount:
+      snapshot.cash_amount === undefined ? undefined : round(snapshot.cash_amount * liquidFactor),
+    investments: snapshot.investments?.map((investment) =>
+      investment.balance === undefined
+        ? investment
+        : { ...investment, balance: round(investment.balance * liquidFactor) },
+    ),
     tangible_assets: snapshot.tangible_assets?.map((asset) => {
       const financing = financingFor(asset.id)
       return {
