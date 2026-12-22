@@ -365,6 +365,12 @@ const COMPOUNDING_PERIODS_PER_YEAR: Record<'daily' | 'monthly' | 'yearly', numbe
   yearly: 1,
 }
 
+/** How close to a whole number a period count is read as one. */
+const WHOLE_PERIOD_TOLERANCE = 1e-9
+
+/** The most a term rounded to two decimals is off, in its own unit. */
+const TERM_ROUNDING = 0.005
+
 /**
  * Total number of installments covered by a `remaining_term` expressed in the
  * given unit. `remaining_term` was historically always in years (multiplied by
@@ -373,19 +379,20 @@ const COMPOUNDING_PERIODS_PER_YEAR: Record<'daily' | 'monthly' | 'yearly', numbe
  *
  * The result may be fractional (18 months of yearly installments is 1.5
  * periods); `simulateLiability` settles the part period in the month the term
- * ends.
+ * ends. A term within rounding of a whole number of periods is that many: 0.17
+ * years of a monthly loan is 2.
  */
-function remainingTermPeriods(
+export function remainingTermPeriods(
   remainingTerm: number,
   unit: string | undefined,
   periodsPerYear: number,
 ): number {
-  if (unit === 'months') {
-    const years = remainingTerm / 12
-    return years * periodsPerYear
-  }
   // Absent unit defaults to years (legacy behaviour).
-  return remainingTerm * periodsPerYear
+  const unitsPerYear = unit === 'months' ? 12 : 1
+  const periods = (remainingTerm / unitsPerYear) * periodsPerYear
+  const whole = Math.round(periods)
+  const tolerance = (TERM_ROUNDING / unitsPerYear) * periodsPerYear + WHOLE_PERIOD_TOLERANCE
+  return whole > 0 && Math.abs(periods - whole) <= tolerance ? whole : periods
 }
 
 /**
@@ -544,9 +551,6 @@ function partPeriodInterest(
       : periodRate.mul(partPeriod)
   return balance.mul(rate)
 }
-
-/** How close to a whole number a period count is read as one. */
-const WHOLE_PERIOD_TOLERANCE = 1e-9
 
 function simulateLiability(
   liability: ProfileLiability,

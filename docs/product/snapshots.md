@@ -92,6 +92,15 @@ concept has not moved here yet.
   before it fell due. Typing a balance dates it today and takes the
   installments due since off the term. The date can then be set to the
   statement's; a day after today is not taken.
+- A loan keeps its installment. A new balance, rate or interest type gives a new
+  remaining term: the nearest whole number of installments, at least one. The
+  last payment clears what is left, so it is a bit smaller or larger.
+- Typing a remaining term calculates the installment from it, and that term
+  then holds for the edits that follow while the page is open. So does a loan
+  recorded without an installment. A new installment frequency also calculates
+  the installment, over the term the loan has.
+- An installment that does not cover the interest leaves the remaining term as
+  it is.
 - A loan saved as it was shown keeps its stored balance, term and date.
 - An edit on a card that changes what the loan owed at the last record records a
   snapshot, as any new balance does. A new rate, installment or term alone
@@ -189,8 +198,13 @@ and 12 months left.
 - On 15 June the user saves a snapshot and types 9,000 for the loan. History
   shows 9,000 on that day. The loan still owes 7,000, and so does the
   dashboard.
-- On 20 June the user types 7,500 in Financial data. The card shows 20 June and
-  7 months left. Set to 1 June instead, the balance counts from there.
+- On 20 June the user types 7,500 in Financial data. The card shows 20 June, the
+  installment stays 1,000 and 8 months are left: seven of 1,000 and a last one
+  of 500. Set to 1 June instead, the balance counts from there.
+- They type 7,300. 7 months are left, and the last payment is 1,300.
+
+A mortgage owes 391,949 at 4.5%, repaid at 2,013.45 a month. The installment is
+rounded by the bank, and the remaining term is 350 months.
 
 ### Cash flows
 

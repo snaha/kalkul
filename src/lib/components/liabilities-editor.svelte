@@ -17,7 +17,7 @@
   import { Label } from '$lib/components/ui/label'
   import { createListEditor } from '$lib/list-editor.svelte'
   import { enterBalance, keepUntouchedLoans } from '$lib/loan-balance'
-  import { rederiveLoanPair } from '$lib/loan-pair'
+  import { openingAnchor, rederiveLoanPair } from '$lib/loan-pair'
   import type {
     CompoundingFrequency,
     Frequency,
@@ -53,9 +53,8 @@
     // UI-only: whether the Interest section starts open.
     showAdvanced: boolean
     editing: boolean
-    // UI-only: which of Installment amount / Remaining term the user last
-    // edited, so changing the rate/principal/frequency re-derives its
-    // counterpart instead of leaving both stale.
+    // UI-only: which of Installment amount / Remaining term is kept while the
+    // other is derived.
     derivedFrom: 'amount' | 'term'
   }
 
@@ -82,7 +81,7 @@
       // default, simple interest, which every saved liability stores.
       showAdvanced: l.interest_type === 'compound' || l.compounding_frequency !== undefined,
       editing: false,
-      derivedFrom: 'term',
+      derivedFrom: openingAnchor(l),
     }),
     makeBlank: (index) => ({
       id: crypto.randomUUID(),
@@ -150,9 +149,8 @@
     return appStore.formatCurrencyCode(val)
   }
 
-  // Installment amount ⇄ Term: the field the user last edited anchors
-  // the pair; rederiveLoanPair derives the other from the principal, rate,
-  // frequency and unit whenever any of them changes.
+  // Installment amount ⇄ Term: a loan keeps its installment, or the side typed
+  // last; rederiveLoanPair derives the other.
   function rederive(liability: LiabilityUI): void {
     rederiveLoanPair(liability, liability.derivedFrom)
   }
@@ -218,7 +216,8 @@
                 onValueChange={(v) => {
                   if (v) {
                     liability.installment_frequency = v
-                    onLoanInputChange(liability)
+                    // Another frequency keeps the end of the loan.
+                    rederiveLoanPair(liability, 'term')
                   }
                 }}
               />

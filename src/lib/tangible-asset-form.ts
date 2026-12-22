@@ -187,8 +187,8 @@ export interface TangibleAssetUI {
   // UI-only: whether the Value & tax section starts open.
   showAdvanced: boolean
   editing: boolean
-  // UI-only: which of Installment amount / Term the user last edited, so the
-  // financed amount, rate and frequency re-derive its counterpart.
+  // UI-only: which of Installment amount / Term is kept while the other is
+  // derived.
   derivedFrom: 'amount' | 'term'
 }
 

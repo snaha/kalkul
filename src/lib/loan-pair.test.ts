@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { type LoanPairFields, rederiveLoanPair } from '$lib/loan-pair'
+import { type LoanPairFields, openingAnchor, rederiveLoanPair } from '$lib/loan-pair'
 
 // A financed remainder: 345 000 bought with 70 000 down, at 4.5 % over 20
 // years of monthly installments.
@@ -36,6 +36,46 @@ describe('rederiveLoanPair', () => {
     expect(l.remaining_term).toBe(20)
   })
 
+  it.each([
+    ['a smaller', 1_800, 4],
+    ['a larger', 1_650, 3],
+    ['its only', 200, 1],
+  ])('derives whole installments with %s last payment', (_, balance, term) => {
+    const l: LoanPairFields = {
+      ...loan,
+      outstanding_balance: balance,
+      annual_rate: 0,
+      installment_frequency: 'yearly',
+      installment_amount: 500,
+    }
+    rederiveLoanPair(l, 'amount')
+    expect(l).toMatchObject({ installment_amount: 500, remaining_term: term })
+  })
+
+  it('keeps the term of a mortgage whose installment the bank rounded', () => {
+    const l: LoanPairFields = {
+      ...loan,
+      outstanding_balance: 391_949,
+      installment_amount: 2_013.45,
+      remaining_term: undefined,
+      remaining_term_unit: 'months',
+    }
+    rederiveLoanPair(l, 'amount')
+    expect(l.remaining_term).toBe(350)
+  })
+
+  it('derives the installment over the whole installments a rounded term stands for', () => {
+    // Two monthly installments are 0.17 years.
+    const l: LoanPairFields = {
+      ...loan,
+      outstanding_balance: 1_000,
+      annual_rate: 0,
+      remaining_term: 0.17,
+    }
+    rederiveLoanPair(l, 'term')
+    expect(l.installment_amount).toBe(500)
+  })
+
   it('compounds the way the loan says it does', () => {
     const yearly: LoanPairFields = {
       ...loan,
@@ -54,5 +94,16 @@ describe('rederiveLoanPair', () => {
     const tooSmall: LoanPairFields = { ...loan, remaining_term: 7, installment_amount: 100 }
     rederiveLoanPair(tooSmall, 'amount')
     expect(tooSmall.remaining_term).toBe(7)
+  })
+})
+
+describe('openingAnchor', () => {
+  it('keeps the installment of a loan that has one', () => {
+    expect(openingAnchor({ installment_amount: 500 })).toBe('amount')
+  })
+
+  it('keeps the term of a loan without an installment', () => {
+    expect(openingAnchor({ installment_amount: undefined })).toBe('term')
+    expect(openingAnchor({ installment_amount: 0 })).toBe('term')
   })
 })

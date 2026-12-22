@@ -670,6 +670,16 @@ between its balances and the first month it pays, and none is counted twice.
   as the year closes (`financial-independence.md`, `runway.md`), so a first
   year of a few months needs no scaling of its own.
 
+### A typed installment gives whole installments
+
+In a projection's dialogs a typed installment gives the nearest whole number of
+installments, at least one, and the last payment clears what is left. A loan of
+1,800 at 0% with 500 a year runs for 4 years and ends with 300. A term rounded
+to two decimals stands for the whole installments it was rounded from: 0.17
+years of a monthly loan is 2. A new balance in these dialogs keeps the
+remaining term and calculates the installment, unless an installment was typed
+since the dialog opened.
+
 ### Today's cash that cannot cover what was paid
 
 The dashboard does not stop the way a projection does, since it shows one
