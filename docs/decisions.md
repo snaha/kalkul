@@ -10,6 +10,25 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-22 A recorded loan counts from its own date, and a snapshot never changes it
+
+**Context.** A loan's balance and term were read as of the newest snapshot, so
+whatever moved the snapshot moved the loan. Each Quick update restarted the
+loan's month: 12,000 repaid at 1,000 a month still owed 12,000 after 200 days
+of confirming only cash every 20 days. And a debt edited in the newest
+snapshot replaced the loan's balance while its installment and term stayed, so
+the difference landed in the last payment with interest on it.
+
+**Decision.** A loan in financial data has a "Balance as of" date beside its
+balance. What is owed on any other day is worked out from there: installments
+fall due on that day of each month, on its anniversary for a yearly loan and
+every seven days for a weekly one. A snapshot records what was owed on its
+date. Saving, editing or deleting one never changes a loan. A newer balance
+from a statement is entered on the loan in Financial data.
+
+**Why.** A loan follows its contract, not the days its owner opens the app. The
+cost is that a debt corrected in a snapshot corrects History only.
+
 ## 2026-12-21 An item added with "When projection starts" is bought in the first month
 
 **Context.** An investment or tangible asset a plan added itself with a start

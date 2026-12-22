@@ -168,6 +168,7 @@ export interface TangibleAssetUI {
   value: number | undefined
   status: TangibleAssetStatus
   outstanding_balance: number | undefined
+  balance_date: string | undefined
   installment_frequency: Frequency
   annual_rate: number | undefined
   installment_amount: number | undefined
@@ -205,6 +206,7 @@ export function toStoredTangibleAsset(
     value: a.value ?? 0,
     status: a.status,
     outstanding_balance: a.status === 'financed' ? (a.outstanding_balance ?? 0) : undefined,
+    balance_date: a.status === 'financed' ? a.balance_date : undefined,
     installment_frequency: a.status === 'financed' ? a.installment_frequency : undefined,
     annual_rate: a.status === 'financed' ? (a.annual_rate ?? 0) : undefined,
     installment_amount: a.status === 'financed' ? (a.installment_amount ?? 0) : undefined,

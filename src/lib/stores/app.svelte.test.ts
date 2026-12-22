@@ -3,9 +3,11 @@ import { init } from 'svelte-i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { track } from '$lib/analytics'
+import { getCurrentProfile } from '$lib/current-values'
 import { createPlan } from '$lib/plan-defaults'
 import type { Profile, StoredData } from '$lib/schemas'
 import { buildSnapshotSections, seedSnapshotOn, snapshotFromFields } from '$lib/snapshot-form'
+import { asLastRecorded } from '$lib/snapshots'
 import storageKeys from '$lib/storage-keys'
 import { toDateOnlyString } from '$lib/utils'
 
@@ -393,10 +395,9 @@ describe('appStore.updateProfile on a stale profile', () => {
   })
 
   it('carries the balances an edit did not mention forward to today', () => {
-    // Adding an investment re-dates the baseline to today. Cash, the existing
-    // ETF and the loan have to arrive there as the dashboard was showing them —
-    // left at their January values they would give back five months of accrual,
-    // growth and amortization the moment an unrelated edit landed.
+    // Adding an investment re-dates the baseline to today. Cash and the existing
+    // ETF have to arrive there as the dashboard was showing them. The loan keeps
+    // its balance and the date it is from.
     appStore.updateProfile({
       investments: [
         ...(STALE_PROFILE.investments ?? []),
@@ -407,7 +408,10 @@ describe('appStore.updateProfile on a stale profile', () => {
     expect(appStore.profile.cash_amount).toBe(24_758)
     expect(appStore.profile.investments?.[0].balance).toBe(104_400)
     expect(appStore.profile.investments?.[1].balance).toBe(5_000)
-    expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(5_118)
+    expect(appStore.profile.liabilities?.[0]).toMatchObject({
+      outstanding_balance: 6_000,
+      balance_date: '2026-01-01',
+    })
   })
 
   it('records the carried-forward balances in the new snapshot', () => {
@@ -444,19 +448,6 @@ describe('appStore.updateProfile on a stale profile', () => {
     expect(appStore.profile.cash_amount).toBe(15_000)
     expect(appStore.profile.investments?.[0].balance).toBe(100_000)
     expect(appStore.profile.snapshots?.at(-1)?.cash_amount).toBe(15_000)
-  })
-
-  it('amortizes loans the confirmation does not mention with its own clock', () => {
-    appStore.confirmBalances(
-      {
-        cash_amount: 15_000,
-        investments: [{ id: 'inv1', name: 'ETF', balance: 100_000, apy: 10 }],
-      },
-      { cash: true, investmentIds: new Set(['inv1']) },
-    )
-
-    expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(5_118)
-    expect(appStore.profile.liabilities?.[0].remaining_term).toBe(2.58)
   })
 
   it('leaves the baseline alone when only a cash flow changed', () => {
@@ -827,11 +818,7 @@ describe('appStore snapshot editing', () => {
     expect(appStore.profile.cash_amount).toBe(1_000)
   })
 
-  it('rewinds onto a snapshot that predates an asset being financed', () => {
-    // The house was owned outright when JAN was recorded and financed since.
-    // Rewinding restores the state the snapshot records: the debt the profile
-    // carries today did not exist on that date, so the asset goes back to being
-    // owned outright rather than keeping a balance the baseline never held.
+  it('rewinds the value of a financed asset and keeps its loan', () => {
     const house = {
       id: 't1',
       name: 'House',
@@ -854,36 +841,14 @@ describe('appStore snapshot editing', () => {
     expect(appStore.profile.snapshots?.map((s) => s.date)).toEqual(['2026-01-01'])
     expect(appStore.profile.tangible_assets?.[0]).toMatchObject({
       value: 250_000,
-      status: 'fully_owned',
-      outstanding_balance: undefined,
-    })
-
-    // And the profile now matches its newest snapshot again, so an unrelated
-    // edit records nothing rather than stamping today onto January's figures.
-    const rewound = appStore.profile.snapshots
-    appStore.updateProfile({ name: 'Bob' })
-    expect(appStore.profile.snapshots).toEqual(rewound)
-  })
-
-  it('rewinds onto a snapshot that predates an asset being paid off', () => {
-    // The mirror case: financed when JAN was recorded, paid off since and
-    // marked fully owned, which clears every financing field. Rewinding has to
-    // restore the debt the snapshot records and still hand the schema a valid
-    // financed asset, or the delete is rejected and silently does nothing.
-    appStore.updateProfile({
-      tangible_assets: [{ id: 't1', name: 'House', value: 300_000, status: 'fully_owned' }],
-      snapshots: [
-        { ...JAN, tangible_assets: [{ id: 't1', value: 250_000, outstanding_balance: 120_000 }] },
-        { ...JUN, tangible_assets: [{ id: 't1', value: 300_000 }] },
-      ],
-    })
-    appStore.deleteSnapshot('2026-06-01')
-    expect(appStore.profile.snapshots?.map((s) => s.date)).toEqual(['2026-01-01'])
-    expect(appStore.profile.tangible_assets?.[0]).toMatchObject({
-      value: 250_000,
       status: 'financed',
       outstanding_balance: 120_000,
     })
+
+    // The debt January does not record is no edit: a rename records nothing.
+    const rewound = appStore.profile.snapshots
+    appStore.updateProfile({ name: 'Bob' })
+    expect(appStore.profile.snapshots).toEqual(rewound)
   })
 
   it('leaves the only snapshot in place while anything is held', () => {
@@ -1125,33 +1090,86 @@ describe('appStore re-baselining a loan', () => {
     vi.useRealTimers()
   })
 
-  it('shortens the term with the balance when Quick update confirms today', () => {
-    appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
-    expect(loan()?.outstanding_balance).toBe(8_000)
-    expect(loan()?.remaining_term).toBe(8)
-  })
+  /** What the loan owes today, as the dashboard shows it. */
+  const owedToday = () =>
+    getCurrentProfile(appStore.profile.toJSON(), new Date()).liabilities?.[0].outstanding_balance
 
-  it('shortens it the same way when the History page saves a snapshot for today', () => {
-    // 'manage' mode bypasses the carry-forward, so the term has to travel in
-    // the snapshot itself. Leaving it at 12 against a balance of 8,000 would
-    // restart the loan's clock on every snapshot the user records.
+  /** Saves a snapshot dated today with `debt` typed for the loan. */
+  function saveToday(debt?: number): void {
     const stored = appStore.profile.toJSON()
     const seed = seedSnapshotOn(stored, TODAY)
+    const typed = debt === undefined ? {} : { 'liabilities:l1': debt }
     appStore.saveSnapshot(
-      snapshotFromFields(seed, buildSnapshotSections(stored, seed, TODAY), {}, TODAY),
+      snapshotFromFields(seed, buildSnapshotSections(stored, seed, TODAY), typed, TODAY),
     )
-    expect(loan()?.outstanding_balance).toBe(8_000)
-    expect(loan()?.remaining_term).toBe(8)
+  }
+
+  it('keeps the loan and records what it owes when Quick update confirms today', () => {
+    appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
+    expect(loan()).toMatchObject({
+      outstanding_balance: 12_000,
+      remaining_term: 12,
+      balance_date: '2026-01-15',
+    })
+    expect(appStore.profile.snapshots?.at(-1)?.liabilities).toEqual([
+      { id: 'l1', outstanding_balance: 7_000, remaining_term: 7, remaining_term_unit: 'months' },
+    ])
+    expect(owedToday()).toBe(7_000)
   })
 
-  it('puts the term back with the balance when the newest snapshot is deleted', () => {
-    // The inverse: rewinding to January restores 12,000 outstanding, so it has
-    // to restore the twelve installments that pay it off — a rewound balance
-    // against a shortened term would end the loan on a balloon payment.
+  it('repays the loan however often the balances are confirmed', () => {
+    for (let days = 20; days <= 200; days += 20) {
+      vi.setSystemTime(new Date(2026, 5, 15 + days))
+      appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
+    }
+    // 1 January 2027: eleven installments since 15 January 2026.
+    expect(owedToday()).toBe(1_000)
+  })
+
+  it('keeps the loan when the History page saves a snapshot for today', () => {
+    saveToday()
+    expect(loan()).toMatchObject({ outstanding_balance: 12_000, balance_date: '2026-01-15' })
+    expect(owedToday()).toBe(7_000)
+  })
+
+  it('records a debt typed in a snapshot without changing the loan', () => {
+    saveToday(9_000)
+    expect(appStore.profile.snapshots?.at(-1)?.liabilities?.[0].outstanding_balance).toBe(9_000)
+    expect(owedToday()).toBe(7_000)
+  })
+
+  it('records no snapshot for a rename after a debt was typed in one', () => {
+    saveToday(9_000)
+    const recorded = appStore.profile.snapshots
+    vi.setSystemTime(new Date(2026, 7, 20))
+    appStore.updateProfile({ name: 'Renamed' })
+    expect(appStore.profile.snapshots).toEqual(recorded)
+  })
+
+  it('keeps the loan when the newest snapshot is deleted', () => {
     appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
     appStore.deleteSnapshot(TODAY)
-    expect(loan()?.outstanding_balance).toBe(12_000)
-    expect(loan()?.remaining_term).toBe(12)
+    expect(loan()).toMatchObject({ outstanding_balance: 12_000, balance_date: '2026-01-15' })
+    expect(owedToday()).toBe(7_000)
+  })
+
+  it('records no snapshot when a card saves a new rate', () => {
+    appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
+    const recorded = appStore.profile.snapshots
+    vi.setSystemTime(new Date(2026, 7, 20))
+    // The card holds the loan as of the last record.
+    const shown = asLastRecorded(appStore.profile.toJSON()).liabilities![0]
+    appStore.updateProfile({ liabilities: [{ ...shown, annual_rate: 5 }] })
+    expect(loan()).toMatchObject({ outstanding_balance: 7_000, annual_rate: 5 })
+    expect(appStore.profile.snapshots).toEqual(recorded)
+  })
+
+  it('dates a new balance today, or on the day given with it', () => {
+    const edited = { ...LOAN_PROFILE.liabilities![0], outstanding_balance: 7_500 }
+    appStore.updateProfile({ liabilities: [edited] })
+    expect(loan()?.balance_date).toBe(TODAY)
+    appStore.updateProfile({ liabilities: [{ ...edited, balance_date: '2026-06-01' }] })
+    expect(loan()?.balance_date).toBe('2026-06-01')
   })
 })
 

@@ -1,8 +1,9 @@
 # Snapshots
 
 A snapshot records the figures a user's finances stood at on a date. This doc
-covers how a figure can be unknown, and the cash flows a snapshot records and
-how the History page's snapshot dialog reads and writes them. The rest of the
+covers how a figure can be unknown, how a snapshot records loans, and the cash
+flows a snapshot records and how the History page's snapshot dialog reads and
+writes them. The rest of the
 concept has not moved here yet.
 
 ## Vocabulary
@@ -19,6 +20,7 @@ concept has not moved here yet.
 | Property or car value             | `tangible_assets: [{ id }]`                                      | Unknown: calculated on read                                            |
 | None                              | No entry for the asset in `tangible_assets`                      | Not held on the date                                                   |
 | Income, expense in the dialog     | `incomes`, `expenses: [{ id, amount, frequency, repeat_every }]` | The cash flow's amount and how often it repeats, recorded for the date |
+| Balance as of                     | `balance_date` on a liability or a financed asset                | The day the loan's balance and remaining term are from                 |
 | Newest row                        | `latestSnapshot(profile.snapshots)`                              | The snapshot with the latest date                                      |
 | Saved as the newest               | `savedAsNewest` in `buildSnapshotSections`                       | No other snapshot is dated on or after the row's date                  |
 | Income, expense in Financial data | `profile.incomes`, `profile.expenses`                            | The cash flows running now                                             |
@@ -71,6 +73,35 @@ concept has not moved here yet.
   for it on the date being saved, and keeps it unknown unless a figure is
   typed. Changing the date, or duplicating the snapshot, recalculates it for
   the new date.
+
+### Loans
+
+- A loan in financial data counts from its own "Balance as of" date, not from
+  the newest snapshot. What it owes on a later day is its balance after every
+  installment due since then: on the same day of each month, on the
+  anniversary for a yearly loan, every seven days for a weekly one. From the
+  31st, an installment falls on the last day of a shorter month.
+- A snapshot records what each loan owed on its date and the term it had left.
+  Saving, editing, re-dating or deleting a snapshot never changes a loan, nor
+  whether an asset is financed. Deleting the newest one still rewinds cash,
+  investments and asset values.
+- A debt typed in a snapshot stands in History only.
+- A Quick update leaves every loan as it is and records what it owes that day.
+- The loan cards in Financial data show the balance and term as of the last
+  record, like every other figure there, dated the day the last installment
+  before it fell due. Typing a balance dates it today and takes the
+  installments due since off the term. The date can then be set to the
+  statement's; a day after today is not taken.
+- A loan saved as it was shown keeps its stored balance, term and date.
+- An edit on a card that changes what the loan owed at the last record records a
+  snapshot, as any new balance does. A new rate, installment or term alone
+  records none.
+- A loan written without a date (an AI client, a backup from before loans had
+  one) keeps the date it had while its balance is the same. A new balance is
+  from today, and a loan that arrives with its own history is from the newest
+  snapshot in it.
+- Cash is charged a loan's installments from the newest snapshot to today at
+  their yearly rate, while the loan was still owed at that snapshot.
 
 ### Cash flows
 
@@ -146,6 +177,21 @@ A car has no entry on 1 January, an unknown value on 1 February and 1 March,
 and 18,000 on 1 May. History shows it at 18,000 on both unknown dates and
 counts nothing for it on 1 January.
 
+### Loans
+
+A loan of 12,000 at 0%, repaid at 1,000 a month, has a balance as of 15 January
+and 12 months left.
+
+- On 14 February it owes 12,000, on 15 February 11,000, on 15 June 7,000 with 7
+  months left.
+- Quick update confirms only cash every 20 days until 1 January. The loan owes
+  1,000 then, as it does when nothing is confirmed.
+- On 15 June the user saves a snapshot and types 9,000 for the loan. History
+  shows 9,000 on that day. The loan still owes 7,000, and so does the
+  dashboard.
+- On 20 June the user types 7,500 in Financial data. The card shows 20 June and
+  7 months left. Set to 1 June instead, the balance counts from there.
+
 ### Cash flows
 
 January records a salary of 3,000 a month and June 4,000. The user then raises
@@ -200,6 +246,10 @@ a month.
 - Should a debt be able to be unknown, on a financed asset and on a liability?
   A missing asset debt already means owned outright, so it needs its own
   marker, and a loan's own terms may estimate it better than a straight line.
+- Should the snapshot dialog still let a debt be typed? It corrects History
+  only, and nothing in the dialog says so.
+- Cash pays installments at their yearly rate while the loan is paid on fixed
+  days, so the two differ by up to an installment between them.
 - Should an unknown asset value with a number on one side only follow the
   asset's own yearly change (`value_rate`) from it? Today it holds that number.
 - Quick update and a financial data edit record an asset's value as a number
@@ -233,6 +283,10 @@ a month.
 - `src/lib/snapshots.ts`: `resolveSnapshots`, `withUnknownBalances`,
   `unknownCategories`; `withSavedSnapshot`, `withRecordedFlows`,
   `withDeletedSnapshot`
+- `src/lib/loan-balance.ts`: `loanOn`, what a loan owes on a date;
+  `enterBalance` and `keepUntouchedLoans` for the cards. `withLoansOn`,
+  `asLastRecorded` and `withLoansDated` in `src/lib/snapshots.ts` apply it to a
+  profile. `src/lib/components/balance-date-field.svelte` is the field
 - `src/lib/schemas.ts`: `snapshotSchema`
 - `src/routes/(app)/quick-update-dialog.svelte`, `quick-update-confirm.ts`
 - `src/lib/snapshot-form.ts`: the snapshot dialog. `buildSnapshotSections`

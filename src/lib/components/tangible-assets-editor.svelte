@@ -7,6 +7,7 @@
   import Percent from '@lucide/svelte/icons/percent'
   import Plus from '@lucide/svelte/icons/plus'
 
+  import BalanceDateField from '$lib/components/balance-date-field.svelte'
   import EditableItemCard from '$lib/components/editable-item-card.svelte'
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
   import FormSection from '$lib/components/form-section.svelte'
@@ -16,6 +17,7 @@
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
   import { createListEditor } from '$lib/list-editor.svelte'
+  import { enterBalance, keepUntouchedLoans } from '$lib/loan-balance'
   import { rederiveLoanPair } from '$lib/loan-pair'
   import type { ProfileTangibleAsset } from '$lib/schemas'
   import {
@@ -24,11 +26,15 @@
     getTangibleAssetStatusItems,
     getValueOverTimeItems,
   } from '$lib/select-options'
+  import { asLastRecorded, latestSnapshot } from '$lib/snapshots'
   import { appStore } from '$lib/stores/app.svelte'
   import { type TangibleAssetUI, toStoredTangibleAsset } from '$lib/tangible-asset-form'
+  import { toDateOnlyString } from '$lib/utils'
+
+  const today = () => toDateOnlyString(new Date())
 
   const editor = createListEditor<ProfileTangibleAsset, TangibleAssetUI>({
-    load: () => appStore.profile.tangible_assets ?? [],
+    load: () => asLastRecorded(appStore.profile.toJSON()).tangible_assets ?? [],
     toUI: (a) => {
       const ui: TangibleAssetUI = {
         id: a.id,
@@ -39,6 +45,7 @@
           a.outstanding_balance !== undefined && a.outstanding_balance > 0
             ? a.outstanding_balance
             : undefined,
+        balance_date: a.status === 'financed' ? a.balance_date : today(),
         installment_frequency: a.installment_frequency ?? 'monthly',
         annual_rate: a.annual_rate !== undefined && a.annual_rate > 0 ? a.annual_rate : undefined,
         installment_amount:
@@ -70,6 +77,7 @@
       value: undefined,
       status: 'fully_owned',
       outstanding_balance: undefined,
+      balance_date: today(),
       installment_frequency: 'monthly',
       annual_rate: undefined,
       installment_amount: undefined,
@@ -91,7 +99,11 @@
     onChange: (listener) => appStore.onDataChange(listener),
     persist: (data) =>
       appStore.updateProfile({
-        tangible_assets: data,
+        tangible_assets: keepUntouchedLoans(
+          appStore.profile.tangible_assets,
+          data,
+          latestSnapshot(appStore.profile.snapshots)?.date,
+        ),
       }),
   })
   onDestroy(editor.flushSave)
@@ -156,20 +168,23 @@
 
           {#if asset.status === 'financed'}
             <FormSection icon={HandCoins} title={$_('page.plan.financingDetails')} open>
-              <div class="flex flex-col gap-2">
-                <Label for="outstandingBalance-{asset.id}"
-                  >{$_('page.setup.tangibleAssets.outstandingBalance')}</Label
-                >
-                <SuffixedInput
-                  id="outstandingBalance-{asset.id}"
-                  value={asset.outstanding_balance}
-                  suffix={currencyLabel}
-                  formatNumber={appStore.formatNumber}
-                  onValueChange={(v) => {
-                    asset.outstanding_balance = v
-                    rederiveLoanPair(asset, asset.derivedFrom)
-                  }}
-                />
+              <div class="flex items-end gap-2">
+                <div class="flex flex-1 flex-col gap-2">
+                  <Label for="outstandingBalance-{asset.id}"
+                    >{$_('page.setup.tangibleAssets.outstandingBalance')}</Label
+                  >
+                  <SuffixedInput
+                    id="outstandingBalance-{asset.id}"
+                    value={asset.outstanding_balance}
+                    suffix={currencyLabel}
+                    formatNumber={appStore.formatNumber}
+                    onValueChange={(v) => {
+                      enterBalance(asset, v, today())
+                      rederiveLoanPair(asset, asset.derivedFrom)
+                    }}
+                  />
+                </div>
+                <BalanceDateField id="balanceDate-{asset.id}" bind:value={asset.balance_date} />
               </div>
               <div class="flex items-center gap-2">
                 <div class="flex flex-1 flex-col gap-2">

@@ -651,7 +651,8 @@ count those days twice.
 The Current projection opens with the balances carried forward to its start,
 the same carrying the dashboard does up to today (`getCurrentProfile`): cash
 with the income, expenses and installments of the days in between,
-investments with their growth and transfers, loans paid down. So no day falls
+investments with their growth and transfers, loans paid down from their own
+date (`snapshots.md`). So no day falls
 between its balances and the first month it pays, and none is counted twice.
 
 - A recurring income, expense or transfer runs from the start month, even
@@ -1019,7 +1020,8 @@ rather than papering over it.
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
   with a decision on taxing a sale (#474).
-- A saved plan copies the balances as last recorded, not carried forward to
+- A saved plan copies the balances as last recorded, a loan's as it stood that
+  day, not carried forward to
   its start as the Current projection's are. The days between the record and
   the start are in neither the balances nor the projection, and a plan saved
   earlier that starts in the month its balances were recorded in counts part
