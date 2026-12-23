@@ -6643,3 +6643,141 @@ describe('an imported asset is already owned', () => {
     expect(result.map((r) => r.liabilities)).toEqual([0, 0, 750, 500, 250, 0])
   })
 })
+
+describe('a loan without a term', () => {
+  // 1,000 at 0 %, 250 a year, no term: the dialog stores an empty term as 0.
+  const loan: ProfileLiability = {
+    id: 'l1',
+    name: 'Loan',
+    outstanding_balance: 1000,
+    installment_frequency: 'yearly',
+    annual_rate: 0,
+    installment_amount: 250,
+    remaining_term: 0,
+  }
+  const plan = makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' })
+
+  it('is paid down by its installments until nothing is owed', () => {
+    const result = project({ ...plan, liabilities: [loan] }, makeProfile())
+    expect(result.map((r) => Math.round(r.liabilities))).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => Math.round(r.cash))).toEqual([750, 500, 250, 0, 0, 0])
+  })
+
+  it('pays only what is left in its last installment', () => {
+    const result = project(
+      { ...plan, liabilities: [{ ...loan, installment_amount: 400 }] },
+      makeProfile(),
+    )
+    expect(result.map((r) => Math.round(r.liabilities))).toEqual([600, 200, 0, 0, 0, 0])
+    expect(result.map((r) => Math.round(r.cash))).toEqual([600, 200, 0, 0, 0, 0])
+  })
+
+  it('grows when the installment does not cover the interest', () => {
+    // 10 % of 1,000 is 100 a year; 60 is paid, so 40 is added each year.
+    const result = project(
+      { ...plan, liabilities: [{ ...loan, annual_rate: 10, installment_amount: 60 }] },
+      makeProfile({ cash_amount: 1000 }),
+    )
+    expect(result.slice(0, 3).map((r) => Math.round(r.liabilities))).toEqual([1040, 1084, 1132])
+  })
+
+  // No installment either: nothing is ever paid, so the interest is added to
+  // what is owed. 10 % a year on 1,000: 1,100, then 1,210, then 1,331.
+  const unpaid: ProfileLiability = { ...loan, annual_rate: 10, installment_amount: 0 }
+
+  it('accrues its interest when it has no installment either', () => {
+    const result = project({ ...plan, liabilities: [unpaid] }, makeProfile())
+    expect(result.map((r) => Math.round(r.liabilities))).toEqual([
+      1100, 1210, 1331, 1464, 1611, 1772,
+    ])
+    expect(result.map((r) => Math.round(r.cash))).toEqual([1000, 1000, 1000, 1000, 1000, 1000])
+  })
+
+  it('adds unpaid interest once per installment period, on simple interest too', () => {
+    // The same loan on a monthly cadence adds 10 % / 12 of what is owed every
+    // month, so the unpaid interest earns interest twelve times a year:
+    // 1,000 x (1 + 0.1 / 12)^12 = 1,104.71, on simple interest too.
+    const owedAfterAYear = (overrides: Partial<ProfileLiability>) =>
+      project({ ...plan, liabilities: [{ ...unpaid, ...overrides }] }, makeProfile())[0].liabilities
+    expect(owedAfterAYear({ installment_frequency: 'yearly' })).toBeCloseTo(1100, 2)
+    expect(owedAfterAYear({ installment_frequency: 'monthly' })).toBeCloseTo(1104.71, 2)
+    expect(
+      owedAfterAYear({ installment_frequency: 'monthly', interest_type: 'simple' }),
+    ).toBeCloseTo(1104.71, 2)
+  })
+
+  it('adds unpaid interest at its own compounding frequency when compound', () => {
+    const owedAfterAYear = (overrides: Partial<ProfileLiability>) =>
+      project({ ...plan, liabilities: [{ ...unpaid, ...overrides }] }, makeProfile())[0].liabilities
+    expect(
+      owedAfterAYear({
+        installment_frequency: 'monthly',
+        interest_type: 'compound',
+        compounding_frequency: 'yearly',
+      }),
+    ).toBeCloseTo(1100, 2)
+    expect(
+      owedAfterAYear({
+        installment_frequency: 'yearly',
+        interest_type: 'compound',
+        compounding_frequency: 'monthly',
+      }),
+    ).toBeCloseTo(1104.71, 2)
+  })
+
+  it('stays as entered with no installment and no interest', () => {
+    const result = project(
+      { ...plan, liabilities: [{ ...loan, installment_amount: 0 }] },
+      makeProfile(),
+    )
+    expect(result.map((r) => Math.round(r.liabilities))).toEqual([
+      1000, 1000, 1000, 1000, 1000, 1000,
+    ])
+  })
+
+  it('is repaid with its interest at a planned pay-off', () => {
+    const liabilities: ProfileLiability[] = [
+      { ...unpaid, pay_off: 'at_specific_date', pay_off_year: 2027, pay_off_month: 12 },
+    ]
+    const result = project({ ...plan, liabilities }, makeProfile({ cash_amount: 1000 }))
+    expect(result.map((r) => Math.round(r.liabilities))).toEqual([1100, 1210, 0, 0, 0, 0])
+    expect(result.map((r) => Math.round(r.cash))).toEqual([2000, 2000, 669, 669, 669, 669])
+  })
+
+  it('is paid down on a financed asset too', () => {
+    const tangible_assets: ProfileTangibleAsset[] = [
+      {
+        id: 't1',
+        name: 'Car',
+        value: 1000,
+        status: 'financed',
+        outstanding_balance: 1000,
+        installment_frequency: 'yearly',
+        annual_rate: 0,
+        installment_amount: 250,
+        remaining_term: 0,
+      },
+    ]
+    const result = project(plan, makeProfile({ cash_amount: 1000, tangible_assets }))
+    expect(result.map((r) => Math.round(r.liabilities))).toEqual([750, 500, 250, 0, 0, 0])
+    expect(result.map((r) => Math.round(r.cash))).toEqual([750, 500, 250, 0, 0, 0])
+  })
+
+  it('charges the interest since the last period when it is paid off between periods', () => {
+    // 1,000 at 10% from July 2025: 1,210 owed in June 2027, and half a year's
+    // interest of 60.50 by December.
+    const carried: ProfileLiability = { ...loan, annual_rate: 10, installment_amount: 0 }
+    const result = project(
+      makePlan({
+        start_date: '2025-07-01',
+        end_date: '2030-01-01',
+        liabilities: [
+          { ...carried, pay_off: 'at_specific_date', pay_off_year: 2027, pay_off_month: 12 },
+        ],
+      }),
+      makeProfile({ cash_amount: 5000, liabilities: [carried] }),
+    )
+    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1270.5, 0, 0, 0])
+    expect(result.map((r) => r.liabilities)).toEqual([1000, 1100, 0, 0, 0, 0])
+  })
+})
