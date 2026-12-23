@@ -601,6 +601,7 @@
         "liabilitiesDescription": "Financial obligations — loans and debts not attached to a tangible asset."
       },
       "common": {
+        "balanceDate": "Balance as of",
         "amount": "Amount",
         "repeatEvery": "Repeat every",
         "repeatUnit": "Unit",
