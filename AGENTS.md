@@ -190,6 +190,7 @@ When linking from a bare `<a>` tag (not the `Button` component), the `svelte/no-
 
 - Use [conventional commits](https://www.conventionalcommits.org/) (e.g. `fix:`, `feat:`, `chore:`).
 - Keep PR titles and descriptions concise.
+- No tool attribution: a commit has no `Co-Authored-By` trailer for an AI assistant, and no commit message, PR description, review or comment names the tool that wrote it (no "Generated with Claude Code" line).
 - Omit automated-testing details from PR descriptions — TDD process, test counts, or "checks pass" statements. CI runs the full suite on every PR, so these add nothing. Manual or visual checks CI cannot do (e.g. "verified in the browser against the Figma frames") are worth a sentence.
 - Omit the issue number from branch names and titles
 - When a PR resolves an issue, reference it with a closing keyword (e.g. `Closes #53`) so GitHub closes the issue automatically on merge.
