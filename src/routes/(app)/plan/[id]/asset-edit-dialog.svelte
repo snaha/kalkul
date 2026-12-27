@@ -8,7 +8,13 @@
   import { Label } from '$lib/components/ui/label'
   import { investmentStartValid, storedInvestmentStart } from '$lib/investment-form'
   import { rederiveLoanPair } from '$lib/loan-pair'
-  import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
+  import {
+    isImportedPlanItem,
+    loansRepaying,
+    removePlanItem,
+    saveEditedPlanItem,
+  } from '$lib/plan-items'
+  import { planLoanLinks } from '$lib/plan-projection'
   import { planRangeOf } from '$lib/plan-range'
   import type {
     CashFlowEnd,
@@ -37,6 +43,7 @@
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
   import LocalOverrideNotice from './local-override-notice.svelte'
+  import RepaidLoanDeleteDialog from './repaid-loan-delete-dialog.svelte'
 
   export type AssetKind = 'investment' | 'tangibleAsset'
 
@@ -369,13 +376,41 @@
     close()
   }
 
+  // The loan that repays this asset's loan, and so sets its pay-off.
+  const repaidBy = $derived.by(() => {
+    if (target.kind !== 'tangibleAsset' || target.initial === undefined) return undefined
+    const by = planLoanLinks(plan.toJSON(), appStore.profile.toJSON()).repaidBy.get(
+      target.initial.id,
+    )
+    return (
+      by &&
+      $_('page.plan.repaidBy', {
+        values: { month: `${months[by.month - 1].label} ${by.year}`, name: by.name },
+      })
+    )
+  })
+
+  // Deleting an asset whose loan another loan repays asks what becomes of that loan.
+  let repaying = $derived(kind === 'investment' ? [] : loansRepaying(plan, form.id))
+  let deleteChoiceOpen = $state(false)
+
   function remove() {
+    if (repaying.length > 0) {
+      deleteChoiceOpen = true
+      return
+    }
     const confirmMessage =
       kind === 'investment'
         ? $_('page.plan.deleteInvestmentConfirm')
         : $_('page.plan.deleteTangibleAssetConfirm')
     if (!window.confirm(confirmMessage)) return
     removePlanItem(listKey, form.id, plan)
+    close()
+  }
+
+  function removeRepaid(then: 'remove' | 'keep') {
+    removePlanItem(listKey, form.id, plan, { then, profile: appStore.profile.toJSON() })
+    deleteChoiceOpen = false
     close()
   }
 </script>
@@ -449,6 +484,15 @@
       birthDateSet={appStore.profile.birth_date !== undefined}
       formatNumber={appStore.formatNumber}
       formatCurrency={appStore.formatCurrencyCode}
+      {repaidBy}
     />
   {/if}
 </ItemEditDialogShell>
+
+<RepaidLoanDeleteDialog
+  bind:open={deleteChoiceOpen}
+  name={form.name}
+  {repaying}
+  onRemove={() => removeRepaid('remove')}
+  onKeep={() => removeRepaid('keep')}
+/>

@@ -145,7 +145,7 @@ export function kalkulTools(app: App = appStore): KalkulTool[] {
     ),
     tool(
       'upsert_plan_item',
-      "Add or change an item in a plan: replaced by id when the plan has it, else added. The change lands on the plan only. A start or purchase of now is the current month as at_specific_date. Use this, never update_profile, for whatever is changed while working on a plan. A financed tangible asset carries outstanding_balance (the loan, which the projection uses). One added in the plan also carries down_payment (the cash paid at purchase, shown in the plan dialog): keep outstanding_balance at value less down_payment and change the two together, or leave down_payment out and the dialog derives it from the balance. One the plan was created with has no down_payment: change its outstanding_balance alone. An investment or tangible asset added in the plan with a start or purchase of immediately, or none, is bought with cash in the plan's first month. A loan runs from its start month and is settled in its pay-off month. A start on debt the user already carries is ignored, and so is a purchase on a tangible asset or a start on an investment the plan was created with: it is already owned. A yearly installment falls on the anniversary of the loan: twelve months after its start month for a liability added in the plan, twelve months after the purchase for the loan of an asset added in the plan, counted from the start of the plan when that is later. The loan of an item the plan was created with counts from taken_out_year and taken_out_month, and without them pays in every twelfth month from the start of the plan. A financed tangible asset may carry a pay_off of at_specific_date with pay_off_year and pay_off_month, as a liability does: the loan is paid off from cash in that month and the asset is kept. A loan has no dated changes: to refinance it, or to change its rate or installment from some month, pay it off in that month and add a liability that starts then for what is still owed; a longer term alone is an edit of remaining_term. Returns the portfolio.",
+      "Add or change an item in a plan: replaced by id when the plan has it, else added. The change lands on the plan only. A start or purchase of now is the current month as at_specific_date. Use this, never update_profile, for whatever is changed while working on a plan. A financed tangible asset carries outstanding_balance (the loan, which the projection uses). One added in the plan also carries down_payment (the cash paid at purchase, shown in the plan dialog): keep outstanding_balance at value less down_payment and change the two together, or leave down_payment out and the dialog derives it from the balance. One the plan was created with has no down_payment: change its outstanding_balance alone. An investment or tangible asset added in the plan with a start or purchase of immediately, or none, is bought with cash in the plan's first month. A loan runs from its start month and is settled in its pay-off month. A start on debt the user already carries is ignored, and so is a purchase on a tangible asset or a start on an investment the plan was created with: it is already owned. A yearly installment falls on the anniversary of the loan: twelve months after its start month for a liability added in the plan, twelve months after the purchase for the loan of an asset added in the plan, counted from the start of the plan when that is later. The loan of an item the plan was created with counts from taken_out_year and taken_out_month, and without them pays in every twelfth month from the start of the plan. A financed tangible asset may carry a pay_off of at_specific_date with pay_off_year and pay_off_month, as a liability does: the loan is paid off from cash in that month and the asset is kept. A loan has no dated changes: to refinance it, or to change its rate or installment from some month, add a liability that starts in that month and names it in repays_ids (the id of a liability, or of a financed tangible asset for its loan; several ids merge several loans into one). The loans named are paid off in that month, after its installment, and need no pay_off of their own. The new liability borrows what they owe then: its outstanding_balance is not read, and repays_keeps says whether its term (the default) or its installment stays as given while the other follows. With repays_principal of specific_amount it borrows outstanding_balance instead: less leaves cash to pay the rest (an extra repayment), more stays in cash. A liability that finds nothing owed is never taken out. Only a liability added in the plan may repay others, and each loan is repaid by the first liability listed that names it. A longer term alone is an edit of remaining_term. Returns the portfolio.",
       z.object({
         ...planListInput,
         // Not a union of the item schemas: z.union takes the first that parses
@@ -163,12 +163,19 @@ export function kalkulTools(app: App = appStore): KalkulTool[] {
     ),
     tool(
       'remove_plan_item',
-      'Remove an item from a plan. Financial data is never changed. Returns the portfolio.',
-      z.object({ ...planListInput, id: z.string() }),
+      "Remove an item from a plan. Financial data is never changed. When the item is a liability or a financed tangible asset that other liabilities repay (repays_ids), repaying_loans says what becomes of those: 'keep' (the default) leaves them as ordinary loans of what they borrowed, 'remove' removes them too, and the loans that repay them. Returns the portfolio.",
+      z.object({
+        ...planListInput,
+        id: z.string(),
+        repaying_loans: z.enum(['keep', 'remove']).optional(),
+      }),
       DESTRUCTIVE,
-      ({ portfolio_id, list, id }) => {
+      ({ portfolio_id, list, id, repaying_loans }) => {
         const portfolio = findPortfolio(app, portfolio_id)
-        removePlanItem(list, id, portfolio)
+        removePlanItem(list, id, portfolio, {
+          then: repaying_loans ?? 'keep',
+          profile: app.profile.toJSON(),
+        })
         return text(portfolio.toJSON())
       },
     ),
