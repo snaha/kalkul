@@ -9,6 +9,7 @@
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import LoanStartField from '$lib/components/loan-start-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Label } from '$lib/components/ui/label'
@@ -52,6 +53,9 @@
     // Installment amount ⇄ Term derivation compounds the way the engine will.
     interest_type?: InterestType
     compounding_frequency?: CompoundingFrequency
+    // The month the loan of an asset already owned was taken out.
+    taken_out_year: number | undefined
+    taken_out_month: number | undefined
     // A planned pay-off of the loan while the asset is kept.
     pay_off: LiabilityPayOff
     pay_off_year: number | undefined
@@ -212,6 +216,20 @@
       </div>
     </div>
   </div>
+
+  {#if imported && item.installment_frequency === 'yearly'}
+    <LoanStartField
+      {idPrefix}
+      year={item.taken_out_year}
+      month={item.taken_out_month}
+      onYearChange={(v) => (item.taken_out_year = v)}
+      onMonthChange={(v) => (item.taken_out_month = v)}
+      onClear={() => {
+        item.taken_out_year = undefined
+        item.taken_out_month = undefined
+      }}
+    />
+  {/if}
 
   {#if range}
     <!-- No Figma frame: the liability dialog's Pay-off row (1366/1383), for
@@ -400,11 +418,14 @@
     </div>
 
     <!-- Open while the loan has neither a term nor an installment (Save
-         waits for one of them), and when it holds a pay-off date. -->
+         waits for one of them), and when it holds a loan start or a pay-off
+         date. -->
     <FormSection
       icon={HandCoins}
       title={$_('page.plan.financingDetails')}
-      open={(!item.installment_amount && !item.remaining_term) || item.pay_off !== 'at_term'}
+      open={(!item.installment_amount && !item.remaining_term) ||
+        item.taken_out_year !== undefined ||
+        item.pay_off !== 'at_term'}
     >
       {@render financingRows()}
     </FormSection>

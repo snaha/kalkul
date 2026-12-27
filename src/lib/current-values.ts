@@ -46,6 +46,8 @@ interface AnnualFlows {
 /**
  * Net yearly cash flow from everything the profile runs: take-home income,
  * less living expenses, less debt service on loans that still carry a balance.
+ * A loan paid on known dates (`paidOnAnniversary`) is left out: cash pays its
+ * installments on those dates (`carryForward`).
  * Financial data carries no planned timing (docs/product/projections.md), so
  * every flow on it is running today.
  */
@@ -62,8 +64,11 @@ function netAnnualCashFlow(profile: Profile): Decimal {
   )
   // A loan is serviced for as long as it still has a balance to pay off.
   const debtService = [
-    ...(profile.liabilities ?? []),
-    ...(profile.tangible_assets ?? []).filter((a) => a.status === 'financed'),
+    ...(profile.liabilities ?? []).filter((l) => !paidOnAnniversary(l)),
+    ...(profile.tangible_assets ?? []).filter((a) => {
+      const financing = financingToLiability(a)
+      return a.status === 'financed' && !(financing && paidOnAnniversary(financing))
+    }),
   ].reduce<Decimal>(
     (sum, loan) =>
       (loan.outstanding_balance ?? 0) > 0
@@ -258,40 +263,101 @@ interface AmortizedLoan {
   remaining_term: number
 }
 
+/** A loan carried over a window, and what it took out of cash on the way. */
+interface CarriedLoan {
+  loan: AmortizedLoan
+  paid: Decimal
+}
+
+/** The stretch balances are carried over, from the last record to `to`. */
+interface CarryWindow {
+  /** The date of the last record (date-only ISO string); nothing due on it counts. */
+  from: string
+  to: string
+  /** Whether an installment due on `to` itself has been paid. */
+  dueOnTo: boolean
+  yearFraction: Decimal
+}
+
 /**
- * A liability after `yearFraction` of a year of payments, amortized on the same
- * terms `simulateLiability` uses in the projection: each whole installment
- * period that fits in the window adds the period's interest and takes one
- * installment off, floored at zero, with the loan's final scheduled installment
- * settling whatever is left (the same balloon the projection pays, so a loan
- * that under-amortizes on paper still ends with its term instead of carrying a
- * residual balance forever).
+ * Whether a loan's installments fall on known dates: paid yearly, with the
+ * month it was taken out.
+ */
+function paidOnAnniversary(
+  liability: Pick<ProfileLiability, 'installment_frequency' | 'taken_out_year' | 'taken_out_month'>,
+): boolean {
+  return (
+    liability.installment_frequency === 'yearly' &&
+    liability.taken_out_year !== undefined &&
+    liability.taken_out_month !== undefined
+  )
+}
+
+/**
+ * How many yearly installments fell due in the window for a loan that says
+ * when it was taken out: one on the first of that month in every year after
+ * it, the loan's anniversary (docs/product/projections.md). Undefined for a
+ * loan without that month.
+ */
+function anniversariesIn(liability: ProfileLiability, window: CarryWindow): number | undefined {
+  const { taken_out_year: takenOutYear, taken_out_month: takenOutMonth } = liability
+  if (takenOutYear === undefined || takenOutMonth === undefined) return undefined
+  const month = String(takenOutMonth).padStart(2, '0')
+  const firstYear = Math.max(takenOutYear + 1, Number(window.from.slice(0, 4)))
+  const lastYear = Number(window.to.slice(0, 4))
+  let count = 0
+  for (let year = firstYear; year <= lastYear; year++) {
+    const due = `${year}-${month}-01`
+    if (due > window.from && (window.dueOnTo ? due <= window.to : due < window.to)) count += 1
+  }
+  return count
+}
+
+/**
+ * The installments that fell due in the window. A yearly one falls on the
+ * loan's anniversary when the loan says when it was taken out. Anything else
+ * counts whole periods of a 365.25-day year from the record (#529).
+ */
+function installmentsDue(liability: ProfileLiability, window: CarryWindow): number {
+  const anniversaries = paidOnAnniversary(liability)
+    ? anniversariesIn(liability, window)
+    : undefined
+  if (anniversaries !== undefined) return anniversaries
+  const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
+  return Math.floor(window.yearFraction.mul(periodsPerYear).toNumber())
+}
+
+/**
+ * A liability after the installments that fell due in the window, amortized on
+ * the same terms `simulateLiability` uses in the projection: each one adds the
+ * period's interest and takes one installment off, floored at zero, with the
+ * loan's final scheduled installment settling whatever is left (the same
+ * balloon the projection pays, so a loan that under-amortizes on paper still
+ * ends with its term instead of carrying a residual balance forever).
  *
  * The elapsed installments come off `remaining_term` as well. Carrying the
  * balance forward without the term would restart the loan's clock on every
  * confirmed update and walk the payoff date into the future.
  *
  * Only whole periods count — a part-paid month leaves the balance where the
- * last installment put it. The cash side, by contrast, charges debt service
- * continuously over the window, so a loan that pays off partway through keeps
- * draining cash to the end of it. That residual is small at this granularity
- * and not worth threading a payoff date through the accrual for.
+ * last installment put it. Cash pays the same installments for a loan paid on
+ * its anniversary. For any other loan it is charged debt service continuously
+ * over the window, so one that pays off partway through keeps draining cash to
+ * the end of it (#374).
  *
  * The loan is paid on its schedule whether or not cash could cover it; cash
  * running short is reported apart (`cashRunsShort`).
  */
-function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): AmortizedLoan {
+function amortizeLoan(liability: ProfileLiability, window: CarryWindow): CarriedLoan {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const periodRate = installmentPeriodRate(liability)
   const installment = new Decimal(liability.installment_amount)
   let periodsRemaining = remainingInstallmentPeriods(liability)
   // Never pay past the end of the loan's own term.
-  const periods = Math.min(
-    Math.floor(yearFraction.mul(periodsPerYear).toNumber()),
-    periodsRemaining,
-  )
+  const periods = Math.min(installmentsDue(liability, window), periodsRemaining)
 
   let balance = new Decimal(liability.outstanding_balance)
+  let paid = DECIMAL_0
   for (let period = 0; period < periods; period++) {
     if (balance.lessThanOrEqualTo(0)) {
       // Paid off early: the schedule is over, whatever the term said.
@@ -300,14 +366,24 @@ function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): Amort
     }
     const grossDue = balance.plus(balance.mul(periodRate))
     const payment = periodsRemaining === 1 ? grossDue : Decimal.min(installment, grossDue)
+    paid = paid.plus(payment)
     balance = grossDue.minus(payment)
     if (balance.lessThan(0)) balance = DECIMAL_0
     periodsRemaining -= 1
   }
 
   return {
-    outstanding_balance: Decimal.max(balance, DECIMAL_0).toDecimalPlaces(MONEY_DECIMALS).toNumber(),
-    remaining_term: periodsToTerm(periodsRemaining, periodsPerYear, liability.remaining_term_unit),
+    loan: {
+      outstanding_balance: Decimal.max(balance, DECIMAL_0)
+        .toDecimalPlaces(MONEY_DECIMALS)
+        .toNumber(),
+      remaining_term: periodsToTerm(
+        periodsRemaining,
+        periodsPerYear,
+        liability.remaining_term_unit,
+      ),
+    },
+    paid,
   }
 }
 
@@ -330,7 +406,16 @@ function amortizeLoan(liability: ProfileLiability, yearFraction: Decimal): Amort
  * the latest one is dated today (or, defensively, in the future).
  */
 export function getCurrentProfile(profile: Profile, today: Date): Profile {
-  return carryForward(profile, today).profile
+  return carryForward(profile, today, true).profile
+}
+
+/**
+ * The balances a projection starting on `start` opens with: carried forward as
+ * `getCurrentProfile` does, except that a loan installment due on `start`
+ * itself is left to the projection, which pays it in its first month.
+ */
+export function getOpeningProfile(profile: Profile, start: Date): Profile {
+  return carryForward(profile, start, false).profile
 }
 
 /**
@@ -341,11 +426,19 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
  * from `getCurrentProfile` counts cash as 0.
  */
 export function cashRunsShort(profile: Profile, today: Date): boolean {
-  return carryForward(profile, today).cashShort
+  return carryForward(profile, today, true).cashShort
 }
 
-/** The profile carried forward to `asOf`, and whether cash ran short on the way. */
-function carryForward(profile: Profile, asOf: Date): { profile: Profile; cashShort: boolean } {
+/**
+ * The profile carried forward to `asOf`, and whether cash ran short on the way.
+ * `dueOnAsOf` says whether a loan installment due on that day itself has been
+ * paid.
+ */
+function carryForward(
+  profile: Profile,
+  asOf: Date,
+  dueOnAsOf: boolean,
+): { profile: Profile; cashShort: boolean } {
   const snapshot = latestSnapshot(profile.snapshots)
   if (!snapshot) return { profile, cashShort: false }
 
@@ -353,16 +446,43 @@ function carryForward(profile: Profile, asOf: Date): { profile: Profile; cashSho
   if (snapshot.date >= todayDate) return { profile, cashShort: false }
 
   const yearFraction = new Decimal(daysBetween(snapshot.date, todayDate)).div(DAYS_PER_YEAR)
+  const window: CarryWindow = {
+    from: snapshot.date,
+    to: todayDate,
+    dueOnTo: dueOnAsOf,
+    yearFraction,
+  }
 
   // Every flow runs for the whole elapsed window at today's rates.
   const flows = annualFlows(profile)
+
+  // What the loans paid on their anniversary took out of cash.
+  let paidOnDates = DECIMAL_0
+  const carryLoan = (liability: ProfileLiability): AmortizedLoan => {
+    const { loan, paid } = amortizeLoan(liability, window)
+    if (paidOnAnniversary(liability)) paidOnDates = paidOnDates.plus(paid)
+    return loan
+  }
+  const liabilities = profile.liabilities?.map((liability) => ({
+    ...liability,
+    ...carryLoan(liability),
+  }))
+  const tangibleAssets = profile.tangible_assets?.map((asset) => {
+    // Undefined for a fully owned asset, or one whose financing terms are
+    // incomplete — nothing to amortize either way.
+    const financing = financingToLiability(asset)
+    return financing ? { ...asset, ...carryLoan(financing) } : asset
+  })
 
   // Every balance after its own movement and before the transfers: cash after
   // the flows running on it, each investment after its growth. Growth first,
   // then the transfers over it — the order the projection's year loop uses, so
   // a contribution does not compound in the same window it arrives in.
   const before = new Map<string, Decimal>([
-    [CASH_ENDPOINT, new Decimal(profile.cash_amount ?? 0).plus(flows.cash.mul(yearFraction))],
+    [
+      CASH_ENDPOINT,
+      new Decimal(profile.cash_amount ?? 0).plus(flows.cash.mul(yearFraction)).minus(paidOnDates),
+    ],
     ...(profile.investments ?? []).map((investment): [string, Decimal] => [
       investment.id,
       new Decimal(investment.balance).mul(
@@ -391,17 +511,8 @@ function carryForward(profile: Profile, asOf: Date): { profile: Profile; cashSho
       ...investment,
       balance: balance(investment.id),
     })),
-    liabilities: profile.liabilities?.map((liability) => ({
-      ...liability,
-      ...amortizeLoan(liability, yearFraction),
-    })),
-    tangible_assets: profile.tangible_assets?.map((asset) => {
-      // Undefined for a fully owned asset, or one whose financing terms are
-      // incomplete — nothing to amortize either way.
-      const financing = financingToLiability(asset)
-      if (!financing) return asset
-      return { ...asset, ...amortizeLoan(financing, yearFraction) }
-    }),
+    liabilities,
+    tangible_assets: tangibleAssets,
   }
   return { profile: carried, cashShort }
 }

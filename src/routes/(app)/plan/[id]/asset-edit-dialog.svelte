@@ -33,7 +33,7 @@
     tangibleAssetComplete,
     tangibleAssetTimingValid,
   } from '$lib/tangible-asset-form'
-  import { getMonthOptions } from '$lib/utils'
+  import { getMonthOptions, storedLoanStart } from '$lib/utils'
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
   import LocalOverrideNotice from './local-override-notice.svelte'
@@ -117,6 +117,9 @@
     // must not switch the loan to another cadence.
     interest_type: InterestType
     compounding_frequency: CompoundingFrequency | undefined
+    // Financed tangible asset already owned: the month the loan was taken out.
+    taken_out_year: number | undefined
+    taken_out_month: number | undefined
     // Financed tangible asset: a planned pay-off of the loan while the asset
     // is kept.
     pay_off: LiabilityPayOff
@@ -179,6 +182,8 @@
       remaining_term_unit: 'years',
       interest_type: 'compound',
       compounding_frequency: undefined,
+      taken_out_year: undefined,
+      taken_out_month: undefined,
       pay_off: 'at_term',
       pay_off_year: undefined,
       pay_off_month: undefined,
@@ -223,6 +228,8 @@
       f.remaining_term_unit = a.remaining_term_unit ?? 'years'
       f.interest_type = a.interest_type ?? 'compound'
       f.compounding_frequency = a.compounding_frequency
+      f.taken_out_year = a.taken_out_year
+      f.taken_out_month = a.taken_out_month
       f.pay_off = a.pay_off ?? 'at_term'
       f.pay_off_year = a.pay_off_year
       f.pay_off_month = a.pay_off_month
@@ -325,6 +332,13 @@
       interest_type:
         f.status === 'financed' && f.interest_type !== 'compound' ? f.interest_type : undefined,
       compounding_frequency: f.status === 'financed' ? f.compounding_frequency : undefined,
+      // Only an asset already owned says when its loan was taken out; one the
+      // plan buys counts from the purchase.
+      ...storedLoanStart({
+        ...f,
+        installment_frequency:
+          imported && f.status === 'financed' ? f.installment_frequency : undefined,
+      }),
       // 'at_term' is the engine default, so it collapses to undefined.
       ...(f.status === 'financed' && f.pay_off === 'at_specific_date'
         ? { pay_off: f.pay_off, pay_off_year: f.pay_off_year, pay_off_month: f.pay_off_month }

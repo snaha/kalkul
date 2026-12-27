@@ -216,6 +216,24 @@ describe('saveEditedPlanItem', () => {
       expect(plan.investments).toEqual([edited])
     })
 
+    it("takes a loan start's year and month together", () => {
+      const opened: ProfileLiability = {
+        id: 'l1',
+        name: 'Family loan',
+        outstanding_balance: 1000,
+        installment_frequency: 'yearly',
+        annual_rate: 0,
+        installment_amount: 250,
+        remaining_term: 4,
+        taken_out_year: 2021,
+        taken_out_month: 5,
+      }
+      const plan = makePlan({ liabilities: [{ ...opened, taken_out_month: 9 }] })
+      const edited = { ...opened, taken_out_year: 2022 }
+      saveEditedPlanItem('liabilities', edited, opened, plan)
+      expect(plan.liabilities).toEqual([edited])
+    })
+
     it("takes a one-time item's year and month together", () => {
       const opened: Expense = {
         id: 'e1',

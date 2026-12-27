@@ -10,6 +10,37 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-22 Cash pays a yearly installment on its anniversary
+
+**Context.** Carrying balances from the last record to today took a yearly
+loan's debt down on its anniversary, while cash was charged the installment as
+a daily rate. The two disagreed for most of the year, and a Current projection
+starting on the anniversary paid part of the installment twice.
+
+**Decision.** For a yearly loan with a Loan start, cash pays each installment
+on the day the debt falls, the last one with whatever is left. Any other loan
+keeps the daily rate until #374 and #529 are settled.
+
+**Why.** Its due dates are known, so both sides can use them. Raised in the
+review of #550.
+
+## 2026-12-21 Everything on a yearly loan counts from its anniversary
+
+**Context.** Two rules for a yearly loan met. The installment falls a year
+after the loan is taken out (2026-12-18), while a pay-off's part period and
+the end of a term counted the start month as a whole month, as if the first
+installment fell in the twelfth month. December to the next December was a
+year, and December to January two months.
+
+**Decision.** The anniversary wins. The interest up to a pay-off or a sale,
+and the month a term ends in, are counted from the month the installments
+count from. A loan taken out in December and paid off in January pays one
+month of interest. Monthly and weekly loans, and a yearly loan the user
+carries with no Loan start, count as before.
+
+**Why.** One count for the installments, the interest and the term. Decided
+in the review of #550.
+
 ## 2026-12-21 An item added with "When projection starts" is bought in the first month
 
 **Context.** An investment or tangible asset a plan added itself with a start
@@ -55,6 +86,32 @@ from the dialogs was weighed; it departs from Figma and the shortcut costs
 nothing once it is stored as a date. So was storing "Now" as a date and
 keeping `now` for items copied from financial data, which left two meanings
 for one value.
+
+## 2026-12-18 A yearly installment falls on the loan's anniversary
+
+**Context.** A projection paid a yearly installment in every twelfth month a
+loan ran, so a loan taken on in January paid that December. The dashboard
+counted whole years from the day the balances were last recorded, so every
+Quick update restarted the year. Moving both to 1 January had been drafted
+(#533 and an earlier draft of this record; neither merged). The team decided on the date a lender uses.
+
+**Decision.** A yearly installment falls on the anniversary of the loan, in a
+projection and on the dashboard alike. A loan a projection takes on counts
+from its start month, the loan of an asset it buys from the purchase month,
+and its first installment is a year later. Debt the user already carries
+counts from a Loan start, a year and a month on the loan in financial data,
+asked for while the installment frequency is Yearly. It is a date of the
+contract, not planned timing, so "Financial data carries no planned timing"
+stands. Without it such a loan keeps the earlier dates: the twelfth month
+from a projection's start, and a year after the last record on the
+dashboard. Monthly and weekly installments do not change.
+
+**Why.** The dashboard and a projection have to pay a yearly installment at
+the same time, and they did not. Of the dates both can use, the team chose
+the loan's anniversary.
+
+**Standing.** Decided for the MVP. It may be revoked later; a reversal gets a
+new entry that names this one.
 
 ## 2026-12-18 A change to a loan is a pay-off and a new loan
 
