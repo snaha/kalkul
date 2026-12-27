@@ -9,11 +9,13 @@ import {
   formatNumber,
   formatPercent,
   getFormattingLocale,
+  loanStartYearItems,
   monthToOption,
   msUntilNextMidnight,
   optionToMonth,
   parseDateOnly,
   slugify,
+  storedLoanStart,
   toDateOnlyString,
   yearItemsIncluding,
 } from './utils'
@@ -244,5 +246,55 @@ describe('yearItemsIncluding', () => {
 
   it('ignores unset stored years', () => {
     expect(yearItemsIncluding(['2026', '2027'], undefined, '')).toEqual(items('2026', '2027'))
+  })
+})
+
+describe('loanStartYearItems', () => {
+  const today = new Date(2026, 11, 18)
+
+  it('offers this year back sixty years, newest first', () => {
+    const items = loanStartYearItems(today)
+    expect(items).toHaveLength(61)
+    expect(items[0]).toEqual({ value: '2026', label: '2026' })
+    expect(items[60]).toEqual({ value: '1966', label: '1966' })
+  })
+
+  it('keeps a stored year that is older', () => {
+    const items = loanStartYearItems(today, 1950)
+    expect(items).toHaveLength(62)
+    expect(items[61]).toEqual({ value: '1950', label: '1950' })
+  })
+
+  it('does not repeat a stored year it already offers', () => {
+    expect(loanStartYearItems(today, 2021)).toHaveLength(61)
+  })
+})
+
+describe('storedLoanStart', () => {
+  it('keeps the year and the month of a yearly loan', () => {
+    expect(
+      storedLoanStart({
+        installment_frequency: 'yearly',
+        taken_out_year: 2021,
+        taken_out_month: 5,
+      }),
+    ).toEqual({ taken_out_year: 2021, taken_out_month: 5 })
+  })
+
+  it('stores neither while one of the two is still to be picked', () => {
+    expect(storedLoanStart({ installment_frequency: 'yearly', taken_out_year: 2021 })).toEqual({
+      taken_out_year: undefined,
+      taken_out_month: undefined,
+    })
+  })
+
+  it('drops them from a loan that is not paid yearly', () => {
+    expect(
+      storedLoanStart({
+        installment_frequency: 'monthly',
+        taken_out_year: 2021,
+        taken_out_month: 5,
+      }),
+    ).toEqual({ taken_out_year: undefined, taken_out_month: undefined })
   })
 })

@@ -76,6 +76,7 @@ const FIELD_GROUPS: readonly (readonly string[])[] = [
   timing('purchase'),
   timing('sale'),
   timing('pay_off'),
+  ['taken_out_year', 'taken_out_month'],
   ['transaction_year', 'transaction_month'],
   ['entry_fee', 'entry_fee_type'],
   ['exit_fee', 'exit_fee_type'],

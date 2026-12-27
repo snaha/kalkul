@@ -1387,6 +1387,44 @@ describe('profileSchema: financial data has no planned timing', () => {
     remaining_term: 20,
   }
 
+  const yearlyLoan = {
+    id: 'l',
+    name: 'Family loan',
+    outstanding_balance: 10000,
+    installment_frequency: 'yearly',
+    annual_rate: 0,
+    installment_amount: 2000,
+    remaining_term: 5,
+  }
+  it('accepts the month a loan was taken out, a date of its contract', () => {
+    const result = profileSchema.safeParse({
+      ...base,
+      liabilities: [{ ...yearlyLoan, taken_out_year: 2021, taken_out_month: 5 }],
+      tangible_assets: [{ ...mortgaged, taken_out_year: 2019, taken_out_month: 11 }],
+    })
+    expect(result.success).toBe(true)
+  })
+
+  it('rejects a taken-out year without its month, and a month without its year', () => {
+    const result = profileSchema.safeParse({
+      ...base,
+      liabilities: [{ ...yearlyLoan, taken_out_year: 2021 }],
+      tangible_assets: [{ ...mortgaged, taken_out_month: 11 }],
+    })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([
+      ['tangible_assets', 0, 'taken_out_year'],
+      ['liabilities', 0, 'taken_out_month'],
+    ])
+  })
+
+  it('rejects a taken-out month that is not a month', () => {
+    const result = profileSchema.safeParse({
+      ...base,
+      liabilities: [{ ...yearlyLoan, taken_out_year: 2021, taken_out_month: 13 }],
+    })
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['liabilities', 0, 'taken_out_month']])
+  })
+
   it("rejects a planned pay-off of a financed asset's loan", () => {
     const result = profileSchema.safeParse({
       ...base,
