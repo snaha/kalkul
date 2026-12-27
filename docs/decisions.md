@@ -10,6 +10,23 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-22 Today's cash pays exactly what each loan's schedule paid
+
+**Context.** Carried forward from the last record to today, a loan's debt came
+down by the installments that fell due, the last one with whatever was left,
+while cash was charged the installments as a daily rate. A last payment of
+1,000,000 cleared the debt without leaving cash, so net worth rose by it, and a
+loan that was repaid kept costing cash (#374).
+
+**Decision.** Cash pays the payments each loan's schedule made since the
+record, each on its day and the last one in full, for liabilities and financed
+assets alike. Installments fall due by calendar month from the last record, a
+yearly loan's with a Loan start on its anniversary. The Current projection
+leaves an installment due on its start to its first month.
+
+**Why.** Money that pays a debt has to come from somewhere. The cost is that
+cash steps down on installment days instead of a little every day.
+
 ## 2026-12-22 Cash pays a yearly installment on its anniversary
 
 **Context.** Carrying balances from the last record to today took a yearly

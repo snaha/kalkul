@@ -404,7 +404,7 @@ describe('appStore.updateProfile on a stale profile', () => {
       ],
     })
 
-    expect(appStore.profile.cash_amount).toBe(24_758)
+    expect(appStore.profile.cash_amount).toBe(24_842)
     expect(appStore.profile.investments?.[0].balance).toBe(104_400)
     expect(appStore.profile.investments?.[1].balance).toBe(5_000)
     expect(appStore.profile.liabilities?.[0].outstanding_balance).toBe(5_118)
@@ -1079,7 +1079,7 @@ describe('appStore saving a snapshot the History dialog produced', () => {
 describe('appStore re-baselining a loan', () => {
   // 12 monthly installments of 1,000 against 12,000 at 0%: the balance and the
   // term come off together, one for one. Recorded on 2026-01-15 and read on
-  // 2026-06-15 — 151 days, four whole installments.
+  // 2026-06-15 — five installments.
   const LOAN_PROFILE: Profile = {
     name: 'Alice',
     email: 'a@example.com',
@@ -1127,21 +1127,21 @@ describe('appStore re-baselining a loan', () => {
 
   it('shortens the term with the balance when Quick update confirms today', () => {
     appStore.confirmBalances({ cash_amount: 5_000 }, { cash: true })
-    expect(loan()?.outstanding_balance).toBe(8_000)
-    expect(loan()?.remaining_term).toBe(8)
+    expect(loan()?.outstanding_balance).toBe(7_000)
+    expect(loan()?.remaining_term).toBe(7)
   })
 
   it('shortens it the same way when the History page saves a snapshot for today', () => {
     // 'manage' mode bypasses the carry-forward, so the term has to travel in
-    // the snapshot itself. Leaving it at 12 against a balance of 8,000 would
+    // the snapshot itself. Leaving it at 12 against a balance of 7,000 would
     // restart the loan's clock on every snapshot the user records.
     const stored = appStore.profile.toJSON()
     const seed = seedSnapshotOn(stored, TODAY)
     appStore.saveSnapshot(
       snapshotFromFields(seed, buildSnapshotSections(stored, seed, TODAY), {}, TODAY),
     )
-    expect(loan()?.outstanding_balance).toBe(8_000)
-    expect(loan()?.remaining_term).toBe(8)
+    expect(loan()?.outstanding_balance).toBe(7_000)
+    expect(loan()?.remaining_term).toBe(7)
   })
 
   it('puts the term back with the balance when the newest snapshot is deleted', () => {

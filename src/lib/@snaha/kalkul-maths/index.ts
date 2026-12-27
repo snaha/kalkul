@@ -1,2 +1,2 @@
 export * from './constants'
-export { addDays, daysBetween, formatDate } from './date'
+export { addDays, daysBetween, formatDate, wholeMonthsBetween } from './date'
