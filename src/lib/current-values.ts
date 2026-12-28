@@ -7,6 +7,7 @@ import {
   annualizedAmount,
   effectiveInvestmentApy,
   financingToLiability,
+  hasOpenTerm,
   installmentPeriodRate,
   remainingInstallmentPeriods,
   transferLegs,
@@ -352,7 +353,11 @@ function amortizeLoan(liability: ProfileLiability, window: CarryWindow): Carried
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const periodRate = installmentPeriodRate(liability)
   const installment = new Decimal(liability.installment_amount)
-  let periodsRemaining = remainingInstallmentPeriods(liability)
+  // A loan with no term is paid until nothing is owed, or only accrues its
+  // interest when it has no installment, as in the projection; its term stays
+  // empty. Any term left, however short, has at least one installment.
+  const openTerm = hasOpenTerm(liability)
+  let periodsRemaining = openTerm ? Infinity : Math.max(remainingInstallmentPeriods(liability), 1)
   // Never pay past the end of the loan's own term.
   const periods = Math.min(installmentsDue(liability, window), periodsRemaining)
 
@@ -377,11 +382,11 @@ function amortizeLoan(liability: ProfileLiability, window: CarryWindow): Carried
       outstanding_balance: Decimal.max(balance, DECIMAL_0)
         .toDecimalPlaces(MONEY_DECIMALS)
         .toNumber(),
-      remaining_term: periodsToTerm(
-        periodsRemaining,
-        periodsPerYear,
-        liability.remaining_term_unit,
-      ),
+      // Kept as it is until an installment falls due.
+      remaining_term:
+        openTerm || periods === 0
+          ? liability.remaining_term
+          : periodsToTerm(periodsRemaining, periodsPerYear, liability.remaining_term_unit),
     },
     paid,
   }

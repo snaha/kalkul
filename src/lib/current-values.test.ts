@@ -179,6 +179,55 @@ describe('getCurrentProfile', () => {
     expect(current.tangible_assets?.[0].remaining_term).toBe(24.58)
   })
 
+  test('amortizes a liability with an installment and no term', () => {
+    // The same five installments come off as with a term; the term stays empty.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0 }],
+    }
+    const carried = getCurrentProfile(profile, TODAY).liabilities![0]
+    expect(carried.outstanding_balance).toBe(5_118)
+    expect(carried.remaining_term).toBe(0)
+  })
+
+  test('adds the interest to a liability with no term and no installment', () => {
+    // Nothing is paid, so five months of interest at 5 % a year are owed on top.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0, installment_amount: 0 }],
+    }
+    const carried = getCurrentProfile(profile, TODAY).liabilities![0]
+    expect(carried.outstanding_balance).toBe(6_126)
+    expect(carried.remaining_term).toBe(0)
+  })
+
+  test('keeps a term shorter than half a period while no installment has fallen due', () => {
+    // Five months of a yearly loan round to no installment; 0 would mean no term.
+    const short = { remaining_term: 5, remaining_term_unit: 'months' as const }
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [
+        { ...PROFILE.liabilities![0], installment_frequency: 'yearly' as const, ...short },
+      ],
+    }
+    expect(getCurrentProfile(profile, new Date(2026, 2, 15)).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 6_000,
+      ...short,
+    })
+  })
+
+  test('settles a term shorter than half a period with its next installment', () => {
+    // 0.04 years is 0.48 of a month.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0.04 }],
+    }
+    expect(getCurrentProfile(profile, TODAY).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 0,
+      remaining_term: 0,
+    })
+  })
+
   test('floors a liability that pays off inside the window at zero', () => {
     const profile: Profile = {
       ...PROFILE,
