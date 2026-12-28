@@ -20,8 +20,8 @@ describe('loanOn', () => {
     ['2026-02-14', 12_000, 12, '2026-01-15'],
     ['2026-02-15', 11_000, 11, '2026-02-15'],
     ['2026-06-20', 7_000, 7, '2026-06-15'],
-    ['2027-01-15', 0, 0, '2027-01-15'],
-    ['2030-01-01', 0, 0, '2027-01-15'],
+    ['2027-01-15', 0, undefined, '2027-01-15'],
+    ['2030-01-01', 0, undefined, '2027-01-15'],
   ])('on %s owes %d', (date, balance, term, balanceDate) => {
     expect(loanOn(LOAN, date)).toMatchObject({
       outstanding_balance: balance,
@@ -104,7 +104,7 @@ describe('a term shorter than half an installment', () => {
     expect(loanOn(yearly, '2026-02-14')).toBe(yearly)
     expect(loanOn(yearly, '2026-02-15')).toMatchObject({
       outstanding_balance: 0,
-      remaining_term: 0,
+      remaining_term: undefined,
       balance_date: '2026-02-15',
     })
   })
@@ -132,7 +132,7 @@ describe('a yearly loan whose term is not a whole number of years', () => {
     ['2027-01-14', 1_000, 18, '2026-01-15'],
     ['2027-01-15', 1_000, 6, '2027-01-15'],
     ['2027-07-14', 1_000, 6, '2027-01-15'],
-    ['2027-07-15', 0, 0, '2027-07-15'],
+    ['2027-07-15', 0, undefined, '2027-07-15'],
   ])('on %s owes %d', (date, balance, term, balanceDate) => {
     expect(loanOn(yearly, date)).toMatchObject({
       outstanding_balance: balance,
@@ -202,7 +202,7 @@ describe('a yearly loan with a Loan start', () => {
     ['2026-05-01', 750, 3, '2026-05-01'],
     ['2027-04-30', 750, 3, '2026-05-01'],
     ['2028-06-01', 250, 1, '2028-05-01'],
-    ['2030-01-01', 0, 0, '2029-05-01'],
+    ['2030-01-01', 0, undefined, '2029-05-01'],
   ])('on %s owes %d', (date, balance, term, balanceDate) => {
     const loan = loanOn(family, date)
     expect(loan).toMatchObject({
@@ -278,7 +278,7 @@ describe('a loan without a term', () => {
     ...LOAN,
     outstanding_balance: 1_000,
     installment_amount: 250,
-    remaining_term: 0,
+    remaining_term: undefined,
   }
 
   it.each([
@@ -289,7 +289,7 @@ describe('a loan without a term', () => {
   ])('on %s owes %d', (date, balance) => {
     const carried = loanOn(open, date)
     expect(carried.outstanding_balance).toBe(balance)
-    expect(carried.remaining_term).toBe(0)
+    expect(carried.remaining_term).toBeUndefined()
   })
 
   it('pays its installments, the last one only what is left', () => {
@@ -312,7 +312,7 @@ describe('a loan without a term', () => {
   it('is what a loan becomes when a balance is typed after its term ran out', () => {
     const loan = { ...LOAN }
     enterBalance(loan, 1_500, '2027-03-01')
-    expect(loan.remaining_term).toBe(0)
+    expect(loan.remaining_term).toBeUndefined()
     expect(loanOn(loan, '2027-04-01').outstanding_balance).toBe(500)
     expect(loanOn(loan, '2027-05-01').outstanding_balance).toBe(0)
   })

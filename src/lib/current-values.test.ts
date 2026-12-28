@@ -150,7 +150,7 @@ describe('getCurrentProfile', () => {
     }
     const current = getCurrentProfile(profile, TODAY)
     expect(current.liabilities?.[0].outstanding_balance).toBe(0)
-    expect(current.liabilities?.[0].remaining_term).toBe(0)
+    expect(current.liabilities?.[0].remaining_term).toBeUndefined()
   })
 
   test("amortizes a financed asset's debt while leaving its value alone", () => {
@@ -181,22 +181,24 @@ describe('getCurrentProfile', () => {
     // The same six installments come off as with a term; the term stays empty.
     const profile: Profile = {
       ...PROFILE,
-      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0 }],
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: undefined }],
     }
     const carried = getCurrentProfile(profile, TODAY).liabilities![0]
     expect(carried.outstanding_balance).toBe(4_939)
-    expect(carried.remaining_term).toBe(0)
+    expect(carried.remaining_term).toBeUndefined()
   })
 
   test('adds the interest to a liability with no term and no installment', () => {
     // Nothing is paid, so six months of interest at 5 % a year are owed on top.
     const profile: Profile = {
       ...PROFILE,
-      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0, installment_amount: 0 }],
+      liabilities: [
+        { ...PROFILE.liabilities![0], remaining_term: undefined, installment_amount: 0 },
+      ],
     }
     const carried = getCurrentProfile(profile, TODAY).liabilities![0]
     expect(carried.outstanding_balance).toBe(6_152)
-    expect(carried.remaining_term).toBe(0)
+    expect(carried.remaining_term).toBeUndefined()
   })
 
   test('keeps a term shorter than half a period while no installment has fallen due', () => {
@@ -222,7 +224,7 @@ describe('getCurrentProfile', () => {
     }
     expect(getCurrentProfile(profile, TODAY).liabilities?.[0]).toMatchObject({
       outstanding_balance: 0,
-      remaining_term: 0,
+      remaining_term: undefined,
     })
   })
 
@@ -245,7 +247,7 @@ describe('getCurrentProfile', () => {
     })
     expect(getCurrentProfile(profile, new Date(2026, 1, 1)).liabilities?.[0]).toMatchObject({
       outstanding_balance: 0,
-      remaining_term: 0,
+      remaining_term: undefined,
     })
   })
 
@@ -255,7 +257,7 @@ describe('getCurrentProfile', () => {
       installment_frequency: 'monthly' as const,
       annual_rate: 0,
       installment_amount: 300,
-      remaining_term: 0,
+      remaining_term: undefined,
     }
     const loan: Profile = {
       ...PROFILE,
@@ -276,10 +278,10 @@ describe('getCurrentProfile', () => {
       return [cash_amount, outstanding_balance, remaining_term]
     }
     for (const profile of [loan, asset]) {
-      expect(read(profile, new Date(2026, 3, 1))).toEqual([14_100, 100, 0])
+      expect(read(profile, new Date(2026, 3, 1))).toEqual([14_100, 100, undefined])
       // The fourth installment is the 100 that is left, and nothing follows it.
-      expect(read(profile, new Date(2026, 4, 1))).toEqual([14_000, 0, 0])
-      expect(read(profile, new Date(2026, 8, 1))).toEqual([14_000, 0, 0])
+      expect(read(profile, new Date(2026, 4, 1))).toEqual([14_000, 0, undefined])
+      expect(read(profile, new Date(2026, 8, 1))).toEqual([14_000, 0, undefined])
     }
   })
 
