@@ -10,11 +10,13 @@
   import LiabilitiesEditor from '$lib/components/liabilities-editor.svelte'
   import { getLiabilitiesTotal } from '$lib/financial-totals'
   import routes from '$lib/routes'
+  import { asLastRecorded } from '$lib/snapshots'
   import { appStore } from '$lib/stores/app.svelte'
   import { cn } from '$lib/utils'
 
-  const liabilities = $derived(appStore.profile.liabilities ?? [])
-  const total = $derived(getLiabilitiesTotal(appStore.profile))
+  const profile = $derived(asLastRecorded(appStore.profile.toJSON()))
+  const liabilities = $derived(profile.liabilities ?? [])
+  const total = $derived(getLiabilitiesTotal(profile))
 
   const standaloneSegments = $derived(
     liabilities
@@ -30,7 +32,7 @@
   // listed read-only below and included in the pie so it adds up to the
   // total. Their terms are edited on the tangible-assets page.
   const financedDebts = $derived(
-    (appStore.profile.tangible_assets ?? [])
+    (profile.tangible_assets ?? [])
       .filter((a) => a.status === 'financed' && (a.outstanding_balance ?? 0) > 0)
       .map((a, idx) => ({
         id: a.id,

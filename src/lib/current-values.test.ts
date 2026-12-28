@@ -90,9 +90,9 @@ describe('getCurrentProfile', () => {
   })
 
   test('amortizes a liability over the whole installments elapsed', () => {
-    // Six monthly installments fell due. Each one adds 5%/12 of interest and
-    // takes 200 off: 6,000 → 5,825 → 5,649.27 → 5,472.81 → 5,295.61 →
-    // 5,117.68 → 4,939.00.
+    // Six installments fall due by 2 July, on the 1st of each month. Each one
+    // adds 5%/12 of interest and takes 200 off: 6,000 → 5,825 → 5,649.27 →
+    // 5,472.81 → 5,295.61 → 5,117.68 → 4,939.
     const current = getCurrentProfile(PROFILE, TODAY)
     expect(current.liabilities?.[0].outstanding_balance).toBe(4_939)
     // Every other field survives.
@@ -100,9 +100,7 @@ describe('getCurrentProfile', () => {
   })
 
   test('takes the elapsed installments off the remaining term', () => {
-    // Six of the loan's 36 monthly installments have been paid, so it now runs
-    // for 30 more: 30/12 = 2.5 years. Left at three, every re-dating of the
-    // baseline would restart the loan's clock and push the payoff date out.
+    // Six of the loan's 36 monthly installments have been paid, so 30 are left.
     expect(getCurrentProfile(PROFILE, TODAY).liabilities?.[0].remaining_term).toBe(2.5)
   })
 
@@ -120,7 +118,7 @@ describe('getCurrentProfile', () => {
       remaining_term: 3,
     }
     const carried = getCurrentProfile({ ...PROFILE, liabilities: [weekly] }, TODAY).liabilities![0]
-    // 156 weekly installments less the 26 that fell due: 130/52 = 2.5 years.
+    // 156 weekly installments less the 26 that fell due.
     expect(carried.remaining_term).toBe(2.5)
     expect(remainingInstallmentPeriods(carried)).toBe(130)
   })
@@ -209,9 +207,36 @@ describe('getCurrentProfile', () => {
     expect(getCurrentProfile(profile, TODAY).liabilities?.[0].outstanding_balance).toBe(0)
   })
 
-  test('returns the profile unchanged when the latest snapshot is today', () => {
-    const profile: Profile = { ...PROFILE, snapshots: [{ date: '2026-07-02' }] }
-    expect(getCurrentProfile(profile, TODAY)).toEqual(profile)
+  test('moves only the loans when the latest snapshot is today', () => {
+    const loan = { ...PROFILE.liabilities![0], balance_date: SNAPSHOT_DATE }
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [loan],
+      snapshots: [{ date: '2026-07-02' }],
+    }
+    expect(getCurrentProfile(profile, TODAY)).toEqual({
+      ...profile,
+      liabilities: [
+        { ...loan, outstanding_balance: 4_939, remaining_term: 2.5, balance_date: '2026-07-01' },
+      ],
+    })
+  })
+
+  test('stops charging cash for a loan repaid before the latest snapshot', () => {
+    // 30 installments of 200 ended in 2025; only income less expenses is left.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [
+        {
+          ...PROFILE.liabilities![0],
+          annual_rate: 0,
+          remaining_term: 2.5,
+          balance_date: '2023-01-01',
+        },
+      ],
+    }
+    // 15,000 + 24,000 × 0.4982888.
+    expect(getCurrentProfile(profile, TODAY).cash_amount).toBe(26_959)
   })
 
   test('returns the profile unchanged when there are no snapshots', () => {
@@ -220,7 +245,11 @@ describe('getCurrentProfile', () => {
   })
 
   test('ignores snapshots dated in the future rather than projecting backwards', () => {
-    const profile: Profile = { ...PROFILE, snapshots: [{ date: '2027-01-01' }] }
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], balance_date: '2027-01-01' }],
+      snapshots: [{ date: '2027-01-01' }],
+    }
     expect(getCurrentProfile(profile, TODAY)).toEqual(profile)
   })
 
@@ -299,7 +328,7 @@ describe('a yearly installment on the loan anniversary', () => {
     expect(owed(getCurrentProfile(profile, new Date(2027, 0, 2)))).toBe(750)
   })
 
-  test('leaves a monthly loan counting from the record, start date or not', () => {
+  test('leaves a monthly loan counting from its balance, start date or not', () => {
     const monthly: ProfileLiability = {
       ...loan,
       installment_frequency: 'monthly',
@@ -307,7 +336,7 @@ describe('a yearly installment on the loan anniversary', () => {
       remaining_term: 10,
       remaining_term_unit: 'months',
     }
-    // The first of February to the first of July: six installments.
+    // On the 1st of February to July: six installments.
     expect(owed(getCurrentProfile(recorded('2026-01-01', [monthly]), TODAY))).toBe(400)
   })
 
@@ -368,7 +397,7 @@ describe('a yearly installment on the loan anniversary', () => {
     expect(cashRunsShort(profile, new Date(2026, 4, 1))).toBe(true)
   })
 
-  test('leaves cash after a whole year from the record without a loan start', () => {
+  test('leaves cash a year after the balance without a loan start', () => {
     const undated = { ...loan, taken_out_year: undefined, taken_out_month: undefined }
     const profile = recorded('2026-01-01', [undated])
     expect(getCurrentProfile(profile, new Date(2026, 11, 31)).cash_amount).toBe(5_000)
@@ -815,25 +844,11 @@ describe('withBalancesCarriedForward', () => {
     expect(merged.investments?.[0].balance).toBe(104_864)
     expect(merged.investments?.[0].name).toBe('Renamed ETF')
     expect(merged.investments?.[1].balance).toBe(51_835)
-    expect(merged.liabilities?.[0].outstanding_balance).toBe(4_939)
   })
 
-  test('carries the elapsed installments out of the remaining term', () => {
-    // The re-dated baseline says these balances are today's. The loan's term has
-    // to move with them, or every save restarts its clock: six installments
-    // paid leave 30 of 36, i.e. 2.5 years.
+  test('leaves loans alone, since they count from their own date', () => {
     const merged = withBalancesCarriedForward(PROFILE, { ...PROFILE }, TODAY)
-    expect(merged.liabilities?.[0].remaining_term).toBe(2.5)
-  })
-
-  test('keeps a remaining term the edit changed exactly as given', () => {
-    const next: Profile = {
-      ...PROFILE,
-      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 10 }],
-    }
-    expect(withBalancesCarriedForward(PROFILE, next, TODAY).liabilities?.[0].remaining_term).toBe(
-      10,
-    )
+    expect(merged.liabilities).toEqual(PROFILE.liabilities)
   })
 
   test('keeps a balance the edit confirmed outright, even when it matches the stored one', () => {
@@ -877,29 +892,10 @@ describe('withBalancesCarriedForward', () => {
     expect(withBalancesCarriedForward(PROFILE, next, TODAY).investments?.[2].balance).toBe(5_000)
   })
 
-  test("carries a financed asset's debt forward but not its value", () => {
-    const asset = {
-      id: 't1',
-      name: 'House',
-      value: 300_000,
-      status: 'financed' as const,
-      outstanding_balance: 200_000,
-      installment_frequency: 'monthly' as const,
-      annual_rate: 3,
-      installment_amount: 1_000,
-      remaining_term: 25,
-    }
-    const stored: Profile = { ...PROFILE, tangible_assets: [asset] }
-    const merged = withBalancesCarriedForward(stored, { ...stored }, TODAY)
-
-    expect(merged.tangible_assets?.[0].value).toBe(300_000)
-    expect(merged.tangible_assets?.[0].outstanding_balance).toBe(196_981)
-  })
-
   test('returns the edit untouched when nothing has elapsed', () => {
     const stored: Profile = { ...PROFILE, snapshots: [{ date: '2026-07-02' }] }
     const next: Profile = { ...stored, cash_amount: 99 }
-    expect(withBalancesCarriedForward(stored, next, TODAY)).toBe(next)
+    expect(withBalancesCarriedForward(stored, next, TODAY)).toEqual(next)
   })
 })
 
@@ -913,6 +909,7 @@ describe('cash pays what the loans paid', () => {
     installment_amount: 1_000,
     remaining_term: 120,
     remaining_term_unit: 'months',
+    balance_date: '2026-01-01',
   }
   const holding = (loan: Partial<ProfileLiability>, cash = 100_000): Profile => ({
     name: 'Jan',
@@ -958,6 +955,7 @@ describe('cash pays what the loans paid', () => {
           installment_amount: 0,
           remaining_term: 3,
           remaining_term_unit: 'months',
+          balance_date: '2026-01-01',
         },
       ],
     }
@@ -1029,5 +1027,13 @@ describe('cash pays what the loans paid', () => {
     const loan = { outstanding_balance: 1_000, remaining_term: 0.4 }
     expect(on(holding(loan, 5_000), new Date(2026, 0, 31))).toEqual([5_000, 1_000])
     expect(on(holding(loan, 5_000), new Date(2026, 1, 1))).toEqual([4_000, 0])
+  })
+
+  test('takes the installments since the record, not since the balance', () => {
+    const profile: Profile = {
+      ...holding({}),
+      snapshots: [{ date: '2026-04-10', cash_amount: 100_000 }],
+    }
+    expect(on(profile, new Date(2026, 5, 15))).toEqual([98_000, 115_000])
   })
 })

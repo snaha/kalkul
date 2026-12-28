@@ -20,6 +20,7 @@ const base: TangibleAssetUI = {
   value: 1000,
   status: 'fully_owned',
   outstanding_balance: undefined,
+  balance_date: undefined,
   installment_frequency: 'monthly',
   annual_rate: undefined,
   installment_amount: undefined,

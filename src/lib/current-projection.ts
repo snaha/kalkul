@@ -40,7 +40,8 @@ export function buildCurrentProjectionPlan(
   endDate?: string,
 ): Portfolio {
   const start = defaultPlanStart(today)
-  const atStart = getOpeningProfile(profile, start)
+  // Without its snapshots: the loans are as of the start, not of the last record.
+  const atStart = { ...getOpeningProfile(profile, start), snapshots: undefined }
   const end = new Date(start.getFullYear() + CURRENT_PROJECTION_YEARS, start.getMonth(), 1)
   return {
     id: CURRENT_PROJECTION_ID,

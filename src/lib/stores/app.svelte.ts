@@ -18,10 +18,13 @@ import {
   canDeleteSnapshot,
   captureSnapshot,
   hasSameBalances,
+  latestSnapshot,
   resolveSnapshots,
   upsertSnapshot,
   withDeletedSnapshot,
-  withLatestTermsRecorded,
+  withLoansDated,
+  withLoansOn,
+  withOwnDebts,
   withSavedSnapshot,
   withSeededSnapshot,
   withUnknownBalances,
@@ -160,12 +163,7 @@ function enrichProfile({
  * profile whose values legitimately did not move can never clear the staleness
  * banner.
  */
-function shouldRecordSnapshot(
-  stored: Profile,
-  profile: Profile,
-  todayDate: string,
-  force: boolean,
-): boolean {
+function shouldRecordSnapshot(stored: Profile, profile: Profile, force: boolean): boolean {
   // Nothing to record for a profile that has never held a balance — that gate
   // is there to keep all-zero snapshots out of an empty profile's history. Once
   // a baseline exists, though, going to zero is a real move (the user spent
@@ -173,7 +171,13 @@ function shouldRecordSnapshot(
   if (!hasAnyFinancialData(profile) && (profile.snapshots ?? []).length === 0) return false
   if (force) return true
   const baseline = resolveSnapshots({ ...stored, snapshots: profile.snapshots }).at(-1)
-  return !hasSameBalances(baseline, captureSnapshot(profile, todayDate))
+  if (!baseline) return true
+  // Loans are compared by what they owed on the baseline's date.
+  const { date } = baseline
+  return !hasSameBalances(
+    withOwnDebts(baseline, withLoansOn(stored, date)),
+    captureSnapshot(withLoansOn(profile, date), date),
+  )
 }
 
 const DEFAULT_PROFILE: Profile = {
@@ -308,14 +312,18 @@ function withAppStore() {
   ): void {
     const today = new Date()
     const todayDate = toDateOnlyString(today)
-    const stored = profile.toJSON()
+    // Undated loans, from before loans had a date, count from the snapshot the
+    // stored balances are from; dated before that snapshot can move.
+    const held = profile.toJSON()
+    const recordedOn = latestSnapshot(held.snapshots)?.date
+    const stored = recordedOn ? withLoansDated(held, held, recordedOn) : held
     const next = { ...stored, ...updates }
 
     // The History page hands over a profile whose snapshots it has already
     // settled, balances re-baselined and all. Nothing to record, and nothing to
     // carry forward — the figures it supplies are the ones to keep.
     if (history === 'manage') {
-      profile = enrichProfile(profileSchema.parse(next))
+      profile = enrichProfile(profileSchema.parse(withLoansDated(stored, next, todayDate)))
       persist()
       return
     }
@@ -323,17 +331,24 @@ function withAppStore() {
     // Asked against the stored balances, which the latest snapshot matches by
     // construction — so the only differences it can see are the ones `updates`
     // introduces.
-    const recording = shouldRecordSnapshot(stored, next, todayDate, history === 'confirm')
+    const recording = shouldRecordSnapshot(
+      stored,
+      withLoansDated(stored, next, todayDate),
+      history === 'confirm',
+    )
+    // A loan that comes with the snapshot it is recorded in is from that date.
+    const enteredOn = recording ? todayDate : (latestSnapshot(next.snapshots)?.date ?? todayDate)
+    const dated = withLoansDated(stored, next, enteredOn)
 
     // Recording re-dates the baseline the dashboard projects from, so balances
     // the edit left alone have to reach today before that happens. An edit that
     // records nothing keeps the old baseline, and so has to keep the stored
     // balances matching it.
     const validated = profileSchema.parse(
-      recording ? withBalancesCarriedForward(stored, next, today, entered) : next,
+      recording ? withBalancesCarriedForward(stored, dated, today, entered) : dated,
     )
 
-    const captured = captureSnapshot(validated, todayDate)
+    const captured = captureSnapshot(withLoansOn(validated, todayDate), todayDate)
     profile = enrichProfile(
       recording
         ? {
@@ -343,10 +358,7 @@ function withAppStore() {
               entered ? withUnknownBalances(captured, entered) : captured,
             ),
           }
-        : // Nothing recorded, but a loan term may still have changed — it moves
-          // no balance — and the newest snapshot has to state it, or the next
-          // History-page save would re-baseline the old one back.
-          withLatestTermsRecorded(validated),
+        : validated,
     )
     persist()
 
@@ -505,8 +517,13 @@ function withAppStore() {
       // through the snapshot's figures while the sold position keeps its
       // balance, and the plan sells it a second time. Carried to a date that
       // is not later, nothing has elapsed and the profile is unchanged.
-      const carried = getCurrentProfile(profile.toJSON(), parseDateOnly(snapshot.date))
-      writeProfile(withSavedSnapshot(carried, snapshot, originalDate), 'manage')
+      // Loans are not carried: they count from their own date.
+      const stored = profile.toJSON()
+      const { cash_amount, investments } = getCurrentProfile(stored, parseDateOnly(snapshot.date))
+      writeProfile(
+        withSavedSnapshot({ ...stored, cash_amount, investments }, snapshot, originalDate),
+        'manage',
+      )
     },
 
     /** Deletes the snapshot dated `date`, unless `canDeleteSnapshot` refuses. */
