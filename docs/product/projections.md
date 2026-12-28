@@ -226,6 +226,9 @@ A loan that is never paid down is repaid by giving it an end: a planned
 pay-off date in a plan, which settles what is owed then, interest included, or
 a term, whose last installment does the same.
 
+A loan with any term left, however short, is not a loan without one. Carried
+forward to today, it keeps that term until a payment settles it.
+
 The same holds for the loan behind a financed asset, and for the balances
 carried forward to today on the dashboard. The runway is the exception: a loan
 with no installment is not paid there and its balance does not move
@@ -1163,7 +1166,6 @@ rather than papering over it.
     the Current projection starts on 1 July. It opens owing 11,000 with 4,000 of
     cash: 1 June is paid, and July pays the one due on 1 July. Recorded again on
     1 July, at 10,000 and 3,000, it opens the same.
-
 43. **A loan without a term.** A plan from January 2025 takes on 1,000 at 0%
     in that month, with 250 a year and the term left empty. Its first
     installment falls in January 2026: the years from 2025 end owing 1,000,
