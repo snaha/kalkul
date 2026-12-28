@@ -14,6 +14,7 @@ import {
   annualizedAmount,
   effectiveInvestmentApy,
   financingToLiability,
+  hasOpenTerm,
   installmentPeriodRate,
   partPeriodInterest,
   remainingInstallmentPeriods,
@@ -292,14 +293,16 @@ const MONTHS_PER_YEAR = 12
 /**
  * The installments the loan's term holds. A yearly loan whose term is not a
  * whole number of years has a part one at the end: 1.5 for 18 months. A
- * monthly or weekly loan with any term left has at least one.
+ * monthly or weekly loan with any term left has at least one, a yearly one at
+ * least a month. A loan without a term is paid until nothing is owed.
  */
 function termPeriods(liability: ProfileLiability): number {
+  if (hasOpenTerm(liability)) return Infinity
   const term = liability.remaining_term
   if (liability.installment_frequency !== 'yearly')
-    return Math.max(remainingInstallmentPeriods(liability), term > 0 ? 1 : 0)
+    return Math.max(remainingInstallmentPeriods(liability), 1)
   const months = liability.remaining_term_unit === 'months' ? term : term * MONTHS_PER_YEAR
-  return Math.round(months) / MONTHS_PER_YEAR
+  return Math.max(Math.round(months), 1) / MONTHS_PER_YEAR
 }
 
 /**
@@ -366,7 +369,7 @@ function amortizeLoan(liability: ProfileLiability, from: string, to: string): Lo
     paid = paid.plus(payment)
   }
 
-  const part = total - whole
+  const part = Number.isFinite(total) ? total - whole : 0
   if (part > 0 && balance.greaterThan(0)) {
     const termEnd = addMonths(yearlyTermFrom(liability, from), Math.round(total * MONTHS_PER_YEAR))
     // A term that ran out before the record is settled the day after it.
@@ -383,11 +386,15 @@ function amortizeLoan(liability: ProfileLiability, from: string, to: string): Lo
       outstanding_balance: Decimal.max(balance, DECIMAL_0)
         .toDecimalPlaces(MONEY_DECIMALS)
         .toNumber(),
-      remaining_term: periodsToTerm(
-        periodsRemaining,
-        INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency],
-        liability.remaining_term_unit,
-      ),
+      // Kept as it is while nothing has fallen due, and when there is none.
+      remaining_term:
+        hasOpenTerm(liability) || (count === 0 && balance.greaterThan(0))
+          ? liability.remaining_term
+          : periodsToTerm(
+              periodsRemaining,
+              INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency],
+              liability.remaining_term_unit,
+            ),
     },
     paid,
   }

@@ -179,6 +179,112 @@ describe('getCurrentProfile', () => {
     expect(current.tangible_assets?.[0].remaining_term).toBe(24.5)
   })
 
+  test('amortizes a liability with an installment and no term', () => {
+    // The same six installments come off as with a term; the term stays empty.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0 }],
+    }
+    const carried = getCurrentProfile(profile, TODAY).liabilities![0]
+    expect(carried.outstanding_balance).toBe(4_939)
+    expect(carried.remaining_term).toBe(0)
+  })
+
+  test('adds the interest to a liability with no term and no installment', () => {
+    // Nothing is paid, so six months of interest at 5 % a year are owed on top.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0, installment_amount: 0 }],
+    }
+    const carried = getCurrentProfile(profile, TODAY).liabilities![0]
+    expect(carried.outstanding_balance).toBe(6_152)
+    expect(carried.remaining_term).toBe(0)
+  })
+
+  test('keeps a term shorter than half a period while no installment has fallen due', () => {
+    // Five months of a yearly loan round to no installment; 0 would mean no term.
+    const short = { remaining_term: 5, remaining_term_unit: 'months' as const }
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [
+        { ...PROFILE.liabilities![0], installment_frequency: 'yearly' as const, ...short },
+      ],
+    }
+    expect(getCurrentProfile(profile, new Date(2026, 2, 15)).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 6_000,
+      ...short,
+    })
+  })
+
+  test('settles a term shorter than half a period with its next installment', () => {
+    // 0.04 years is 0.48 of a month.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0.04 }],
+    }
+    expect(getCurrentProfile(profile, TODAY).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 0,
+      remaining_term: 0,
+    })
+  })
+
+  test('settles a yearly loan with less than half a month left', () => {
+    // 0.04 years is 0.48 of a month, and is settled on 1 February.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [
+        {
+          ...PROFILE.liabilities![0],
+          annual_rate: 0,
+          installment_frequency: 'yearly' as const,
+          remaining_term: 0.04,
+        },
+      ],
+    }
+    expect(getCurrentProfile(profile, new Date(2026, 0, 31)).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 6_000,
+      remaining_term: 0.04,
+    })
+    expect(getCurrentProfile(profile, new Date(2026, 1, 1)).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 0,
+      remaining_term: 0,
+    })
+  })
+
+  test('takes the installments of a loan without a term out of cash until nothing is owed', () => {
+    const terms = {
+      outstanding_balance: 1_000,
+      installment_frequency: 'monthly' as const,
+      annual_rate: 0,
+      installment_amount: 300,
+      remaining_term: 0,
+    }
+    const loan: Profile = {
+      ...PROFILE,
+      incomes: [],
+      expenses: [],
+      liabilities: [{ ...terms, id: 'l1', name: 'Loan' }],
+    }
+    const asset: Profile = {
+      ...loan,
+      liabilities: [],
+      tangible_assets: [
+        { ...terms, id: 't1', name: 'Flat', value: 300_000, status: 'financed' as const },
+      ],
+    }
+    const read = (profile: Profile, on: Date) => {
+      const { cash_amount, liabilities, tangible_assets } = getCurrentProfile(profile, on)
+      const { outstanding_balance, remaining_term } = (liabilities?.[0] ?? tangible_assets?.[0])!
+      return [cash_amount, outstanding_balance, remaining_term]
+    }
+    for (const profile of [loan, asset]) {
+      expect(read(profile, new Date(2026, 3, 1))).toEqual([14_100, 100, 0])
+      // The fourth installment is the 100 that is left, and nothing follows it.
+      expect(read(profile, new Date(2026, 4, 1))).toEqual([14_000, 0, 0])
+      expect(read(profile, new Date(2026, 8, 1))).toEqual([14_000, 0, 0])
+    }
+  })
+
   test('floors a liability that pays off inside the window at zero', () => {
     const profile: Profile = {
       ...PROFILE,
