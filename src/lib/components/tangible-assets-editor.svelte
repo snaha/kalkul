@@ -171,7 +171,7 @@
 
           {#if asset.status === 'financed'}
             <FormSection icon={HandCoins} title={$_('page.plan.financingDetails')} open>
-              <div class="flex items-end gap-2">
+              <div class="flex items-start gap-2">
                 <div class="flex flex-1 flex-col gap-2">
                   <Label for="outstandingBalance-{asset.id}"
                     >{$_('page.setup.tangibleAssets.outstandingBalance')}</Label

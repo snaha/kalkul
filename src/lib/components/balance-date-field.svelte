@@ -38,5 +38,9 @@
     onblur={({ currentTarget }) => {
       currentTarget.value = value ?? ''
     }}
+    aria-describedby="{id}-hint"
   />
+  <p id="{id}-hint" class="text-xs text-muted-foreground">
+    {$_('page.setup.common.balanceDateHint')}
+  </p>
 </div>
