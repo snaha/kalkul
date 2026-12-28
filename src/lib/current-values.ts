@@ -304,8 +304,9 @@ function carryForward(
     ]),
   ])
   const after = settleTransfers(before, flows.transfers, yearFraction)
-  // Cash outrun by expenses and installments stops at zero rather than going into overdraft —
-  // the shortfall is not modelled as debt, and is reported as `cashShort`.
+  // Cash outrun by expenses and installments stops at zero rather than going
+  // into overdraft — the shortfall is not modelled as debt, and is reported as
+  // `cashShort`.
   // Transfers never take a balance below zero on their own; see
   // `settleTransfers`.
   const balance = (id: string) =>

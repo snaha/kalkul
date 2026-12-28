@@ -713,19 +713,6 @@ function refinePayOff(
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pay_off_month'], message: message() })
 }
 
-// Whether a shape-valid `YYYY-MM-DD` string names an existing calendar day:
-// `Date.UTC` rolls out-of-range components over (month 13 → January), so the
-// date is real exactly when the round-trip leaves every component unchanged.
-function isRealCalendarDate(dateOnly: string): boolean {
-  const [year, month, day] = dateOnly.split('-').map(Number)
-  const parsed = new Date(Date.UTC(year, month - 1, day))
-  return (
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === month - 1 &&
-    parsed.getUTCDate() === day
-  )
-}
-
 const dateOnlySchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -882,6 +869,19 @@ export const profileLiabilitySchema = z
   })
 
 // --- Snapshots ---
+
+// Whether a shape-valid `YYYY-MM-DD` string names an existing calendar day:
+// `Date.UTC` rolls out-of-range components over (month 13 → January), so the
+// date is real exactly when the round-trip leaves every component unchanged.
+function isRealCalendarDate(dateOnly: string): boolean {
+  const [year, month, day] = dateOnly.split('-').map(Number)
+  const parsed = new Date(Date.UTC(year, month - 1, day))
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  )
+}
 
 // A point-in-time record of a user's finances: every balance that makes up net
 // worth, plus the recurring cash flows that were running on the date. The

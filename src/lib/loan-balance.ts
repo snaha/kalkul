@@ -89,14 +89,14 @@ function periodsToTerm(
 /**
  * The installments the loan's term holds. A yearly loan whose term is not a
  * whole number of years has a part one at the end: 1.5 for 18 months. A monthly
- * or weekly loan with any term left has at least one. A loan without a term has
- * no last one.
+ * or weekly loan with any term left has at least one, a yearly one at least a
+ * month. A loan without a term has no last one.
  */
 function termPeriods(loan: ProfileLiability): number {
   if (loan.remaining_term === undefined) return Infinity
   if (loan.installment_frequency !== 'yearly') return Math.max(remainingInstallmentPeriods(loan), 1)
   const months = loan.remaining_term_unit === 'months' ? 1 : MONTHS_PER_YEAR
-  return Math.round(loan.remaining_term * months) / MONTHS_PER_YEAR
+  return Math.max(Math.round(loan.remaining_term * months), 1) / MONTHS_PER_YEAR
 }
 
 /** A loan's schedule up to a day. */
@@ -250,7 +250,7 @@ export function enterBalance(loan: LoanFields, balance: number | undefined, toda
     const unitsPerYear = loan.remaining_term_unit === 'months' ? 12 : 1
     const term = (loan.remaining_term / unitsPerYear) * perYear
     // A yearly loan's term can end between two installments.
-    const periods = loan.installment_frequency === 'yearly' ? term : Math.round(term)
+    const periods = loan.installment_frequency === 'yearly' ? term : Math.max(Math.round(term), 1)
     const from = countsFrom(loan, loan.balance_date)
     const left = periods - installmentsDue(loan.installment_frequency, from, today)
     loan.remaining_term = periodsToTerm(left, perYear, loan.remaining_term_unit)

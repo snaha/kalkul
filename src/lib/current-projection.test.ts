@@ -116,6 +116,21 @@ describe('buildCurrentProjectionPlan', () => {
     expect(plan.liabilities[0]).toMatchObject({ outstanding_balance: 11_000, remaining_term: 11 })
   })
 
+  test("opens the same for a financed asset's loan", () => {
+    const recorded: Profile = {
+      ...profile,
+      cash_amount: 3_000,
+      tangible_assets: [{ ...loan, name: 'Flat', value: 50_000, status: 'financed' }],
+      snapshots: [{ date: '2026-07-01', cash_amount: 3_000 }],
+    }
+    const plan = buildCurrentProjectionPlan(recorded, new Date(2026, 6, 1))
+    expect(plan.cash_amount).toBe(4_000)
+    expect(plan.tangible_assets[0]).toMatchObject({
+      outstanding_balance: 11_000,
+      remaining_term: 11,
+    })
+  })
+
   test('opens with a balance entered on its start as it is', () => {
     const entered = { outstanding_balance: 9_500, remaining_term: 10, balance_date: '2026-07-01' }
     const recorded: Profile = {

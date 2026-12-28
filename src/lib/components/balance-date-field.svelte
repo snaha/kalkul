@@ -4,6 +4,7 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n'
 
+  import HelpTooltip from '$lib/components/help-tooltip.svelte'
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { trackToday } from '$lib/today.svelte'
@@ -24,7 +25,10 @@
 </script>
 
 <div class="flex flex-1 flex-col gap-2">
-  <Label for={id}>{$_('page.setup.common.balanceDate')}</Label>
+  <div class="flex items-center gap-1.5">
+    <Label for={id}>{$_('page.setup.common.balanceDate')}</Label>
+    <HelpTooltip text={$_('page.setup.common.balanceDateHelp')} iconClass="size-3.5" />
+  </div>
   <Input
     {id}
     type="date"

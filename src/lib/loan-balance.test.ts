@@ -95,6 +95,27 @@ describe('enterBalance', () => {
   })
 })
 
+describe('a term shorter than half an installment', () => {
+  // 0.4 of a month.
+  const short: ProfileLiability = { ...LOAN, remaining_term: 0.4 }
+
+  it('is settled a month after the balance of a yearly loan', () => {
+    const yearly: ProfileLiability = { ...short, installment_frequency: 'yearly' }
+    expect(loanOn(yearly, '2026-02-14')).toBe(yearly)
+    expect(loanOn(yearly, '2026-02-15')).toMatchObject({
+      outstanding_balance: 0,
+      remaining_term: undefined,
+      balance_date: '2026-02-15',
+    })
+  })
+
+  it('is one installment when a new balance is typed before it falls due', () => {
+    const loan = { ...short }
+    enterBalance(loan, 11_500, '2026-02-01')
+    expect(loan).toMatchObject({ outstanding_balance: 11_500, remaining_term: 1 })
+  })
+})
+
 describe('a yearly loan whose term is not a whole number of years', () => {
   // 1,000 at 12% simple, 120 a year: 10 of interest a month.
   const yearly: ProfileLiability = {

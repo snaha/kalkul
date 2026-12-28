@@ -90,9 +90,9 @@ describe('getCurrentProfile', () => {
   })
 
   test('amortizes a liability over the whole installments elapsed', () => {
-    // Six installments fall due by 2 July, on the 1st of each month. Each one
-    // adds 5%/12 of interest and takes 200 off: 6,000 → 5,825 → 5,649.27 →
-    // 5,472.81 → 5,295.61 → 5,117.68 → 4,939.
+    // Six monthly installments fell due. Each one adds 5%/12 of interest and
+    // takes 200 off: 6,000 → 5,825 → 5,649.27 → 5,472.81 → 5,295.61 →
+    // 5,117.68 → 4,939.00.
     const current = getCurrentProfile(PROFILE, TODAY)
     expect(current.liabilities?.[0].outstanding_balance).toBe(4_939)
     // Every other field survives.
@@ -118,7 +118,7 @@ describe('getCurrentProfile', () => {
       remaining_term: 3,
     }
     const carried = getCurrentProfile({ ...PROFILE, liabilities: [weekly] }, TODAY).liabilities![0]
-    // 156 weekly installments less the 26 that fell due.
+    // 156 weekly installments less the 26 that fell due: 130/52 = 2.5 years.
     expect(carried.remaining_term).toBe(2.5)
     expect(remainingInstallmentPeriods(carried)).toBe(130)
   })
@@ -201,15 +201,88 @@ describe('getCurrentProfile', () => {
     expect(carried.remaining_term).toBeUndefined()
   })
 
-  test('pays a term shorter than half an installment period with one installment', () => {
-    // 0.04 years is 0.48 of a month: the next installment is the last.
+  test('keeps a term shorter than half a period while no installment has fallen due', () => {
+    // Five months of a yearly loan round to no installment; 0 would mean no term.
+    const short = { remaining_term: 5, remaining_term_unit: 'months' as const }
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [
+        { ...PROFILE.liabilities![0], installment_frequency: 'yearly' as const, ...short },
+      ],
+    }
+    expect(getCurrentProfile(profile, new Date(2026, 2, 15)).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 6_000,
+      ...short,
+    })
+  })
+
+  test('settles a term shorter than half a period with its next installment', () => {
+    // 0.04 years is 0.48 of a month.
     const profile: Profile = {
       ...PROFILE,
       liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0.04 }],
     }
-    const carried = getCurrentProfile(profile, TODAY).liabilities![0]
-    expect(carried.outstanding_balance).toBe(0)
-    expect(carried.remaining_term).toBeUndefined()
+    expect(getCurrentProfile(profile, TODAY).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 0,
+      remaining_term: undefined,
+    })
+  })
+
+  test('settles a yearly loan with less than half a month left', () => {
+    // 0.04 years is 0.48 of a month, and is settled on 1 February.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [
+        {
+          ...PROFILE.liabilities![0],
+          annual_rate: 0,
+          installment_frequency: 'yearly' as const,
+          remaining_term: 0.04,
+        },
+      ],
+    }
+    expect(getCurrentProfile(profile, new Date(2026, 0, 31)).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 6_000,
+      remaining_term: 0.04,
+    })
+    expect(getCurrentProfile(profile, new Date(2026, 1, 1)).liabilities?.[0]).toMatchObject({
+      outstanding_balance: 0,
+      remaining_term: undefined,
+    })
+  })
+
+  test('takes the installments of a loan without a term out of cash until nothing is owed', () => {
+    const terms = {
+      outstanding_balance: 1_000,
+      installment_frequency: 'monthly' as const,
+      annual_rate: 0,
+      installment_amount: 300,
+      remaining_term: undefined,
+    }
+    const loan: Profile = {
+      ...PROFILE,
+      incomes: [],
+      expenses: [],
+      liabilities: [{ ...terms, id: 'l1', name: 'Loan' }],
+    }
+    const asset: Profile = {
+      ...loan,
+      liabilities: [],
+      tangible_assets: [
+        { ...terms, id: 't1', name: 'Flat', value: 300_000, status: 'financed' as const },
+      ],
+    }
+    const read = (profile: Profile, on: Date) => {
+      const { cash_amount, liabilities, tangible_assets } = getCurrentProfile(profile, on)
+      const { outstanding_balance, remaining_term } = (liabilities?.[0] ?? tangible_assets?.[0])!
+      return [cash_amount, outstanding_balance, remaining_term]
+    }
+    for (const profile of [loan, asset]) {
+      expect(read(profile, new Date(2026, 3, 1))).toEqual([14_100, 100, undefined])
+      // The fourth installment is the 100 that is left, and nothing follows it.
+      expect(read(profile, new Date(2026, 4, 1))).toEqual([14_000, 0, undefined])
+      expect(read(profile, new Date(2026, 8, 1))).toEqual([14_000, 0, undefined])
+    }
   })
 
   test('floors a liability that pays off inside the window at zero', () => {
@@ -349,7 +422,7 @@ describe('a yearly installment on the loan anniversary', () => {
       remaining_term: 10,
       remaining_term_unit: 'months',
     }
-    // On the 1st of February to July: six installments.
+    // The first of February to the first of July: six installments.
     expect(owed(getCurrentProfile(recorded('2026-01-01', [monthly]), TODAY))).toBe(400)
   })
 
