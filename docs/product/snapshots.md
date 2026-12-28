@@ -95,7 +95,7 @@ concept has not moved here yet.
   before it fell due. Typing a balance dates it today and takes the
   installments due since off the term; when none are left, the loan has no term
   from then on. The date can then be set to the statement's; a day after today
-  is not taken. A hint under the field says what the date means.
+  is not taken. The help icon beside its label says what the date means.
 - A loan saved as it was shown keeps its stored balance, term and date.
 - An edit on a card that changes what the loan owed at the last record records a
   snapshot, as any new balance does. A new rate, installment or term alone

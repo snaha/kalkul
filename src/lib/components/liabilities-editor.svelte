@@ -196,7 +196,7 @@
         onDelete={() => editor.remove(liability)}
       >
         {#snippet expandedContent()}
-          <div class="flex items-start gap-2">
+          <div class="flex items-end gap-2">
             <div class="flex flex-1 flex-col gap-2">
               <Label for="outstandingBalance-{liability.id}"
                 >{$_('page.setup.liabilities.outstandingBalance')}</Label

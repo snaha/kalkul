@@ -156,8 +156,8 @@ read. Saving the dialog drops such a start (`storedLiabilityStart` in
   month after.
 - The dashboard carries a loan forward on the same dates: an installment is
   paid on the first day of the Loan start month. Cash pays it that day, and
-  the last one with whatever is left. One due on the
-  day the balance is from is taken as already paid, and one due today as paid.
+  the last one with whatever is left. One due on the day the
+  balance is from is taken as already paid, and one due today as paid.
   The Current projection opens with the installments due before its first
   day paid; one due on that day is paid in its first month. A saved
   projection opens with the balances as last recorded.

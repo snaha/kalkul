@@ -1044,7 +1044,7 @@ describe('appStore saving a snapshot the History dialog produced', () => {
 describe('appStore re-baselining a loan', () => {
   // 12 monthly installments of 1,000 against 12,000 at 0%: the balance and the
   // term come off together, one for one. Recorded on 2026-01-15 and read on
-  // 2026-06-15 — 151 days, four whole installments.
+  // 2026-06-15 — five installments.
   const LOAN_PROFILE: Profile = {
     name: 'Alice',
     email: 'a@example.com',

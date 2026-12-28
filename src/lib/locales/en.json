@@ -602,7 +602,7 @@
       },
       "common": {
         "balanceDate": "Balance date",
-        "balanceDateHint": "The day this balance and term are from. Later installments are taken off automatically.",
+        "balanceDateHelp": "The day this balance and term are from. Later installments are taken off automatically.",
         "amount": "Amount",
         "repeatEvery": "Repeat every",
         "repeatUnit": "Unit",

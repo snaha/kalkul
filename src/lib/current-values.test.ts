@@ -90,9 +90,9 @@ describe('getCurrentProfile', () => {
   })
 
   test('amortizes a liability over the whole installments elapsed', () => {
-    // Six installments fall due by 2 July, on the 1st of each month. Each one
-    // adds 5%/12 of interest and takes 200 off: 6,000 → 5,825 → 5,649.27 →
-    // 5,472.81 → 5,295.61 → 5,117.68 → 4,939.
+    // Six monthly installments fell due. Each one adds 5%/12 of interest and
+    // takes 200 off: 6,000 → 5,825 → 5,649.27 → 5,472.81 → 5,295.61 →
+    // 5,117.68 → 4,939.00.
     const current = getCurrentProfile(PROFILE, TODAY)
     expect(current.liabilities?.[0].outstanding_balance).toBe(4_939)
     // Every other field survives.
@@ -118,7 +118,7 @@ describe('getCurrentProfile', () => {
       remaining_term: 3,
     }
     const carried = getCurrentProfile({ ...PROFILE, liabilities: [weekly] }, TODAY).liabilities![0]
-    // 156 weekly installments less the 26 that fell due.
+    // 156 weekly installments less the 26 that fell due: 130/52 = 2.5 years.
     expect(carried.remaining_term).toBe(2.5)
     expect(remainingInstallmentPeriods(carried)).toBe(130)
   })
@@ -420,7 +420,7 @@ describe('a yearly installment on the loan anniversary', () => {
       remaining_term: 10,
       remaining_term_unit: 'months',
     }
-    // On the 1st of February to July: six installments.
+    // The first of February to the first of July: six installments.
     expect(owed(getCurrentProfile(recorded('2026-01-01', [monthly]), TODAY))).toBe(400)
   })
 
