@@ -1037,3 +1037,85 @@ describe('cash pays what the loans paid', () => {
     expect(on(profile, new Date(2026, 5, 15))).toEqual([98_000, 115_000])
   })
 })
+
+// docs/product/loans.md, worked example 18.
+describe('carrying the loans of loans.md forward', () => {
+  const JAN: Profile = {
+    name: 'Jan',
+    email: 'jan@example.com',
+    cash_amount: 30_000,
+    incomes: PROFILE.incomes?.map((income) => ({ ...income, amount: 8_000 })),
+    expenses: PROFILE.expenses?.map((expense) => ({ ...expense, amount: 5_000 })),
+    tangible_assets: [
+      {
+        id: 'house',
+        name: 'House',
+        value: 401_000,
+        status: 'financed',
+        outstanding_balance: 391_949,
+        installment_frequency: 'monthly',
+        annual_rate: 4.5,
+        installment_amount: 2_013.45,
+        remaining_term: 350,
+        remaining_term_unit: 'months',
+      },
+      {
+        id: 'land',
+        name: 'Land',
+        value: 182_000,
+        status: 'financed',
+        outstanding_balance: 182_000,
+        installment_frequency: 'monthly',
+        annual_rate: 1.75,
+        installment_amount: 265.42,
+        remaining_term: 51,
+        remaining_term_unit: 'months',
+      },
+    ],
+    liabilities: [
+      {
+        id: 'family',
+        name: 'Family loan',
+        outstanding_balance: 32_800,
+        installment_frequency: 'monthly',
+        annual_rate: 0,
+        installment_amount: 400,
+        remaining_term: 82,
+        remaining_term_unit: 'months',
+      },
+    ],
+    snapshots: [{ date: '2026-12-01', cash_amount: 30_000 }],
+  }
+  const loansOn = (today: Date) => {
+    const current = getCurrentProfile(JAN, today)
+    return [...(current.tangible_assets ?? []), ...(current.liabilities ?? [])].map((loan) => [
+      loan.name,
+      loan.outstanding_balance,
+      loan.remaining_term,
+    ])
+  }
+
+  test.each([new Date(2027, 5, 1), new Date(2027, 5, 15)])(
+    'takes six installments off each loan and its term by %s',
+    (today) => {
+      expect(loansOn(today)).toEqual([
+        ['House', 388_656, 344],
+        ['Land', 182_000, 45],
+        ['Family loan', 30_400, 76],
+      ])
+    },
+  )
+
+  test('takes five the day before the sixth falls due', () => {
+    expect(loansOn(new Date(2027, 4, 31))).toEqual([
+      ['House', 389_210, 345],
+      ['Land', 182_000, 46],
+      ['Family loan', 30_800, 77],
+    ])
+  })
+
+  test('takes the six installments out of cash', () => {
+    // 30,000 + 196 days of the 36,000 a year left after expenses, less six times 2,678.87.
+    expect(getCurrentProfile(JAN, new Date(2027, 5, 15)).cash_amount).toBe(33_245)
+  })
+})
