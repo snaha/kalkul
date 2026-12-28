@@ -529,7 +529,7 @@ export function remainingInstallmentPeriods(liability: ProfileLiability): number
  * each period for as long as anything is owed, so with no installment, or one
  * below the interest, it grows.
  *
- * Exported so `current-values.ts` carries such a loan forward the same way.
+ * Exported so `loan-balance.ts` carries such a loan forward the same way.
  */
 export function hasOpenTerm(liability: Pick<ProfileLiability, 'remaining_term'>): boolean {
   return !(liability.remaining_term > 0)

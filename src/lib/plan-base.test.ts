@@ -41,6 +41,28 @@ describe('snapshotFinancialData', () => {
 })
 
 describe('isPlanOutdated', () => {
+  it('copies a loan as of the last record and stays up to date while it is repaid', () => {
+    const loan = {
+      id: 'l1',
+      name: 'Car loan',
+      outstanding_balance: 12_000,
+      balance_date: '2026-01-15',
+      installment_frequency: 'monthly' as const,
+      annual_rate: 0,
+      installment_amount: 1_000,
+      remaining_term: 12,
+      remaining_term_unit: 'months' as const,
+    }
+    const recorded = { ...profile, liabilities: [loan], snapshots: [{ date: '2026-06-20' }] }
+    const plan = planFrom(recorded)
+    expect(plan.liabilities[0]).toMatchObject({ outstanding_balance: 7_000, remaining_term: 7 })
+    expect(plan.liabilities[0].balance_date).toBeUndefined()
+    expect(isPlanOutdated(plan, recorded)).toBe(false)
+    expect(isPlanOutdated(plan, { ...recorded, liabilities: [{ ...loan, annual_rate: 5 }] })).toBe(
+      true,
+    )
+  })
+
   it('is false right after creation', () => {
     expect(isPlanOutdated(planFrom(profile), profile)).toBe(false)
   })

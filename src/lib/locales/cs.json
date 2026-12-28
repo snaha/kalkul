@@ -601,6 +601,8 @@
         "liabilitiesDescription": "Finanční závazky — půjčky a dluhy nenavázané na hmotné aktivum."
       },
       "common": {
+        "balanceDate": "Datum zůstatku",
+        "balanceDateHelp": "Den, ke kterému platí tento zůstatek a zbývající doba. Pozdější splátky se odečítají automaticky.",
         "amount": "Částka",
         "repeatEvery": "Opakovat jednou za",
         "repeatUnit": "Jednotka",

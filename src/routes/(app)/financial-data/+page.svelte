@@ -20,15 +20,17 @@
     getTotalAssets,
   } from '$lib/financial-totals'
   import routes from '$lib/routes'
+  import { asLastRecorded } from '$lib/snapshots'
   import { appStore } from '$lib/stores/app.svelte'
 
-  const segments = $derived(getOverviewSegments(appStore.profile))
-  const cash = $derived(getCashTotal(appStore.profile))
-  const investments = $derived(getInvestmentsTotal(appStore.profile))
-  const tangible = $derived(getTangibleAssetsTotal(appStore.profile))
-  const liabilities = $derived(getLiabilitiesTotal(appStore.profile))
-  const totalAssets = $derived(getTotalAssets(appStore.profile))
-  const netWorth = $derived(getNetWorth(appStore.profile))
+  const profile = $derived(asLastRecorded(appStore.profile.toJSON()))
+  const segments = $derived(getOverviewSegments(profile))
+  const cash = $derived(getCashTotal(profile))
+  const investments = $derived(getInvestmentsTotal(profile))
+  const tangible = $derived(getTangibleAssetsTotal(profile))
+  const liabilities = $derived(getLiabilitiesTotal(profile))
+  const totalAssets = $derived(getTotalAssets(profile))
+  const netWorth = $derived(getNetWorth(profile))
 
   const lastUpdatedDate = $derived(appStore.formatLastUpdated())
 </script>

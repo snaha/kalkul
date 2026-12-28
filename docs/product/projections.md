@@ -140,8 +140,8 @@ read. Saving the dialog drops such a start (`storedLiabilityStart` in
   field empties it. One stored on a loan
   paid monthly or weekly is not read.
 - Without a Loan start, such a loan pays in every twelfth month from the
-  projection's start month, and on the dashboard after every whole year since
-  the balances were last recorded.
+  projection's start month, and on the dashboard on the anniversary of its
+  Balance date.
 - Each installment is charged a whole year of interest, wherever it falls in
   the projection.
 - A pay-off, a sale and a term in months count from the same month as the
@@ -157,7 +157,7 @@ read. Saving the dialog drops such a start (`storedLiabilityStart` in
 - The dashboard carries a loan forward on the same dates: an installment is
   paid on the first day of the Loan start month. Cash pays it that day, and
   the last one with whatever is left. One due on the day the
-  balances were recorded is taken as already paid, and one due today as paid.
+  balance is from is taken as already paid, and one due today as paid.
   The Current projection opens with the installments due before its first
   day paid; one due on that day is paid in its first month. A saved
   projection opens with the balances as last recorded.
@@ -737,14 +737,13 @@ count those days twice.
 The Current projection opens with the balances carried forward to its start,
 the same carrying the dashboard does up to today (`getCurrentProfile`): cash
 with the income and expenses of the days in between and the installments due
-in them, investments with their growth and transfers, loans paid down. So no
-day falls between its balances and the first month it pays, and none is counted
-twice. An installment due on the start itself is left to the first month. When
-the balances were recorded on that very day, with the installment already paid,
-it is put back on both the loan and cash. The record before tells: a loan that
-stands where its schedule brought it from there has paid, and one with a balance
-or term entered since opens as it is. A yearly loan without a Loan start opens
-with it paid, since its next installment is in the projection's twelfth month.
+in them, investments with their growth and transfers, loans paid down from
+their own date (`snapshots.md`). So no day falls between its balances and the
+first month it pays, and none is counted twice. An installment due on the start
+itself is left to the first month. When the balances were recorded on that very
+day, with the installment already paid, it is put back on both the loan and
+cash. A yearly loan without a Loan start opens with it paid, since its next
+installment is in the projection's twelfth month.
 
 - A recurring income, expense or transfer runs from the start month, even
   when it starts "immediately" or on an earlier date that year.
@@ -768,10 +767,8 @@ Carried forward to today, cash pays exactly what each loan's schedule paid
 since the balances were last recorded, for liabilities and the loans of
 financed assets alike.
 
-- Installments fall due by calendar month from the last record, on its
-  anniversary for a yearly loan and every seven days for a weekly one. A yearly
-  loan with a Loan start is paid on the first day of that month instead. Each
-  leaves cash on that day, and nothing leaves in between.
+- Each installment leaves cash on the day it falls due (`snapshots.md`,
+  "Loans"), and nothing leaves in between.
 - The last payment of a loan leaves cash with whatever was still owed. A
   payment moves cash and debt together, so net worth changes by the interest
   alone.
@@ -1140,10 +1137,10 @@ rather than papering over it.
     first month. With no Loan start, it is paid each February from 2026, and
     2025 ends owing 1,000.
 39. **A yearly installment carried to today.** The family loan of example 38,
-    recorded on 1 January 2026 at 1,000. On 30 April the dashboard shows
+    1,000 as of 1 January 2026, recorded that day. On 30 April the dashboard shows
     1,000 owed; from 1 May, 750 and a remaining term of 3 years; on 1 June
-    2028, 250. Recorded on 2 May 2026 instead, it stays at 1,000 until 1
-    May 2027. With no Loan start, the record of 1 January 2026 reads 1,000 on
+    2028, 250. As of 2 May 2026 instead, it stays at 1,000 until 1
+    May 2027. With no Loan start, the balance of 1 January 2026 reads 1,000 on
     2 July and 750 on 2 January 2027. Taken out in a July, recorded on 10
     June 2026 and opened on 20 June, its Current projection starts on 1 July
     owing 1,000 and pays 250 in that first month. With 5,000 of cash recorded
@@ -1165,10 +1162,10 @@ rather than papering over it.
     of cash and 50,000 owed, the loan reads 0 and cash "Missing funds".
     Paid yearly instead, the loan is settled on 1 April as well.
 42. **An installment due on the start.** A loan of 12,000 at 0%, 1,000 a month,
-    and 5,000 of cash were recorded on 1 May 2026. On 20 June the Current
-    projection starts on 1 July. It opens owing 11,000 with 4,000 of cash: 1 June
-    is paid, and July pays the one due on 1 July. Confirmed in Quick update on
-    1 July, at 10,000 owed and 3,000 of cash, it opens the same.
+    counts from 1 May 2026, and 5,000 of cash was recorded on 10 May. On 20 June
+    the Current projection starts on 1 July. It opens owing 11,000 with 4,000 of
+    cash: 1 June is paid, and July pays the one due on 1 July. Recorded again on
+    1 July, at 10,000 and 3,000, it opens the same.
 43. **A loan without a term.** A plan from January 2025 takes on 1,000 at 0%
     in that month, with 250 a year and the term left empty. Its first
     installment falls in January 2026: the years from 2025 end owing 1,000,
@@ -1180,6 +1177,9 @@ rather than papering over it.
     1,331; with a pay-off in January 2028, that month takes 1,331 out of cash
     and nothing is owed afterwards. The same unpaid loan with its frequency set
     to monthly owes 1,104.71 at the end of 2025.
+    In financial data, 1,000 at 0% as of 15 January with 250 a month and no
+    term owes 500 on 20 March, with 500 paid out of cash, and nothing from 15
+    May on.
 
 ## Open questions
 
@@ -1193,7 +1193,8 @@ rather than papering over it.
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes
   with a decision on taxing a sale (#474).
-- A saved plan copies the balances as last recorded, not carried forward to
+- A saved plan copies the balances as last recorded, a loan's as it stood that
+  day, not carried forward to
   its start as the Current projection's are. The days between the record and
   the start are in neither the balances nor the projection, and a plan saved
   earlier that starts in the month its balances were recorded in counts part
@@ -1253,6 +1254,10 @@ rather than papering over it.
   of cash, the reverse of a projection's month. Cash of 10,000, a last payment
   of 10,000 and 1,000 a month into a fund: cash and the loan read 0, and the
   fund received nothing. Which goes first is not decided.
+- A balance typed on the first of a month is from that day, so its next
+  installment is due a month later, while a Current projection starting that
+  same day pays one in its first month. Whether the first month should wait is
+  not decided.
 - Recording clears Missing funds only until what is paid takes cash below
   zero again. With nothing coming in that is the next day: example 35 after a
   Quick update on 5 December that leaves cash untouched is short again on 6
@@ -1289,8 +1294,8 @@ rather than papering over it.
 - The Pay-off row of a financed asset has no Figma frame.
 - A yearly installment on the loan's anniversary was decided on 2026-12-18 for
   the MVP and may be revoked later (`docs/decisions.md`).
-- Loan start is optional. Without it a yearly loan's year runs from the last
-  record on the dashboard and from the start month in a projection, so the
+- Loan start is optional. Without it a yearly loan's year runs from its
+  Balance date on the dashboard and from the start month in a projection, so the
   two disagree by up to a year. Whether a yearly loan must have one is not
   decided.
 - A monthly or weekly loan pays its first installment in the month it is
@@ -1298,10 +1303,9 @@ rather than papering over it.
   installment should fall a month after its start is not decided.
 - The runway card spreads a loan's installments evenly over the months
   (`docs/product/runway.md`), so a yearly installment has no date there.
-- Balances recorded for the first time on the first day of a yearly loan's Loan
-  start month, or a balance entered on it, are taken as already paid, but the
-  Current projection opened that same day starts that day and pays the
-  installment in its first month.
+- A balance from the first day of a yearly loan's Loan start month is
+  taken as already paid, but the Current projection opened that same day
+  starts that day and pays the installment in its first month.
 - A Loan start later than today can be picked, in a later month of this
   year, and stored through the MCP tools in any year. The first installment
   is then a year after it: a loan recorded on 1 March 2026 with a Loan start
@@ -1333,8 +1337,8 @@ rather than papering over it.
   range of ages and `timingWithinPlan` in `src/lib/plan-range.ts` an end
   with no month left in the plan.
 - `hasOpenTerm` in `src/lib/plan-projection.ts` says when a loan has no
-  scheduled end; `simulateLiability` there and `amortizeLoan` in
-  `src/lib/current-values.ts` both follow it.
+  scheduled end; `simulateLiability` there and `progress` in
+  `src/lib/loan-balance.ts` both follow it.
 - `financedAmount` and `seededDownPayment` in `src/lib/tangible-asset-form.ts`
   hold the down-payment rule; the plan asset dialog is their only caller.
 - The left sidebar is `src/routes/(app)/plan/[id]/plan-items-panel.svelte`,
@@ -1357,9 +1361,9 @@ rather than papering over it.
   `error` it stopped at; `src/lib/missing-funds.ts` words it,
   `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
   `src/lib/projection-bars.ts` gives the chart its empty years.
-- `amortizeLoan` in `src/lib/current-values.ts` carries a loan to a day and says
-  what its schedule paid, and `getOpeningProfile` there gives the balances the
-  Current projection opens with.
+- `loanPaid` in `src/lib/loan-balance.ts` is what a loan's schedule paid between
+  two days, and `getOpeningProfile` in `src/lib/current-values.ts` the balances
+  the Current projection opens with.
 - `cashRunsShort` in `src/lib/current-values.ts` says when today's cash ran
   short. The dashboard's alert is
   `src/routes/(app)/missing-funds-alert.svelte`, and the Cash row is in
@@ -1372,7 +1376,7 @@ rather than papering over it.
   `src/lib/components/tangible-asset-fields.svelte`.
 - `countsFrom` in `src/lib/plan-projection.ts` is the month a loan's
   installments, part periods and term count from, and reads the Loan start.
-  `anniversariesIn` in `src/lib/current-values.ts` is the dashboard's side,
+  `countsFrom` in `src/lib/loan-balance.ts` is the dashboard's side,
   and `getOpeningProfile` the balances a projection opens with. The Loan
   start field is `src/lib/components/loan-start-field.svelte`.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in

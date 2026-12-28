@@ -85,6 +85,7 @@ describe('buildCurrentProjectionPlan', () => {
     installment_amount: 1_000,
     remaining_term: 12,
     remaining_term_unit: 'months',
+    balance_date: '2026-05-01',
   }
 
   test('leaves the installment due on its start to the first month', () => {
@@ -93,7 +94,7 @@ describe('buildCurrentProjectionPlan', () => {
       ...profile,
       cash_amount: 5_000,
       liabilities: [loan],
-      snapshots: [{ date: '2026-05-01', cash_amount: 5_000 }],
+      snapshots: [{ date: '2026-05-10', cash_amount: 5_000 }],
     }
     const plan = buildCurrentProjectionPlan(recorded, TODAY)
     expect(plan.cash_amount).toBe(4_000)
@@ -101,49 +102,28 @@ describe('buildCurrentProjectionPlan', () => {
     expect(plan.base.liabilities).toEqual(plan.liabilities)
   })
 
-  // 1 May: 12,000 owed. Recorded again on 1 July, the start, with 1 June and 1 July paid.
-  const recordedOnStart = (paid: Partial<ProfileLiability>): Profile => {
-    const liability = { ...loan, outstanding_balance: 10_000, remaining_term: 10, ...paid }
-    const debt = ({ id, outstanding_balance, remaining_term }: ProfileLiability) => ({
-      id,
-      outstanding_balance,
-      remaining_term,
-      remaining_term_unit: 'months' as const,
-    })
-    return {
+  test('opens the same when the balances are recorded on its start', () => {
+    // The record of 1 July already has that day's installment paid.
+    const recorded: Profile = {
       ...profile,
       cash_amount: 3_000,
-      liabilities: [liability],
-      snapshots: [
-        { date: '2026-05-01', cash_amount: 5_000, liabilities: [debt(loan)] },
-        { date: '2026-07-01', cash_amount: 3_000, liabilities: [debt(liability)] },
-      ],
+      liabilities: [loan],
+      snapshots: [{ date: '2026-07-01', cash_amount: 3_000 }],
     }
-  }
-  const ON_START = new Date(2026, 6, 1)
-
-  test('opens the same when the balances are recorded on its start', () => {
-    const plan = buildCurrentProjectionPlan(recordedOnStart({}), ON_START)
+    const plan = buildCurrentProjectionPlan(recorded, new Date(2026, 6, 1))
     expect(plan.start_date).toBe('2026-07-01')
     expect(plan.cash_amount).toBe(4_000)
     expect(plan.liabilities[0]).toMatchObject({ outstanding_balance: 11_000, remaining_term: 11 })
-    expect(plan.base.liabilities).toEqual(plan.liabilities)
   })
 
   test("opens the same for a financed asset's loan", () => {
-    const { liabilities, snapshots, ...rest } = recordedOnStart({})
-    const { name: _name, ...terms } = liabilities![0]
-    const plan = buildCurrentProjectionPlan(
-      {
-        ...rest,
-        tangible_assets: [{ ...terms, name: 'Flat', value: 50_000, status: 'financed' }],
-        snapshots: snapshots!.map(({ liabilities: debts, ...snapshot }) => ({
-          ...snapshot,
-          tangible_assets: debts!.map((debt) => ({ ...debt, value: 50_000 })),
-        })),
-      },
-      ON_START,
-    )
+    const recorded: Profile = {
+      ...profile,
+      cash_amount: 3_000,
+      tangible_assets: [{ ...loan, name: 'Flat', value: 50_000, status: 'financed' }],
+      snapshots: [{ date: '2026-07-01', cash_amount: 3_000 }],
+    }
+    const plan = buildCurrentProjectionPlan(recorded, new Date(2026, 6, 1))
     expect(plan.cash_amount).toBe(4_000)
     expect(plan.tangible_assets[0]).toMatchObject({
       outstanding_balance: 11_000,
@@ -152,17 +132,26 @@ describe('buildCurrentProjectionPlan', () => {
   })
 
   test('opens with a balance entered on its start as it is', () => {
-    const plan = buildCurrentProjectionPlan(
-      recordedOnStart({ outstanding_balance: 9_500 }),
-      ON_START,
-    )
+    const entered = { outstanding_balance: 9_500, remaining_term: 10, balance_date: '2026-07-01' }
+    const recorded: Profile = {
+      ...profile,
+      cash_amount: 3_000,
+      liabilities: [{ ...loan, ...entered }],
+      snapshots: [{ date: '2026-07-01', cash_amount: 3_000 }],
+    }
+    const plan = buildCurrentProjectionPlan(recorded, new Date(2026, 6, 1))
     expect(plan.cash_amount).toBe(3_000)
     expect(plan.liabilities[0]).toMatchObject({ outstanding_balance: 9_500, remaining_term: 10 })
   })
 
   test('opens with a yearly installment due on its start paid when the loan has no start', () => {
     // Such a loan next pays in the plan's twelfth month, not its first.
-    const yearly = { ...loan, installment_frequency: 'yearly' as const, remaining_term: 36 }
+    const yearly = {
+      ...loan,
+      installment_frequency: 'yearly' as const,
+      remaining_term: 36,
+      balance_date: '2025-07-01',
+    }
     const recorded: Profile = {
       ...profile,
       cash_amount: 5_000,
