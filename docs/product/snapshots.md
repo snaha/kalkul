@@ -94,8 +94,8 @@ concept has not moved here yet.
   record, like every other figure there, dated the day the last installment
   before it fell due. Typing a balance dates it today and takes the
   installments due since off the term; when none are left, the loan has no term
-  from then on. The date can then be set to the
-  statement's; a day after today is not taken.
+  from then on. The date can then be set to the statement's; a day after today
+  is not taken. The help icon beside its label says what the date means.
 - A loan keeps its installment. A new balance, rate or interest type gives a new
   remaining term: the nearest whole number of installments, at least one. The
   last payment clears what is left, so it is a bit smaller or larger.

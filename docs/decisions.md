@@ -25,24 +25,6 @@ term when their balance changes, as before.
 **Why.** The installment is what the contract says and what leaves the bank
 account each month. Copying a balance from a statement does not change it.
 
-## 2026-12-22 Today's cash pays exactly what each loan's schedule paid
-
-**Context.** Carried forward from the last record to today, a loan's debt came
-down by the installments that fell due, the last one with whatever was left,
-while cash was charged the installments as a daily rate. A last payment of
-1,000,000 cleared the debt without leaving cash, so net worth rose by it, and a
-loan that was repaid kept costing cash (#374).
-
-**Decision.** Cash pays the payments each loan's schedule made since the
-record, each on its day and the last one in full, for liabilities and financed
-assets alike. The Current projection leaves an installment due on its start to
-its first month, and puts it back when the balances were recorded that day with
-it paid. A yearly loan whose term ends between two installments is
-settled on that day.
-
-**Why.** Money that pays a debt has to come from somewhere. The cost is that
-cash steps down on installment days instead of a little every day.
-
 ## 2026-12-22 A recorded loan counts from its own date, and a snapshot never changes it
 
 **Context.** A loan's balance and term were read as of the newest snapshot, so
@@ -61,6 +43,28 @@ from a statement is entered on the loan in Financial data.
 
 **Why.** A loan follows its contract, not the days its owner opens the app. The
 cost is that a debt corrected in a snapshot corrects History only.
+
+**Supersedes.** In "Today's cash pays exactly what each loan's schedule paid",
+installments counting from the last record.
+
+## 2026-12-22 Today's cash pays exactly what each loan's schedule paid
+
+**Context.** Carried forward from the last record to today, a loan's debt came
+down by the installments that fell due, the last one with whatever was left,
+while cash was charged the installments as a daily rate. A last payment of
+1,000,000 cleared the debt without leaving cash, so net worth rose by it, and a
+loan that was repaid kept costing cash (#374).
+
+**Decision.** Cash pays the payments each loan's schedule made since the
+record, each on its day and the last one in full, for liabilities and financed
+assets alike. Installments fall due by calendar month from the last record, a
+yearly loan's with a Loan start on its anniversary. The Current projection
+leaves an installment due on its start to its first month, and puts it back when
+the balances were recorded that day with it paid. A yearly loan whose term ends
+between two installments is settled on that day.
+
+**Why.** Money that pays a debt has to come from somewhere. The cost is that
+cash steps down on installment days instead of a little every day.
 
 ## 2026-12-22 Cash pays a yearly installment on its anniversary
 
@@ -993,10 +997,10 @@ interest, the debt grows. A loan with no installment either accrues its whole
 interest, since leaving it flat would ignore the rate the user entered while
 the two neighbouring cases (a term with no installment, an installment below
 the interest) both charge it; it is repaid by a planned pay-off date or a
-term. Requiring a term was rejected because a term of 0 is also what the
-history writes when it knows only a balance (at 0%, so those stay flat), and
-because the runway already pays a termless loan by its installments. The
-dashboard's carried-forward balances follow the same rule.
+term. Requiring a term was rejected because a term of 0 is also what Quick
+update and the history write when they know only a balance (at 0%, so those
+stay flat), and because the runway already pays a termless loan by its
+installments. The dashboard's carried-forward balances follow the same rule.
 
 **Not decided.** The runway still leaves a loan with no installment at the
 balance entered, as `docs/product/runway.md` states. Unpaid interest joins the
