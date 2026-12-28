@@ -226,6 +226,9 @@ A loan that is never paid down is repaid by giving it an end: a planned
 pay-off date in a plan, which settles what is owed then, interest included, or
 a term, whose last installment does the same.
 
+A loan with any term left, however short, is not a loan without one. Carried
+forward to today, it keeps that term until a payment settles it.
+
 The same holds for the loan behind a financed asset, and for the balances
 carried forward to today on the dashboard. The runway is the exception: a loan
 with no installment is not paid there and its balance does not move
