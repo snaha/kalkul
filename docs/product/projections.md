@@ -736,9 +736,15 @@ count those days twice.
 
 The Current projection opens with the balances carried forward to its start,
 the same carrying the dashboard does up to today (`getCurrentProfile`): cash
-with the income, expenses and installments of the days in between,
-investments with their growth and transfers, loans paid down. So no day falls
-between its balances and the first month it pays, and none is counted twice.
+with the income and expenses of the days in between and the installments due
+in them, investments with their growth and transfers, loans paid down. So no
+day falls between its balances and the first month it pays, and none is counted
+twice. An installment due on the start itself is left to the first month. When
+the balances were recorded on that very day, with the installment already paid,
+it is put back on both the loan and cash. The record before tells: a loan that
+stands where its schedule brought it from there has paid, and one with a balance
+or term entered since opens as it is. A yearly loan without a Loan start opens
+with it paid, since its next installment is in the projection's twelfth month.
 
 - A recurring income, expense or transfer runs from the start month, even
   when it starts "immediately" or on an earlier date that year.
@@ -755,6 +761,25 @@ between its balances and the first month it pays, and none is counted twice.
 - FI % and runway are measured on the yearly rate of the flows still running
   as the year closes (`financial-independence.md`, `runway.md`), so a first
   year of a few months needs no scaling of its own.
+
+### Cash pays what the loans paid
+
+Carried forward to today, cash pays exactly what each loan's schedule paid
+since the balances were last recorded, for liabilities and the loans of
+financed assets alike.
+
+- Installments fall due by calendar month from the last record, on its
+  anniversary for a yearly loan and every seven days for a weekly one. A yearly
+  loan with a Loan start is paid on the first day of that month instead. Each
+  leaves cash on that day, and nothing leaves in between.
+- The last payment of a loan leaves cash with whatever was still owed. A
+  payment moves cash and debt together, so net worth changes by the interest
+  alone.
+- A loan that is repaid costs nothing afterwards.
+- A yearly loan whose term is not a whole number of years ends on the day its
+  term runs out, with the interest of the part year, as in a projection. A
+  monthly or weekly loan with any term left has at least one installment.
+- Income, expenses, growth and transfers are carried by the day.
 
 ### Today's cash that cannot cover what was paid
 
@@ -1079,7 +1104,7 @@ rather than papering over it.
     in the plan instead, the fund is bought in January 2027 and cash drops to 0.
 35. **Missing funds on the dashboard.** 100,000 is owed at 0%, repaid at 1,000
     a month; expenses are 1,000 a month, there is no income, and 2,500 of
-    cash was recorded on 1 September 2026. On 1 October cash reads 529. On 5
+    cash was recorded on 1 September 2026. On 1 October cash reads 514. On 5
     December three installments have fallen due: the loan reads 97,000, and
     cash has no figure. The Cash row and the alert read "Missing funds", and
     net worth counts cash as 0.
@@ -1132,8 +1157,19 @@ rather than papering over it.
     2025 it pays 1,120, that month's installment and the 1,000, and in October
     1,130. Taken on in January 2026 with a term of 18 months, it pays 120 in
     January 2027 and 1,060 in July 2027, when the term ends.
-
-41. **A loan without a term.** A plan from January 2025 takes on 1,000 at 0%
+41. **A last payment carried forward.** Financial data recorded on 1 January
+    2026 holds 5,000,000 of cash and a loan of 1,000,000 at 0% with no
+    installment and three months left. On 31 March both are as recorded. On 1
+    April the loan reads 0 and cash 4,000,000, and net worth is the 4,000,000 it
+    was in January. The same holds when the loan is that of a flat. With 10,000
+    of cash and 50,000 owed, the loan reads 0 and cash "Missing funds".
+    Paid yearly instead, the loan is settled on 1 April as well.
+42. **An installment due on the start.** A loan of 12,000 at 0%, 1,000 a month,
+    and 5,000 of cash were recorded on 1 May 2026. On 20 June the Current
+    projection starts on 1 July. It opens owing 11,000 with 4,000 of cash: 1 June
+    is paid, and July pays the one due on 1 July. Confirmed in Quick update on
+    1 July, at 10,000 owed and 3,000 of cash, it opens the same.
+43. **A loan without a term.** A plan from January 2025 takes on 1,000 at 0%
     in that month, with 250 a year and the term left empty. Its first
     installment falls in January 2026: the years from 2025 end owing 1,000,
     750, 500, 250 and then nothing, exactly as with a term of four years. At
@@ -1213,19 +1249,14 @@ rather than papering over it.
   clears Missing funds. A Quick update that leaves cash untouched sets the
   profile's cash to 0 the same way. Whether only a cash figure the user gives
   should clear it is not decided.
-- Cash is charged the installments of a loan without a Loan start, and of a
-  monthly or weekly one, as a yearly rate over the days since the record,
-  while the debt falls on the installment dates, and a loan paid off since the
-  record keeps charging cash up to today (#374, #529). Missing
-  funds can therefore show where the loan's schedule took less than cash
-  held. 5,000 of cash and one last installment of 1,000, recorded two years
-  ago, reads Missing funds. 500 of cash and 1,000 a month owed reads Missing
-  funds 16 days on, before any installment fell due. Example 35 turns short
-  on 10 October, with 1,000 off the loan.
+- When cash is short, carrying forward takes installments before transfers out
+  of cash, the reverse of a projection's month. Cash of 10,000, a last payment
+  of 10,000 and 1,000 a month into a fund: cash and the loan read 0, and the
+  fund received nothing. Which goes first is not decided.
 - Recording clears Missing funds only until what is paid takes cash below
   zero again. With nothing coming in that is the next day: example 35 after a
   Quick update on 5 December that leaves cash untouched is short again on 6
-  December, and with 300 given as cash from 10 December. A profile with
+  December, and with 300 given as cash from 15 December. A profile with
   expenses, no income and no cash figure is short the day after every record,
   whatever it holds in investments. The alert cannot be dismissed. Whether it
   should show for cash that was never entered, or again so soon after a
@@ -1265,14 +1296,12 @@ rather than papering over it.
 - A monthly or weekly loan pays its first installment in the month it is
   taken out; a yearly one, a year later. Whether a monthly loan's first
   installment should fall a month after its start is not decided.
-- On the dashboard, cash is charged the installments of a loan with no Loan
-  start, and of a monthly or weekly one, as a yearly rate over the days since
-  the record, while the debt falls on the installment dates (#374, #529).
 - The runway card spreads a loan's installments evenly over the months
   (`docs/product/runway.md`), so a yearly installment has no date there.
-- Balances recorded on the first day of a yearly loan's Loan start month are
-  taken as already paid, but the Current projection opened that same day
-  starts that day and pays the installment in its first month.
+- Balances recorded for the first time on the first day of a yearly loan's Loan
+  start month, or a balance entered on it, are taken as already paid, but the
+  Current projection opened that same day starts that day and pays the
+  installment in its first month.
 - A Loan start later than today can be picked, in a later month of this
   year, and stored through the MCP tools in any year. The first installment
   is then a year after it: a loan recorded on 1 March 2026 with a Loan start
@@ -1328,6 +1357,9 @@ rather than papering over it.
   `error` it stopped at; `src/lib/missing-funds.ts` words it,
   `src/routes/(app)/plan/[id]/missing-funds.svelte` draws it, and
   `src/lib/projection-bars.ts` gives the chart its empty years.
+- `amortizeLoan` in `src/lib/current-values.ts` carries a loan to a day and says
+  what its schedule paid, and `getOpeningProfile` there gives the balances the
+  Current projection opens with.
 - `cashRunsShort` in `src/lib/current-values.ts` says when today's cash ran
   short. The dashboard's alert is
   `src/routes/(app)/missing-funds-alert.svelte`, and the Cash row is in

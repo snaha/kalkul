@@ -540,7 +540,7 @@ export function hasOpenTerm(liability: Pick<ProfileLiability, 'remaining_term'>)
  * at that period's rate: compounded on a compound loan, a share of it on a
  * simple one. With no interest type, a compounding frequency means compound.
  */
-function partPeriodInterest(
+export function partPeriodInterest(
   balance: Decimal,
   periodRate: Decimal,
   partPeriod: number,
