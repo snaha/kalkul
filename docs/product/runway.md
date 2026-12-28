@@ -30,7 +30,8 @@ History and the per-year runway of a projection. All are one calculation.
   drawdown sells it. Income counts only when "Include scheduled income" is on.
 - A loan runs on its own schedule: the installment and the interest of each
   period, spread over the months, for its remaining term, with the last month
-  settling whatever is left. A loan with no installment is never paid and does
+  settling whatever is left. A loan without a term is paid until nothing is
+  owed. A loan with no installment is never paid and does
   not drain cash, but it is still owed: a sale of its asset settles the balance
   as it stands.
 - Selling a financed asset nets the asset's value less what the loan still
