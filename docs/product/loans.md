@@ -10,9 +10,9 @@ instead of repeating them:
 - `snapshots.md`: the date a recorded loan counts from, what editing its card
   does to its installment and term, and what a snapshot records of it.
 - `projections.md`: a projection is a copy of financial data, how a change to a
-  loan is modelled, the order of things within a month, the start month, what happens
-  when cash runs out, the down payment of an asset a projection buys, and the
-  sidebars.
+  loan is modelled, the order of things within a month, the start month, what
+  happens when cash runs out, the down payment of an asset a projection buys,
+  and the sidebars.
 - `net-worth.md`: which loans count against net worth and investable net worth.
 - `financial-independence.md` and `runway.md`: installments as outflows.
 
@@ -136,12 +136,12 @@ change to a loan is a pay-off and a new loan").
   month it starts and runs from there. One that starts "When projection starts"
   starts with the projection, as does one dated before it.
 - **The loan of an asset a projection buys** runs from the month of the
-  purchase. A purchase on a date or at an age, from the projection's start
-  month on, takes the price less the balance owed out of cash. That is the
-  down payment, as the dialog keeps the balance at the price less the down
-  payment. The loan pays nothing into cash. A purchase the projection cannot afford does not happen,
-  and neither does its loan (`projections.md`, "An asset added in a projection
-  is bought there").
+  purchase. A purchase on a date or at an age, from the projection's start month
+  on, takes the price less the balance owed out of cash. That is the down
+  payment, as the dialog keeps the balance at the price less the down payment.
+  The loan pays nothing into cash. A purchase the projection cannot afford does
+  not happen, and neither does its loan (`projections.md`, "An asset added in a
+  projection is bought there").
 - An asset added with the purchase "When projection starts" is bought in the
   projection's first month, and its loan starts then. One dated before the
   projection is held as already owned: nothing leaves cash for it, and its loan
@@ -161,8 +161,8 @@ change to a loan is a pay-off and a new loan").
   (`projections.md`, "A loan follows its start and pay-off month"). The loan of
   a financed asset has a pay-off too, and the asset is kept.
 - A pay-off before the start of a liability the projection takes on means the
-  loan never happens: nothing is borrowed and nothing is paid. Existing debt with a
-  pay-off before the projection is settled in the first month.
+  loan never happens: nothing is borrowed and nothing is paid. Existing debt
+  with a pay-off before the projection is settled in the first month.
 - Selling a financed asset pays that month's installment and then settles what
   is still owed; the sale price goes to cash, so cash ends up with the price
   less what was owed.
@@ -182,10 +182,13 @@ as of today (`getCurrentProfile`):
   is paid on the first day of that month instead.
 - The same installments come off the remaining term, so the loan still ends
   when it did.
+- However little of the term is left, one more payment settles the loan: the
+  next installment of a monthly or weekly loan, and a month after the balance
+  date for a yearly loan with less than half a month left.
 - Cash pays each installment on the day it falls due, the last one in full
-  (`projections.md`, "Cash pays what the loans paid"). When it cannot cover them the dashboard reads "Missing funds"
-  (`projections.md`, "Today's cash that cannot cover what was paid"); the loan
-  is paid down all the same.
+  (`projections.md`, "Cash pays what the loans paid"). When it cannot cover them
+  the dashboard reads "Missing funds" (`projections.md`, "Today's cash that
+  cannot cover what was paid"); the loan is paid down all the same.
 
 ### Snapshots and Quick update
 
@@ -255,15 +258,14 @@ at 0, and assets have no value rate, so every figure is nominal.
 
 ### In a projection
 
-8. **The mortgage runs its term.** Without the land, the house loan pays 24,161.40 in 2027,
-   twelve installments, and owes 385,289.06 at the end of the year. It owes
-   3,615.29 at the end of 2055. In 2056 it pays 3,634.91: the installment in
-   January and a last payment of 1,621.46 in February, the 350th month. It is
-   listed at 0 from 2056 on, and from 2057 has no row under Liability
-   installments.
+8. **The mortgage runs its term.** Without the land, the house loan pays
+   24,161.40 in 2027, twelve installments, and owes 385,289.06 at the end of the
+   year. It owes 3,615.29 at the end of 2055. In 2056 it pays 3,634.91: the
+   installment in January and a last payment of 1,621.46 in February, the 350th
+   month. It is listed at 0 from 2056 on, and from 2057 has no row under
+   Liability installments.
 9. **The family loan ends in October 2033.** Without the land, it pays 4,800
-   a year, owes 4,000
-   at the end of 2032 and pays that in the ten months of 2033.
+   a year, owes 4,000 at the end of 2032 and pays that in the ten months of 2033.
 10. **An interest-only loan ends with its balance.** The land loan pays
     3,185.04 a year and still owes 181,999.83 at the end of 2030. Its 51st
     month is March 2031, so 2031 pays 182,796.08: two installments and a last
@@ -279,13 +281,14 @@ at 0, and assets have no value rate, so every figure is nominal.
     the end of 2028 is 59,437.28 instead of 44,077.20: the 20,000 came in and
     4,639.92 of installments went out. The loan owes 16,463.89 then, and pays
     4,639.64 in 2032, its last year.
-13. **Editing existing debt pays nothing in.** Without the land, Jan changes
-    the family loan's balance to 40,000 in a plan. The term stays 82 months and
-    the installment becomes 487.80 a month. Cash at the end of 2027 is 35,985.00 instead of 37,038.60,
-    lower by the larger installments; the loan owes 34,146.40.
-14. **Paying a loan off.** Without the land, Jan sets the family loan to be
-    paid off in December 2028. 2028 lists 28,000 for it: twelve installments and 23,200
-    settled in December. Cash ends 2028 at 20,877.20 and the loan is at 0.
+13. **Editing existing debt pays nothing in.** Without the land, Jan changes the
+    family loan's balance to 40,000 in a plan. The term stays 82 months and the
+    installment becomes 487.80 a month. Cash at the end of 2027 is 35,985.00
+    instead of 37,038.60, lower by the larger installments; the loan owes
+    34,146.40.
+14. **Paying a loan off.** Without the land, Jan sets the family loan to be paid
+    off in December 2028. 2028 lists 28,000 for it: twelve installments and
+    23,200 settled in December. Cash ends 2028 at 20,877.20 and the loan is at 0.
 15. **A loan with no installment.** Without the land, the family loan with an
     installment of 0 and a term of 24 months pays nothing in 2027 and 32,800
     in December 2028.
@@ -358,7 +361,7 @@ The questions about a loan's date and about debts in a snapshot are in
   `installmentAmountForLoan` and `termYearsForLoan` in
   `src/lib/plan-projection.ts`.
 - The schedule, existing debt, purchase and sale: `simulateLiability`,
-  `financingToLiability` and the month loop of `getYearlyPlanProjection` in
+  `financingToLiability` and the month loop of `projectPlan` in
   `src/lib/plan-projection.ts`.
 - Carrying forward: `loanOn` in `src/lib/loan-balance.ts`, applied to a profile
   by `withLoansOn` in `src/lib/snapshots.ts` and `getCurrentProfile` in
