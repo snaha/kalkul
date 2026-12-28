@@ -150,7 +150,7 @@ describe('getCurrentProfile', () => {
     }
     const current = getCurrentProfile(profile, TODAY)
     expect(current.liabilities?.[0].outstanding_balance).toBe(0)
-    expect(current.liabilities?.[0].remaining_term).toBe(0)
+    expect(current.liabilities?.[0].remaining_term).toBeUndefined()
   })
 
   test("amortizes a financed asset's debt while leaving its value alone", () => {
@@ -181,22 +181,35 @@ describe('getCurrentProfile', () => {
     // The same six installments come off as with a term; the term stays empty.
     const profile: Profile = {
       ...PROFILE,
-      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0 }],
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: undefined }],
     }
     const carried = getCurrentProfile(profile, TODAY).liabilities![0]
     expect(carried.outstanding_balance).toBe(4_939)
-    expect(carried.remaining_term).toBe(0)
+    expect(carried.remaining_term).toBeUndefined()
   })
 
   test('adds the interest to a liability with no term and no installment', () => {
     // Nothing is paid, so six months of interest at 5 % a year are owed on top.
     const profile: Profile = {
       ...PROFILE,
-      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0, installment_amount: 0 }],
+      liabilities: [
+        { ...PROFILE.liabilities![0], remaining_term: undefined, installment_amount: 0 },
+      ],
     }
     const carried = getCurrentProfile(profile, TODAY).liabilities![0]
     expect(carried.outstanding_balance).toBe(6_152)
-    expect(carried.remaining_term).toBe(0)
+    expect(carried.remaining_term).toBeUndefined()
+  })
+
+  test('pays a term shorter than half an installment period with one installment', () => {
+    // 0.04 years is 0.48 of a month: the next installment is the last.
+    const profile: Profile = {
+      ...PROFILE,
+      liabilities: [{ ...PROFILE.liabilities![0], remaining_term: 0.04 }],
+    }
+    const carried = getCurrentProfile(profile, TODAY).liabilities![0]
+    expect(carried.outstanding_balance).toBe(0)
+    expect(carried.remaining_term).toBeUndefined()
   })
 
   test('floors a liability that pays off inside the window at zero', () => {

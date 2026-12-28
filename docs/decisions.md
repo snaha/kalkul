@@ -994,6 +994,30 @@ below the interest, and it is listed in `projections.md` as an open question.
 **Supersedes.** Nothing written; the engine's unstated reading of a term of 0
 as a finished loan.
 
+## 2026-11-19 "No term" is an absent term, never 0
+
+**Context.** A loan without a term was stored as `remaining_term: 0`, and six
+forms converted an empty field to 0 and back. The same 0 also meant "this
+loan has run out its term" in the figures carried forward to today, and a
+financed asset was required to have a term at all.
+
+**Decision.** A stored term is positive or absent, on liabilities, financed
+assets and snapshot entries; absent means the loan has no scheduled end. A
+financed asset no longer needs a term. A loan that has run out its term is
+carried forward with no term and nothing owed. Stored data holding a term of
+0 is repaired on load by dropping it.
+
+In a snapshot entry an absent term means the same: the loan had no term on
+that date. History estimates the loan on a later date from it; the loan itself
+is never changed by a snapshot (2026-12-22). Reading an absent term as "not
+recorded, the loan's own term stands" was rejected: a term added later would
+be spread over the older, larger balance, and History would show the loan as
+paid off by a last payment it never made. Every writer of a snapshot records the term beside the
+balance, so no entry needs the other reading. A debt typed in the snapshot
+dialog for a date that recorded nothing owed takes the loan's own term.
+
+**Supersedes.** The 0 in the entry above; the rule there is unchanged.
+
 ## 2026-11-17 Saving the newest snapshot writes its cash flows onto the profile
 
 **Context.** #286: the snapshot dialog let the user correct an income or

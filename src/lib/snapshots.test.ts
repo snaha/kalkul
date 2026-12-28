@@ -515,6 +515,21 @@ describe('profileAtSnapshot', () => {
     expect(at.liabilities?.[0]).toMatchObject({ outstanding_balance: 6_000, remaining_term: 12 })
   })
 
+  test('restores a loan recorded without a term as one without a term', () => {
+    const at = profileAtSnapshot(PROFILE, {
+      ...snapshot,
+      tangible_assets: [
+        { id: 't1', value: 20_000 },
+        { id: 't2', value: 170_000, outstanding_balance: 90_000 },
+      ],
+      liabilities: [{ id: 'l1', outstanding_balance: 7_000 }],
+    })
+    expect(at.liabilities?.[0].outstanding_balance).toBe(7_000)
+    expect(at.liabilities?.[0].remaining_term).toBeUndefined()
+    expect(at.tangible_assets?.[1].outstanding_balance).toBe(90_000)
+    expect(at.tangible_assets?.[1].remaining_term).toBeUndefined()
+  })
+
   test('still reads a missing balance list as nothing owned', () => {
     // Balances get no such fallback: `snapshotNetWorth` counts a missing list
     // as zero, and the two have to agree.
@@ -714,6 +729,29 @@ describe('withDeletedSnapshot', () => {
     const profile: Profile = { ...PROFILE, tangible_assets: [house], snapshots: [jan, JUN] }
     const deleted = withDeletedSnapshot(profile, '2026-06-01')
     expect(deleted.tangible_assets).toEqual([{ ...house, value: 150_000 }])
+  })
+
+  test('leaves the term of a loan alone when the older snapshot recorded none', () => {
+    const profile: Profile = {
+      ...PROFILE,
+      snapshots: [
+        {
+          date: '2023-01-01',
+          cash_amount: 0,
+          liabilities: [{ id: 'l1', outstanding_balance: 5_000 }],
+        },
+        {
+          date: '2026-06-01',
+          cash_amount: 0,
+          liabilities: [{ id: 'l1', outstanding_balance: 6_000, remaining_term: 3 }],
+        },
+      ],
+    }
+    const deleted = withDeletedSnapshot(profile, '2026-06-01')
+    expect(deleted.liabilities?.[0]).toMatchObject({
+      outstanding_balance: 6_000,
+      remaining_term: 3,
+    })
   })
 })
 

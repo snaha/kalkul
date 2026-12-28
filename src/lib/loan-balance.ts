@@ -10,7 +10,6 @@ import {
 import {
   INSTALLMENT_PERIODS_PER_YEAR,
   financingToLiability,
-  hasOpenTerm,
   installmentPeriodRate,
   partPeriodInterest,
   remainingInstallmentPeriods,
@@ -76,11 +75,13 @@ function countsFrom(loan: LoanStart, from: string): string {
   return anniversary <= from ? anniversary : addMonths(anniversary, -MONTHS_PER_YEAR)
 }
 
+/** The term `periods` installments make; none when no installment is left, or no last one is set. */
 function periodsToTerm(
   periods: number,
   periodsPerYear: number,
   unit: RemainingTermUnit | undefined,
-): number {
+): number | undefined {
+  if (periods <= 0 || !Number.isFinite(periods)) return undefined
   const years = new Decimal(periods).div(periodsPerYear)
   return (unit === 'months' ? years.mul(12) : years).toDecimalPlaces(TERM_DECIMALS).toNumber()
 }
@@ -92,7 +93,7 @@ function periodsToTerm(
  * no last one.
  */
 function termPeriods(loan: ProfileLiability): number {
-  if (hasOpenTerm(loan)) return Infinity
+  if (loan.remaining_term === undefined) return Infinity
   if (loan.installment_frequency !== 'yearly') return Math.max(remainingInstallmentPeriods(loan), 1)
   const months = loan.remaining_term_unit === 'months' ? 1 : MONTHS_PER_YEAR
   return Math.round(loan.remaining_term * months) / MONTHS_PER_YEAR
@@ -165,13 +166,11 @@ export function loanOn<L extends LoanItem>(loan: L, date: string, undatedFrom?: 
   return {
     ...loan,
     outstanding_balance: balance.toDecimalPlaces(MONEY_DECIMALS).toNumber(),
-    remaining_term: hasOpenTerm(terms)
-      ? loan.remaining_term
-      : periodsToTerm(
-          periodsLeft,
-          INSTALLMENT_PERIODS_PER_YEAR[terms.installment_frequency],
-          terms.remaining_term_unit,
-        ),
+    remaining_term: periodsToTerm(
+      periodsLeft,
+      INSTALLMENT_PERIODS_PER_YEAR[terms.installment_frequency],
+      terms.remaining_term_unit,
+    ),
     balance_date: paidOn,
   }
 }
@@ -235,7 +234,7 @@ interface LoanFields {
   outstanding_balance: number | undefined
   balance_date?: string
   installment_frequency: Frequency
-  remaining_term: number | undefined
+  remaining_term?: number
   remaining_term_unit?: RemainingTermUnit
   taken_out_year?: number
   taken_out_month?: number
@@ -254,7 +253,7 @@ export function enterBalance(loan: LoanFields, balance: number | undefined, toda
     const periods = loan.installment_frequency === 'yearly' ? term : Math.round(term)
     const from = countsFrom(loan, loan.balance_date)
     const left = periods - installmentsDue(loan.installment_frequency, from, today)
-    loan.remaining_term = periodsToTerm(Math.max(left, 0), perYear, loan.remaining_term_unit)
+    loan.remaining_term = periodsToTerm(left, perYear, loan.remaining_term_unit)
   }
   loan.outstanding_balance = balance
   loan.balance_date = today

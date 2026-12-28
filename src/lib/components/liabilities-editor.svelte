@@ -18,7 +18,7 @@
   import { Label } from '$lib/components/ui/label'
   import { createListEditor } from '$lib/list-editor.svelte'
   import { enterBalance, keepUntouchedLoans } from '$lib/loan-balance'
-  import { rederiveLoanPair } from '$lib/loan-pair'
+  import { enteredTerm, rederiveLoanPair } from '$lib/loan-pair'
   import type {
     CompoundingFrequency,
     Frequency,
@@ -75,7 +75,7 @@
       installment_frequency: l.installment_frequency,
       annual_rate: l.annual_rate > 0 ? l.annual_rate : undefined,
       installment_amount: l.installment_amount > 0 ? l.installment_amount : undefined,
-      remaining_term: l.remaining_term > 0 ? l.remaining_term : undefined,
+      remaining_term: l.remaining_term,
       remaining_term_unit: l.remaining_term_unit ?? 'years',
       taken_out_year: l.taken_out_year,
       taken_out_month: l.taken_out_month,
@@ -121,7 +121,7 @@
       installment_frequency: l.installment_frequency,
       annual_rate: l.annual_rate ?? 0,
       installment_amount: l.installment_amount ?? 0,
-      remaining_term: l.remaining_term ?? 0,
+      remaining_term: enteredTerm(l.remaining_term),
       remaining_term_unit: l.remaining_term_unit,
       ...storedLoanStart(l),
       // Compound interest requires a cadence (enforced by the schema);
