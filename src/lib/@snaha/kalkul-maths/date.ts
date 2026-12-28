@@ -1,5 +1,6 @@
 import {
   addDays as dfnsAddDays,
+  addMonths as dfnsAddMonths,
   formatDate as dfnsFormatDate,
   differenceInCalendarDays,
   differenceInMonths,
@@ -27,6 +28,11 @@ export function daysBetween(from: string, to: string): number {
  */
 export function addDays(dateOnly: string, days: number): string {
   return formatDate(dfnsAddDays(parseISO(dateOnly), days))
+}
+
+/** Shifts a date-only ISO string by whole months, to a shorter month's last day. */
+export function addMonths(dateOnly: string, months: number): string {
+  return formatDate(dfnsAddMonths(parseISO(dateOnly), months))
 }
 
 /** Whole calendar months between two date-only ISO strings; the 31st to a month's last day is one. */

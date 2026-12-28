@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { addDays, daysBetween, formatDate, wholeMonthsBetween } from './date'
+import { addDays, addMonths, daysBetween, formatDate, wholeMonthsBetween } from './date'
 
 describe('#formatDate', () => {
   it('formats a date to yyyy-MM-dd', () => {
@@ -67,6 +67,14 @@ describe('#addDays', () => {
 
   it('round-trips with daysBetween', () => {
     expect(daysBetween('2026-01-01', addDays('2026-01-01', 182))).toBe(182)
+  })
+})
+
+describe('#addMonths', () => {
+  it('keeps the day, or takes the last one of a shorter month', () => {
+    expect(addMonths('2026-01-15', 3)).toBe('2026-04-15')
+    expect(addMonths('2026-01-31', 1)).toBe('2026-02-28')
+    expect(addMonths('2026-01-01', -12)).toBe('2025-01-01')
   })
 })
 

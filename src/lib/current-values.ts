@@ -4,6 +4,7 @@ import {
   DECIMAL_0,
   DECIMAL_1,
   addDays,
+  addMonths,
   daysBetween,
   wholeMonthsBetween,
 } from '$lib/@snaha/kalkul-maths'
@@ -14,11 +15,12 @@ import {
   effectiveInvestmentApy,
   financingToLiability,
   installmentPeriodRate,
+  partPeriodInterest,
   remainingInstallmentPeriods,
   transferLegs,
 } from '$lib/plan-projection'
 import type { Profile, ProfileLiability, RemainingTermUnit } from '$lib/schemas'
-import { latestSnapshot } from '$lib/snapshots'
+import { byId, latestSnapshot } from '$lib/snapshots'
 import { toDateOnlyString } from '$lib/utils'
 
 const DAYS_PER_YEAR = 365.25
@@ -285,6 +287,34 @@ function installmentsDue(liability: ProfileLiability, from: string, to: string):
   return Math.max(Math.floor(due), 0)
 }
 
+const MONTHS_PER_YEAR = 12
+
+/**
+ * The installments the loan's term holds. A yearly loan whose term is not a
+ * whole number of years has a part one at the end: 1.5 for 18 months. A
+ * monthly or weekly loan with any term left has at least one.
+ */
+function termPeriods(liability: ProfileLiability): number {
+  const term = liability.remaining_term
+  if (liability.installment_frequency !== 'yearly')
+    return Math.max(remainingInstallmentPeriods(liability), term > 0 ? 1 : 0)
+  const months = liability.remaining_term_unit === 'months' ? term : term * MONTHS_PER_YEAR
+  return Math.round(months) / MONTHS_PER_YEAR
+}
+
+/**
+ * The day a yearly loan's term counts from, for a balance of `from`: the last
+ * anniversary of its Loan start, or `from` itself without one.
+ */
+function yearlyTermFrom(liability: ProfileLiability, from: string): string {
+  const { taken_out_year: year, taken_out_month: month } = liability
+  if (year === undefined || month === undefined) return from
+  const day = `-${String(month).padStart(2, '0')}-01`
+  if (`${year}${day}` >= from) return `${year}${day}`
+  const anniversary = `${from.slice(0, 4)}${day}`
+  return anniversary <= from ? anniversary : addMonths(anniversary, -MONTHS_PER_YEAR)
+}
+
 /** Where a loan stands after part of its schedule has been paid. */
 interface AmortizedLoan {
   outstanding_balance: number
@@ -312,34 +342,41 @@ interface LoanCarry {
  * confirmed update and walk the payoff date into the future.
  *
  * Only whole periods count — a part-paid month leaves the balance where the
- * last installment put it, and cash is charged exactly what was paid.
+ * last installment put it, and cash is charged exactly what was paid. The part
+ * year a yearly loan's term can end with is settled on the day it ends, with
+ * the interest of that part.
  *
  * The loan is paid on its schedule whether or not cash could cover it; cash
  * running short is reported apart (`cashRunsShort`).
  */
 function amortizeLoan(liability: ProfileLiability, from: string, to: string): LoanCarry {
-  const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const periodRate = installmentPeriodRate(liability)
   const installment = new Decimal(liability.installment_amount)
-  let periodsRemaining = remainingInstallmentPeriods(liability)
+  const total = termPeriods(liability)
+  const whole = Math.floor(total)
   // Never pay past the end of the loan's own term.
-  const periods = Math.min(installmentsDue(liability, from, to), periodsRemaining)
+  const count = Math.min(installmentsDue(liability, from, to), whole)
 
   let balance = new Decimal(liability.outstanding_balance)
   let paid = DECIMAL_0
-  for (let period = 0; period < periods; period++) {
-    if (balance.lessThanOrEqualTo(0)) {
-      // Paid off early: the schedule is over, whatever the term said.
-      periodsRemaining = 0
-      break
-    }
+  for (let period = 1; period <= count && balance.greaterThan(0); period++) {
     const grossDue = balance.plus(balance.mul(periodRate))
-    const payment = periodsRemaining === 1 ? grossDue : Decimal.min(installment, grossDue)
-    balance = grossDue.minus(payment)
-    if (balance.lessThan(0)) balance = DECIMAL_0
+    const payment = period === total ? grossDue : Decimal.min(installment, grossDue)
+    balance = Decimal.max(grossDue.minus(payment), DECIMAL_0)
     paid = paid.plus(payment)
-    periodsRemaining -= 1
   }
+
+  const part = total - whole
+  if (part > 0 && balance.greaterThan(0)) {
+    const termEnd = addMonths(yearlyTermFrom(liability, from), Math.round(total * MONTHS_PER_YEAR))
+    // A term that ran out before the record is settled the day after it.
+    if ((termEnd > from ? termEnd : addDays(from, 1)) <= to) {
+      paid = paid.plus(balance).plus(partPeriodInterest(balance, periodRate, part, liability))
+      balance = DECIMAL_0
+    }
+  }
+  // Paid off early: the schedule is over, whatever the term said.
+  const periodsRemaining = balance.greaterThan(0) ? total - count : 0
 
   return {
     loan: {
@@ -348,7 +385,7 @@ function amortizeLoan(liability: ProfileLiability, from: string, to: string): Lo
         .toNumber(),
       remaining_term: periodsToTerm(
         periodsRemaining,
-        periodsPerYear,
+        INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency],
         liability.remaining_term_unit,
       ),
     },
@@ -385,7 +422,68 @@ export function getCurrentProfile(profile: Profile, today: Date): Profile {
  */
 export function getOpeningProfile(profile: Profile, start: Date): Profile {
   const startDate = toDateOnlyString(start)
+  if (latestSnapshot(profile.snapshots)?.date === startDate)
+    return withInstallmentsPutBack(profile, startDate)
   return carryForward(profile, startDate, addDays(startDate, -1)).profile
+}
+
+/** Whether a projection pays the loan in its first month: a yearly one only with a Loan start. */
+function paidInFirstMonth(loan: ProfileLiability): boolean {
+  return loan.installment_frequency !== 'yearly' || loan.taken_out_year !== undefined
+}
+
+/**
+ * A profile recorded on `date` with the installments due that day put back, on
+ * the loans and in cash. The record does not say which were paid, so the record
+ * before it does: a loan that stands where its schedule brought it from there
+ * paid what was due, and one with a balance or term entered since stays as it is.
+ */
+function withInstallmentsPutBack(profile: Profile, date: string): Profile {
+  const before = latestSnapshot(profile.snapshots?.filter((s) => s.date < date))
+  if (!before) return profile
+
+  let putBack = DECIMAL_0
+  const unpaidLoan = (
+    loan: ProfileLiability | undefined,
+    recorded: Partial<AmortizedLoan> | undefined,
+  ): AmortizedLoan | undefined => {
+    if (!loan || !paidInFirstMonth(loan)) return undefined
+    if (recorded?.outstanding_balance === undefined || recorded.remaining_term === undefined)
+      return undefined
+    const { outstanding_balance, remaining_term } = recorded
+    const then = { ...loan, outstanding_balance, remaining_term }
+    const paid = amortizeLoan(then, before.date, date)
+    if (
+      paid.loan.outstanding_balance !== loan.outstanding_balance ||
+      paid.loan.remaining_term !== loan.remaining_term
+    )
+      return undefined
+    const unpaid = amortizeLoan(then, before.date, addDays(date, -1))
+    if (paid.paid.equals(unpaid.paid)) return undefined
+    putBack = putBack.plus(paid.paid).minus(unpaid.paid)
+    return unpaid.loan
+  }
+
+  const debts = byId(before.liabilities)
+  const assetDebts = byId(before.tangible_assets)
+  const liabilities = profile.liabilities?.map((liability) => ({
+    ...liability,
+    ...unpaidLoan(liability, debts.get(liability.id)),
+  }))
+  const tangibleAssets = profile.tangible_assets?.map((asset) => ({
+    ...asset,
+    ...unpaidLoan(financingToLiability(asset), assetDebts.get(asset.id)),
+  }))
+  if (putBack.isZero()) return profile
+  return {
+    ...profile,
+    cash_amount: putBack
+      .toDecimalPlaces(MONEY_DECIMALS)
+      .plus(profile.cash_amount ?? 0)
+      .toNumber(),
+    liabilities,
+    tangible_assets: tangibleAssets,
+  }
 }
 
 /**
@@ -401,7 +499,8 @@ export function cashRunsShort(profile: Profile, today: Date): boolean {
 
 /**
  * The profile carried forward to `asOf`, with the loan installments due up to
- * and including `loansPaidTo`, and whether cash ran short on the way.
+ * and including `loansPaidTo` (`asOf` for a loan a projection does not pay in
+ * its first month), and whether cash ran short on the way.
  */
 function carryForward(
   profile: Profile,
@@ -420,7 +519,7 @@ function carryForward(
 
   let installments = DECIMAL_0
   const carryLoan = (loan: ProfileLiability): AmortizedLoan => {
-    const carry = amortizeLoan(loan, snapshot.date, loansPaidTo)
+    const carry = amortizeLoan(loan, snapshot.date, paidInFirstMonth(loan) ? loansPaidTo : asOf)
     installments = installments.plus(carry.paid)
     return carry.loan
   }

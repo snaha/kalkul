@@ -22,7 +22,9 @@ loan that was repaid kept costing cash (#374).
 record, each on its day and the last one in full, for liabilities and financed
 assets alike. Installments fall due by calendar month from the last record, a
 yearly loan's with a Loan start on its anniversary. The Current projection
-leaves an installment due on its start to its first month.
+leaves an installment due on its start to its first month, and puts it back when
+the balances were recorded that day with it paid. A yearly loan whose term ends
+between two installments is settled on that day.
 
 **Why.** Money that pays a debt has to come from somewhere. The cost is that
 cash steps down on installment days instead of a little every day.

@@ -956,4 +956,56 @@ describe('cash pays what the loans paid', () => {
     expect(cashRunsShort(holding(balloon, 10_000), new Date(2026, 4, 15))).toBe(true)
     expect(cashRunsShort(holding(balloon, 10_000), new Date(2026, 2, 31))).toBe(false)
   })
+
+  test('settles a yearly loan on the day a term of part of a year ends', () => {
+    const short = {
+      outstanding_balance: 1_000_000,
+      installment_frequency: 'yearly' as const,
+      installment_amount: 0,
+      remaining_term: 3,
+    }
+    expect(on(holding(short, 5_000_000), new Date(2026, 2, 31))).toEqual([5_000_000, 1_000_000])
+    expect(on(holding(short, 5_000_000), new Date(2026, 3, 1))).toEqual([4_000_000, 0])
+    expect(on(holding(short, 5_000_000), new Date(2030, 4, 15))).toEqual([4_000_000, 0])
+  })
+
+  test('settles the part year after the whole ones, with its interest', () => {
+    // 1,000 at 12% simple over 18 months: 120 in January 2027, 1,060 in July.
+    const loan = {
+      outstanding_balance: 1_000,
+      installment_frequency: 'yearly' as const,
+      annual_rate: 12,
+      interest_type: 'simple' as const,
+      installment_amount: 120,
+      remaining_term: 18,
+    }
+    const afterFirst = getCurrentProfile(holding(loan, 5_000), new Date(2027, 0, 1))
+    expect(afterFirst.cash_amount).toBe(4_880)
+    expect(afterFirst.liabilities?.[0]).toMatchObject({
+      outstanding_balance: 1_000,
+      remaining_term: 6,
+    })
+    expect(on(holding(loan, 5_000), new Date(2027, 5, 30))).toEqual([4_880, 1_000])
+    expect(on(holding(loan, 5_000), new Date(2027, 6, 1))).toEqual([3_820, 0])
+  })
+
+  test('counts a part year from the anniversary of the loan start', () => {
+    // Six months from September 2025 end in March 2026.
+    const loan = {
+      outstanding_balance: 1_000,
+      installment_frequency: 'yearly' as const,
+      installment_amount: 500,
+      remaining_term: 6,
+      taken_out_year: 2021,
+      taken_out_month: 9,
+    }
+    expect(on(holding(loan, 5_000), new Date(2026, 1, 28))).toEqual([5_000, 1_000])
+    expect(on(holding(loan, 5_000), new Date(2026, 2, 1))).toEqual([4_000, 0])
+  })
+
+  test('settles a monthly loan with under half a month left with its next installment', () => {
+    const loan = { outstanding_balance: 1_000, remaining_term: 0.4 }
+    expect(on(holding(loan, 5_000), new Date(2026, 0, 31))).toEqual([5_000, 1_000])
+    expect(on(holding(loan, 5_000), new Date(2026, 1, 1))).toEqual([4_000, 0])
+  })
 })

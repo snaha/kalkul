@@ -708,7 +708,12 @@ the same carrying the dashboard does up to today (`getCurrentProfile`): cash
 with the income and expenses of the days in between and the installments due
 in them, investments with their growth and transfers, loans paid down. So no
 day falls between its balances and the first month it pays, and none is counted
-twice. An installment due on the start itself is left to the first month.
+twice. An installment due on the start itself is left to the first month. When
+the balances were recorded on that very day, with the installment already paid,
+it is put back on both the loan and cash. The record before tells: a loan that
+stands where its schedule brought it from there has paid, and one with a balance
+or term entered since opens as it is. A yearly loan without a Loan start opens
+with it paid, since its next installment is in the projection's twelfth month.
 
 - A recurring income, expense or transfer runs from the start month, even
   when it starts "immediately" or on an earlier date that year.
@@ -740,6 +745,9 @@ financed assets alike.
   payment moves cash and debt together, so net worth changes by the interest
   alone.
 - A loan that is repaid costs nothing afterwards.
+- A yearly loan whose term is not a whole number of years ends on the day its
+  term runs out, with the interest of the part year, as in a projection. A
+  monthly or weekly loan with any term left has at least one installment.
 - Income, expenses, growth and transfers are carried by the day.
 
 ### Today's cash that cannot cover what was paid
@@ -1124,10 +1132,12 @@ rather than papering over it.
     April the loan reads 0 and cash 4,000,000, and net worth is the 4,000,000 it
     was in January. The same holds when the loan is that of a flat. With 10,000
     of cash and 50,000 owed, the loan reads 0 and cash "Missing funds".
+    Paid yearly instead, the loan is settled on 1 April as well.
 42. **An installment due on the start.** A loan of 12,000 at 0%, 1,000 a month,
     and 5,000 of cash were recorded on 1 May 2026. On 20 June the Current
     projection starts on 1 July. It opens owing 11,000 with 4,000 of cash: 1 June
-    is paid, and July pays the one due on 1 July.
+    is paid, and July pays the one due on 1 July. Confirmed in Quick update on
+    1 July, at 10,000 owed and 3,000 of cash, it opens the same.
 
 ## Open questions
 
@@ -1240,9 +1250,10 @@ rather than papering over it.
   installment should fall a month after its start is not decided.
 - The runway card spreads a loan's installments evenly over the months
   (`docs/product/runway.md`), so a yearly installment has no date there.
-- Balances recorded on the first day of a yearly loan's Loan start month are
-  taken as already paid, but the Current projection opened that same day
-  starts that day and pays the installment in its first month.
+- Balances recorded for the first time on the first day of a yearly loan's Loan
+  start month, or a balance entered on it, are taken as already paid, but the
+  Current projection opened that same day starts that day and pays the
+  installment in its first month.
 - A Loan start later than today can be picked, in a later month of this
   year, and stored through the MCP tools in any year. The first installment
   is then a year after it: a loan recorded on 1 March 2026 with a Loan start
