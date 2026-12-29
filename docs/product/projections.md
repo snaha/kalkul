@@ -247,6 +247,10 @@ month and the amount follow from that (see "A loan may repay other loans").
   this one only" keeps it. One that still repays other loans goes on following
   them. One with none left becomes an ordinary loan of what it borrowed, on the
   terms it ran on and secured by the assets that are left.
+- A fee for refinancing or for repaying early has no field on the loan. It is a
+  one-time expense in the month the new loan starts. A fee the new loan covers
+  is also added to its amount. The expense does not follow a change of the
+  loan's start.
 - A Pay-off date and a new liability with a typed principal, with no Repays,
   still work as two unrelated items. Nothing then keeps the amount or the
   month right.

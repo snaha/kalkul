@@ -104,7 +104,7 @@ the same one are rejected. It may be repaid in turn. What a new loan covers of a
 pay-off is not listed as an installment. One that finds nothing owed is not
 taken out. Deleting a repaid loan asks whether the loan that repays it goes too
 or stays as an ordinary loan. This replaces "no workflow"; a loan still has no
-dated changes, and a fee for refinancing stays undecided.
+dated changes. A fee for refinancing has no field: it is a one-time expense.
 
 **Why.** A projection is for asking what happens if the next fixation is 6% and
 not 4%, and an amount typed once is wrong after every such edit, with no error.
@@ -112,7 +112,9 @@ Showing what will be owed and leaving the rest manual was weighed: it is less to
 build, but the amount still goes stale and the new loan is not the house's.
 Repaying one loan only was weighed to keep loans simple, but consolidating
 several into one is common. Splitting one loan among several new ones is not,
-and is left out.
+and is left out. A fee field would add a row to every such loan for what an
+expense already does. What is given up: moving the refinancing does not move the
+fee.
 
 ## 2026-12-29 A loan is repaid in installments, interest only, or all at the end
 
