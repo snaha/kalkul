@@ -9,21 +9,27 @@
   import DateAgeSelector from '$lib/components/date-age-selector.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import InterestInstallment from '$lib/components/interest-installment.svelte'
   import LoanStartField from '$lib/components/loan-start-field.svelte'
+  import RepaymentTypeField from '$lib/components/repayment-type-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Label } from '$lib/components/ui/label'
   import { payOffWithinPlan } from '$lib/liability-form'
-  import { type LoanPairAnchor, rederiveLoanPair } from '$lib/loan-pair'
+  import {
+    type LoanPairAnchor,
+    hasInstallment,
+    rederiveLoanPair,
+    setRepaymentType,
+  } from '$lib/loan-pair'
   import { type PlanRange, planYearOptions } from '$lib/plan-range'
   import type {
     CashFlowEnd,
     CashFlowStart,
-    CompoundingFrequency,
     Frequency,
-    InterestType,
     LiabilityPayOff,
     RemainingTermUnit,
+    RepaymentType,
     TangibleAssetStatus,
     ValueOverTime,
   } from '$lib/schemas'
@@ -46,13 +52,10 @@
     down_payment: number | undefined
     installment_frequency: Frequency
     annual_rate: number | undefined
+    repayment_type: RepaymentType
     installment_amount: number | undefined
     remaining_term: number | undefined
     remaining_term_unit: RemainingTermUnit
-    // The loan's interest options, when the caller's form has them: the
-    // Installment amount ⇄ Term derivation compounds the way the engine will.
-    interest_type?: InterestType
-    compounding_frequency?: CompoundingFrequency
     // The month the loan of an asset already owned was taken out.
     taken_out_year: number | undefined
     taken_out_month: number | undefined
@@ -92,6 +95,11 @@
     formatNumber: (n: number) => string
     /** Formats the financed remainder in the down-payment hint. */
     formatCurrency: (n: number) => string
+    /**
+     * Shown in place of the Pay-off row when another loan of the projection
+     * repays this asset's loan and so sets its pay-off.
+     */
+    repaidBy?: string
   }
 
   let {
@@ -104,6 +112,7 @@
     birthDateSet = true,
     formatNumber,
     formatCurrency,
+    repaidBy,
   }: Props = $props()
 
   let paymentMethodItems = $derived(getPaymentMethodItems($_))
@@ -137,21 +146,32 @@
 </script>
 
 {#snippet financingRows()}
+  <RepaymentTypeField
+    id="{idPrefix}-repaymentType"
+    value={item.repayment_type}
+    hasTerm={(item.remaining_term ?? 0) > 0}
+    onValueChange={(v) => {
+      anchor = 'term'
+      setRepaymentType(item, v)
+    }}
+  />
   <div class="flex items-end gap-2">
-    <div class="flex flex-1 flex-col gap-2">
-      <Label for="{idPrefix}-installmentFrequency">
-        {$_('page.setup.tangibleAssets.installmentFrequency')}
-      </Label>
-      <SelectField
-        id="{idPrefix}-installmentFrequency"
-        value={item.installment_frequency}
-        items={frequencyItems}
-        onValueChange={(v) => {
-          if (v) item.installment_frequency = v
-          rederiveLoanPair(item, anchor)
-        }}
-      />
-    </div>
+    {#if item.repayment_type !== 'accruing'}
+      <div class="flex flex-1 flex-col gap-2">
+        <Label for="{idPrefix}-installmentFrequency">
+          {$_('page.setup.tangibleAssets.installmentFrequency')}
+        </Label>
+        <SelectField
+          id="{idPrefix}-installmentFrequency"
+          value={item.installment_frequency}
+          items={frequencyItems}
+          onValueChange={(v) => {
+            if (v) item.installment_frequency = v
+            rederiveLoanPair(item, anchor)
+          }}
+        />
+      </div>
+    {/if}
     <div class="flex flex-1 flex-col gap-2">
       <Label for="{idPrefix}-annualRate">{$_('page.setup.tangibleAssets.annualRate')}</Label>
       <SuffixedInput
@@ -168,25 +188,29 @@
   </div>
 
   <div class="flex items-end gap-2">
-    <div class="flex flex-1 flex-col gap-2">
-      <Label for="{idPrefix}-installmentAmount">
-        {$_('page.setup.tangibleAssets.installmentAmount')}
-      </Label>
-      <SuffixedInput
-        id="{idPrefix}-installmentAmount"
-        value={item.installment_amount}
-        suffix={currencyLabel}
-        {formatNumber}
-        onValueChange={(v) => {
-          item.installment_amount = v
-          anchor = 'amount'
-          rederiveLoanPair(item, anchor)
-        }}
-      />
-    </div>
-    <span class="inline-flex h-8 items-center text-muted-foreground">
-      <ArrowLeftRight class="size-4" />
-    </span>
+    {#if hasInstallment(item)}
+      <div class="flex flex-1 flex-col gap-2">
+        <Label for="{idPrefix}-installmentAmount">
+          {$_('page.setup.tangibleAssets.installmentAmount')}
+        </Label>
+        <SuffixedInput
+          id="{idPrefix}-installmentAmount"
+          value={item.installment_amount}
+          suffix={currencyLabel}
+          {formatNumber}
+          onValueChange={(v) => {
+            item.installment_amount = v
+            anchor = 'amount'
+            rederiveLoanPair(item, anchor)
+          }}
+        />
+      </div>
+      <span class="inline-flex h-8 items-center text-muted-foreground">
+        <ArrowLeftRight class="size-4" />
+      </span>
+    {:else if item.repayment_type === 'interest_only'}
+      <InterestInstallment loan={item} {formatCurrency} />
+    {/if}
     <div class="flex flex-1 flex-col gap-2">
       <Label for="{idPrefix}-term">{$_('page.plan.term')}</Label>
       <!-- Figma 1382: the number and its unit share the half equally, and the
@@ -231,7 +255,13 @@
     />
   {/if}
 
-  {#if range}
+  {#if range && repaidBy}
+    <!-- No Figma frame: the loan that repays this one sets its pay-off. -->
+    <div class="flex flex-col gap-2">
+      <Label>{$_('page.plan.payOff')}</Label>
+      <p class="flex min-h-8 items-center text-sm">{repaidBy}</p>
+    </div>
+  {:else if range}
     <!-- No Figma frame: the liability dialog's Pay-off row (1366/1383), for
          paying the loan off while the asset is kept, as when it is refinanced. -->
     <div class="flex items-end gap-2">
@@ -418,14 +448,16 @@
     </div>
 
     <!-- Open while the loan has neither a term nor an installment (Save
-         waits for one of them), and when it holds a loan start or a pay-off
-         date. -->
+         waits for one of them), when it holds a repayment type, a loan start
+         or a pay-off date, and when another loan repays it. -->
     <FormSection
       icon={HandCoins}
       title={$_('page.plan.financingDetails')}
-      open={(!item.installment_amount && !item.remaining_term) ||
+      open={!hasInstallment(item) ||
+        (!item.installment_amount && !item.remaining_term) ||
         item.taken_out_year !== undefined ||
-        item.pay_off !== 'at_term'}
+        item.pay_off !== 'at_term' ||
+        repaidBy !== undefined}
     >
       {@render financingRows()}
     </FormSection>

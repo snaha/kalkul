@@ -215,6 +215,15 @@ function repairZeroMonths(item: unknown): void {
   }
 }
 
+/** A loan stored with neither an installment nor a term is one repaid at the end. */
+function repairRepaymentTerms(loan: unknown): void {
+  if (!isRecord(loan) || loan.installment_amount !== 0 || loan.remaining_term !== 0) return
+  if (loan.repayment_type !== undefined && loan.repayment_type !== 'amortizing') return
+  if (loan.outstanding_balance === 0 && loan.repays_ids === undefined) return
+  loan.repayment_type = 'accruing'
+  loan.installment_frequency = 'monthly'
+}
+
 /**
  * Brings raw parsed JSON up to what the schema and the app now expect, in
  * place, before validation. Run at every ingest point (a localStorage read, a
@@ -222,7 +231,7 @@ function repairZeroMonths(item: unknown): void {
  * make `loadData()` fall back to the empty default profile and overwrite the
  * user's entire dataset on the next persist.
  *
- * Seven repairs today. Data persisted before the same-year month-order rule
+ * Eight repairs today. Data persisted before the same-year month-order rule
  * existed may hold a cash flow whose start month is after its end month, which
  * `storedDataSchema` now rejects; the two months are swapped, so both
  * user-entered values survive and the flow spans the range the user visibly
@@ -233,7 +242,8 @@ function repairZeroMonths(item: unknown): void {
  * the schema required both (#305), is dropped. An entry fee's old payment type
  * becomes a percentage, and a property tax stored as a rate becomes the yearly
  * amount it came to. A start of 'now', which moved with the calendar, starts
- * with the projection. And a plan without a `base` gets its copy of financial
+ * with the projection. A loan with neither an installment nor a term is repaid
+ * at the end. And a plan without a `base` gets its copy of financial
  * data (`materializePlans`).
  */
 export function repairStoredData(data: unknown, today = new Date()): unknown {
@@ -273,6 +283,8 @@ export function repairStoredData(data: unknown, today = new Date()): unknown {
     for (const i of Array.isArray(owner.investments) ? owner.investments : [])
       if (isRecord(i) && ['ongoing', 'upfront', 'forty-sixty'].includes(String(i.entry_fee_type)))
         i.entry_fee_type = 'percentage'
+    for (const loans of [owner.liabilities, owner.tangible_assets])
+      if (Array.isArray(loans)) loans.forEach(repairRepaymentTerms)
     // Property tax was a percentage of the asset's value before it became a
     // yearly amount: keep what that rate came to.
     if (!Array.isArray(owner.tangible_assets)) continue
@@ -643,8 +655,11 @@ export const profileInvestmentSchema = z
 
 export const valueOverTimeSchema = z.enum(['appreciate', 'depreciate'])
 
-export const interestTypeSchema = z.enum(['compound', 'simple'])
-export const compoundingFrequencySchema = z.enum(['daily', 'monthly', 'yearly'])
+// How a loan is repaid. Absent means amortizing: each installment pays the
+// interest and part of the balance. An interest-only loan pays each period's
+// interest, an accruing one adds it to the balance; both owe the balance at the
+// end, and neither reads `installment_amount`.
+export const repaymentTypeSchema = z.enum(['amortizing', 'interest_only', 'accruing'])
 
 // When a liability is settled. Absent (or 'at_term') amortizes it for its whole
 // term; 'at_specific_date' pays whatever is left in that month.
@@ -666,6 +681,45 @@ function refineTakenOut(
     code: z.ZodIssueCode.custom,
     path: [year === undefined ? 'taken_out_year' : 'taken_out_month'],
     message: get(_)('validation.required_with_loan_start'),
+  })
+}
+
+/** An accruing loan adds its interest monthly. */
+function refineRepaymentType(
+  ctx: z.RefinementCtx,
+  type: z.infer<typeof repaymentTypeSchema> | undefined,
+  frequency: z.infer<typeof frequencySchema> | undefined,
+): void {
+  if (type !== 'accruing' || frequency === undefined || frequency === 'monthly') return
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: ['installment_frequency'],
+    message: get(_)('validation.accruing_is_monthly'),
+  })
+}
+
+/**
+ * Whether a loan says how it is paid down: one repaid in installments needs an
+ * installment or a term, the other types neither.
+ */
+export function hasRepaymentTerms(loan: {
+  repayment_type?: z.infer<typeof repaymentTypeSchema>
+  installment_amount?: number
+  remaining_term?: number
+}): boolean {
+  if (loan.repayment_type === 'interest_only' || loan.repayment_type === 'accruing') return true
+  return (loan.installment_amount ?? 0) > 0 || (loan.remaining_term ?? 0) > 0
+}
+
+function refineRepaymentTerms(
+  ctx: z.RefinementCtx,
+  loan: Parameters<typeof hasRepaymentTerms>[0],
+): void {
+  if (hasRepaymentTerms(loan)) return
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: ['installment_amount'],
+    message: get(_)('validation.installment_or_term'),
   })
 }
 
@@ -707,14 +761,10 @@ export const profileTangibleAssetSchema = z
     down_payment: z.number().optional(),
     installment_frequency: frequencySchema.optional(),
     annual_rate: z.number().optional(),
+    repayment_type: repaymentTypeSchema.optional(),
     installment_amount: z.number().optional(),
     remaining_term: z.number().optional(),
     remaining_term_unit: remainingTermUnitSchema.optional(),
-    // Advanced options for the financing, which is simulated as a synthetic
-    // liability. Defaults preserve the existing behaviour when omitted:
-    // compound interest at the installment frequency.
-    interest_type: interestTypeSchema.optional(),
-    compounding_frequency: compoundingFrequencySchema.optional(),
     // The month the financing was taken out (see `refineTakenOut`).
     taken_out_year: z.number().int().optional(),
     taken_out_month: z.number().int().min(1).max(12).optional(),
@@ -756,6 +806,7 @@ export const profileTangibleAssetSchema = z
     )
     refineTimingEdge(ctx, 'end', 'sale', obj.sale, obj.sale_year, obj.sale_month, obj.sale_age)
     refineTakenOut(ctx, obj.taken_out_year, obj.taken_out_month)
+    refineRepaymentType(ctx, obj.repayment_type, obj.installment_frequency)
     refinePayOff(ctx, obj.pay_off, obj.pay_off_year, obj.pay_off_month)
     if (obj.status === 'financed') {
       if (obj.outstanding_balance === undefined)
@@ -788,8 +839,17 @@ export const profileTangibleAssetSchema = z
           path: ['remaining_term'],
           message: get(_)('validation.required_when_financed'),
         })
+      if (
+        (obj.outstanding_balance ?? 0) > 0 &&
+        obj.installment_amount !== undefined &&
+        obj.remaining_term !== undefined
+      )
+        refineRepaymentTerms(ctx, obj)
     }
   })
+
+export const repaysPrincipalSchema = z.enum(['what_is_owed', 'specific_amount'])
+const repaysKeepsSchema = z.enum(['term', 'installment'])
 
 export const profileLiabilitySchema = z
   .object({
@@ -799,6 +859,7 @@ export const profileLiabilitySchema = z
     balance_date: balanceDateSchema,
     installment_frequency: frequencySchema,
     annual_rate: z.number(),
+    repayment_type: repaymentTypeSchema.optional(),
     installment_amount: z.number(),
     remaining_term: z.number(),
     remaining_term_unit: remainingTermUnitSchema.optional(),
@@ -817,10 +878,22 @@ export const profileLiabilitySchema = z
     // the user already carries; a loan a projection takes on starts at `start`.
     taken_out_year: z.number().int().optional(),
     taken_out_month: z.number().int().min(1).max(12).optional(),
-    // Advanced options. Defaults preserve the existing behaviour when omitted:
-    // compound interest at the installment frequency.
-    interest_type: interestTypeSchema.optional(),
-    compounding_frequency: compoundingFrequencySchema.optional(),
+    // What secures the loan: ids of tangible assets (docs/product/loans.md,
+    // "What secures a loan"). Absent means nothing, or on a loan that repays
+    // others, what secures those.
+    secured_by: z.array(z.string()).optional(),
+    // The loans this one repays: ids of liabilities of the same plan, and of
+    // financed tangible assets for the loans behind them. They are paid off in
+    // this loan's start month (docs/product/projections.md, "A loan may repay
+    // other loans"). Planned, so only a loan a projection takes on carries it;
+    // `profileSchema` rejects it in financial data.
+    repays_ids: z.array(z.string()).optional(),
+    // What this loan borrows while it repays others: what they owe then
+    // (absent), with `outstanding_balance` not read, or `outstanding_balance`.
+    repays_principal: repaysPrincipalSchema.optional(),
+    // Which of the term and the installment stays as stored while the
+    // principal follows what is owed; the other follows. The term when absent.
+    repays_keeps: repaysKeepsSchema.optional(),
   })
   .superRefine((obj, ctx) => {
     refineTimingEdge(
@@ -833,16 +906,11 @@ export const profileLiabilitySchema = z
       obj.start_age,
     )
     refineTakenOut(ctx, obj.taken_out_year, obj.taken_out_month)
+    refineRepaymentType(ctx, obj.repayment_type, obj.installment_frequency)
     refinePayOff(ctx, obj.pay_off, obj.pay_off_year, obj.pay_off_month)
-    // Compound interest needs a cadence; without one the engine would silently
-    // fall back to compounding at the installment frequency.
-    if (obj.interest_type === 'compound' && obj.compounding_frequency === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['compounding_frequency'],
-        message: get(_)('validation.required_when_compound'),
-      })
-    }
+    // The balance of a loan that repays others may not be read.
+    if (obj.outstanding_balance > 0 || (obj.repays_ids ?? []).length > 0)
+      refineRepaymentTerms(ctx, obj)
   })
 
 // --- Snapshots ---
@@ -1118,13 +1186,29 @@ export const profileFieldsSchema = z.object({
   snapshots: z.array(snapshotSchema).overwrite(normalizeSnapshots).optional(),
 })
 
+// A loan is repaid by one loan at most (docs/product/projections.md, "A loan
+// may repay other loans").
+const planLiabilitiesSchema = z.array(profileLiabilitySchema).superRefine((liabilities, ctx) => {
+  const repaid = new Set<string>()
+  liabilities.forEach(({ repays_ids }, index) => {
+    const ids = new Set(repays_ids)
+    if ([...ids].some((id) => repaid.has(id)))
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'repays_ids'],
+        message: get(_)('validation.loan_repaid_by_one_loan'),
+      })
+    ids.forEach((id) => repaid.add(id))
+  })
+})
+
 // The financial data a plan holds: the cash it opens with and the items it
 // projects. Same shape for the plan's own data and for its `base`.
 const planDataShape = {
   cash_amount: z.number(),
   investments: z.array(profileInvestmentSchema),
   tangible_assets: z.array(profileTangibleAssetSchema),
-  liabilities: z.array(profileLiabilitySchema),
+  liabilities: planLiabilitiesSchema,
   incomes: z.array(incomeSchema),
   expenses: z.array(expenseSchema),
   transfers: z.array(transferSchema),
@@ -1187,6 +1271,18 @@ export const profileSchema = profileFieldsSchema.superRefine((profile, ctx) => {
         })
     })
   }
+  ;(profile.liabilities ?? []).forEach((liability, index) => {
+    // Repaying other loans happens in a month of a plan.
+    for (const field of ['repays_ids', 'repays_principal', 'repays_keeps'] as const)
+      if (liability[field] !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['liabilities', index, field],
+          message: get(_)('validation.no_planned_timing_in_financial_data'),
+        })
+        break
+      }
+  })
   ;(profile.tangible_assets ?? []).forEach((asset, index) => {
     // A pay-off of the financing is planned timing the list's own start and
     // end fields (purchase, sale) do not cover.
@@ -1237,8 +1333,6 @@ export const storedDataSchema = z.object({
 
 export type ValueOverTime = z.infer<typeof valueOverTimeSchema>
 export type FeeType = z.infer<typeof feeTypeSchema>
-export type InterestType = z.infer<typeof interestTypeSchema>
-export type CompoundingFrequency = z.infer<typeof compoundingFrequencySchema>
 export type Snapshot = z.infer<typeof snapshotSchema>
 export type ProfileInvestment = z.infer<typeof profileInvestmentSchema>
 export type ProfileTangibleAsset = z.infer<typeof profileTangibleAssetSchema>
@@ -1258,6 +1352,8 @@ export type CashFlowEnd = z.infer<typeof cashFlowEndSchema>
 export type ChangeOverTime = z.infer<typeof changeOverTimeSchema>
 export type TangibleAssetStatus = z.infer<typeof tangibleAssetStatusSchema>
 export type RemainingTermUnit = z.infer<typeof remainingTermUnitSchema>
+export type RepaymentType = z.infer<typeof repaymentTypeSchema>
 export type LiabilityPayOff = z.infer<typeof liabilityPayOffSchema>
+export type RepaysPrincipal = z.infer<typeof repaysPrincipalSchema>
 export type PlanStartType = z.infer<typeof planStartTypeSchema>
 export type PlanEndType = z.infer<typeof planEndTypeSchema>

@@ -31,12 +31,13 @@ History and the per-year runway of a projection. All are one calculation.
 - A loan runs on its own schedule: the installment and the interest of each
   period, spread over the months, for its remaining term, with the last month
   settling whatever is left. A loan without a term is paid until nothing is
-  owed. A loan with no installment is never paid and does
-  not drain cash, but it is still owed: a sale of its asset settles the balance
-  as it stands.
+  owed. An interest-only loan drains its interest and one repaid at the end
+  nothing, until the last month of the term takes the whole balance.
 - Selling a financed asset nets the asset's value less what the loan still
   owes at that point, settles the loan and ends its installments. An asset
-  worth less than its loan is not sold.
+  worth less than its loan is not sold. A liability secured by assets is settled
+  the same way by the sale of the last of them (`loans.md`, "What secures a
+  loan").
 - Investments grow by their effective APY (after TER), applied
   monthly, only when "Include investment growth" is on. Tangible assets follow
   their own value-over-time rate, appreciation or depreciation, only when
@@ -55,7 +56,7 @@ History and the per-year runway of a projection. All are one calculation.
   was covered. Cash already below zero is 0 years against no net surplus, and
   climbs out against one.
 - Money that never runs out, or outlasts 100 years, reads "100+ years". With
-  nothing to pay, which includes a loan with no installment, the card shows a
+  nothing to pay, which includes a loan repaid at the end with no term, the card shows a
   dash; property tax alone is something to pay.
 - The drawdown stops early only when nothing drains, or when the investment
   being drawn grows more in a month, taxed as if the whole month's growth were
@@ -115,7 +116,8 @@ History and the per-year runway of a projection. All are one calculation.
 10. Cash −1,000 against 1,000 a month: 0 years. The same cash with income of
     3,000 against 2,000: 100+ years, since nothing drains; so is −1,001, which
     takes two months to climb out.
-11. A house worth 100,000 with 90,000 owed and no installment, against 1,000 a
+11. A house worth 100,000 with 90,000 owed at 0%, all at the end with no
+    term, against 1,000 a
     month with asset sales on: the first month sells the house for 10,000 net,
     which after the month covers 9 more. 10 months.
 12. A draw close to the growth, with investment growth on: 500,000 at 6% taxed

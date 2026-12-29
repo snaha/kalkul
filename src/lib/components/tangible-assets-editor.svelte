@@ -12,14 +12,16 @@
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
   import FormSection from '$lib/components/form-section.svelte'
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
+  import InterestInstallment from '$lib/components/interest-installment.svelte'
   import LoanStartField from '$lib/components/loan-start-field.svelte'
+  import RepaymentTypeField from '$lib/components/repayment-type-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
   import { createListEditor } from '$lib/list-editor.svelte'
   import { enterBalance, keepUntouchedLoans } from '$lib/loan-balance'
-  import { openingAnchor, rederiveLoanPair } from '$lib/loan-pair'
+  import { hasInstallment, openingAnchor, rederiveLoanPair, setRepaymentType } from '$lib/loan-pair'
   import type { ProfileTangibleAsset } from '$lib/schemas'
   import {
     getFrequencyItems,
@@ -49,6 +51,7 @@
         balance_date: a.status === 'financed' ? a.balance_date : today(),
         installment_frequency: a.installment_frequency ?? 'monthly',
         annual_rate: a.annual_rate !== undefined && a.annual_rate > 0 ? a.annual_rate : undefined,
+        repayment_type: a.repayment_type ?? 'amortizing',
         installment_amount:
           a.installment_amount !== undefined && a.installment_amount > 0
             ? a.installment_amount
@@ -58,8 +61,6 @@
         remaining_term_unit: a.remaining_term_unit ?? 'years',
         taken_out_year: a.taken_out_year,
         taken_out_month: a.taken_out_month,
-        interest_type: a.interest_type,
-        compounding_frequency: a.compounding_frequency,
         value_over_time: a.value_over_time ?? 'appreciate',
         value_rate: a.value_rate,
         property_tax: a.property_tax,
@@ -83,6 +84,7 @@
       balance_date: today(),
       installment_frequency: 'monthly',
       annual_rate: undefined,
+      repayment_type: 'amortizing',
       installment_amount: undefined,
       remaining_term: undefined,
       remaining_term_unit: 'years',
@@ -189,22 +191,33 @@
                 </div>
                 <BalanceDateField id="balanceDate-{asset.id}" bind:value={asset.balance_date} />
               </div>
+              <RepaymentTypeField
+                id="repaymentType-{asset.id}"
+                value={asset.repayment_type}
+                hasTerm={(asset.remaining_term ?? 0) > 0}
+                onValueChange={(v) => {
+                  asset.derivedFrom = 'term'
+                  setRepaymentType(asset, v)
+                }}
+              />
               <div class="flex items-center gap-2">
-                <div class="flex flex-1 flex-col gap-2">
-                  <Label for="installmentFrequency-{asset.id}"
-                    >{$_('page.setup.tangibleAssets.installmentFrequency')}</Label
-                  >
-                  <SelectField
-                    id="installmentFrequency-{asset.id}"
-                    value={asset.installment_frequency}
-                    items={frequencyItems}
-                    onValueChange={(v) => {
-                      asset.installment_frequency = v
-                      // Another frequency keeps the end of the loan.
-                      rederiveLoanPair(asset, 'term')
-                    }}
-                  />
-                </div>
+                {#if asset.repayment_type !== 'accruing'}
+                  <div class="flex flex-1 flex-col gap-2">
+                    <Label for="installmentFrequency-{asset.id}"
+                      >{$_('page.setup.tangibleAssets.installmentFrequency')}</Label
+                    >
+                    <SelectField
+                      id="installmentFrequency-{asset.id}"
+                      value={asset.installment_frequency}
+                      items={frequencyItems}
+                      onValueChange={(v) => {
+                        asset.installment_frequency = v
+                        // Another frequency keeps the end of the loan.
+                        rederiveLoanPair(asset, 'term')
+                      }}
+                    />
+                  </div>
+                {/if}
                 <div class="flex flex-1 flex-col gap-2">
                   <Label for="annualRate-{asset.id}"
                     >{$_('page.setup.tangibleAssets.annualRate')}</Label
@@ -222,25 +235,29 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <div class="flex flex-1 flex-col gap-2">
-                  <Label for="installmentAmount-{asset.id}"
-                    >{$_('page.setup.tangibleAssets.installmentAmount')}</Label
-                  >
-                  <SuffixedInput
-                    id="installmentAmount-{asset.id}"
-                    value={asset.installment_amount}
-                    suffix={currencyLabel}
-                    formatNumber={appStore.formatNumber}
-                    onValueChange={(v) => {
-                      asset.installment_amount = v
-                      asset.derivedFrom = 'amount'
-                      rederiveLoanPair(asset, asset.derivedFrom)
-                    }}
-                  />
-                </div>
-                <span class="inline-flex h-8 items-center text-muted-foreground">
-                  <ArrowLeftRight class="size-4" />
-                </span>
+                {#if hasInstallment(asset)}
+                  <div class="flex flex-1 flex-col gap-2">
+                    <Label for="installmentAmount-{asset.id}"
+                      >{$_('page.setup.tangibleAssets.installmentAmount')}</Label
+                    >
+                    <SuffixedInput
+                      id="installmentAmount-{asset.id}"
+                      value={asset.installment_amount}
+                      suffix={currencyLabel}
+                      formatNumber={appStore.formatNumber}
+                      onValueChange={(v) => {
+                        asset.installment_amount = v
+                        asset.derivedFrom = 'amount'
+                        rederiveLoanPair(asset, asset.derivedFrom)
+                      }}
+                    />
+                  </div>
+                  <span class="inline-flex h-8 items-center text-muted-foreground">
+                    <ArrowLeftRight class="size-4" />
+                  </span>
+                {:else if asset.repayment_type === 'interest_only'}
+                  <InterestInstallment loan={asset} formatCurrency={appStore.formatCurrency} />
+                {/if}
                 <div class="flex flex-1 flex-col gap-2">
                   <Label for="remainingTerm-{asset.id}"
                     >{$_('page.setup.tangibleAssets.remainingTerm')}</Label

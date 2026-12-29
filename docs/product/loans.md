@@ -18,8 +18,8 @@ instead of repeating them:
 
 ## Two kinds of loan
 
-- **A liability** is a standalone loan: a car loan, a student loan, money owed
-  to family. It is an item of its own in `liabilities`.
+- **A liability** is a loan of its own: a car loan, a student loan, money owed
+  to family. It is an item in `liabilities`, and assets may secure it.
 - **The financing of a tangible asset** is the loan secured by the asset: a
   mortgage on a house. It is not an item. It is a set of fields on the asset,
   present while the asset's status is Financed. The engine runs it as a
@@ -31,20 +31,21 @@ paid the same way. A rule below holds for both unless it names one.
 
 ## Vocabulary
 
-| Term in this doc | UI label                             | Field                                              | Meaning                                                                   |
-| ---------------- | ------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------- |
-| Balance          | Outstanding balance, Principal       | `outstanding_balance`                              | What is owed: on its date in financial data, at its start in a projection |
-| Balance date     | Balance date                         | `balance_date`                                     | The day the balance and the term are from; financial data only            |
-| Rate             | Annual percentage rate               | `annual_rate`                                      | The nominal yearly interest rate, in percent                              |
-| Frequency        | Installment frequency                | `installment_frequency`                            | How often an installment is paid: weekly, monthly or yearly               |
-| Installment      | Installment amount                   | `installment_amount`                               | What is paid each period                                                  |
-| Term             | Remaining term, Term                 | `remaining_term`, `remaining_term_unit`            | How long the loan still runs, in years or months                          |
-| Interest type    | Interest type, Compounding frequency | `interest_type`, `compounding_frequency`           | Simple, or compound at a cadence                                          |
-| Start            | Start                                | `start`, `start_year`, `start_month`, `start_age`  | When a projection takes a liability on                                    |
-| Pay-off          | Pay-off                              | `pay_off`, `pay_off_year`, `pay_off_month`         | When a projection settles a loan in one go                                |
-| Down payment     | Down payment                         | `down_payment`                                     | The cash paid when a projection buys a financed asset                     |
-| The pair         | Installment amount ⇄ Remaining term  | `LoanPairAnchor`                                   | The installment and the term, one calculated from the other               |
-| Existing debt    | "Local override" on its dialog       | id in `base.liabilities` or `base.tangible_assets` | A loan a projection was created with                                      |
+| Term in this doc | UI label                            | Field                                              | Meaning                                                                   |
+| ---------------- | ----------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------- |
+| Balance          | Outstanding balance, Principal      | `outstanding_balance`                              | What is owed: on its date in financial data, at its start in a projection |
+| Balance date     | Balance date                        | `balance_date`                                     | The day the balance and the term are from; financial data only            |
+| Rate             | Annual percentage rate              | `annual_rate`                                      | The nominal yearly interest rate, in percent                              |
+| Frequency        | Installment frequency               | `installment_frequency`                            | How often an installment is paid: weekly, monthly or yearly               |
+| Installment      | Installment amount                  | `installment_amount`                               | What is paid each period                                                  |
+| Term             | Remaining term, Term                | `remaining_term`, `remaining_term_unit`            | How long the loan still runs, in years or months                          |
+| Repayment        | Repayment                           | `repayment_type`                                   | How the loan is repaid: in installments, interest only or all at the end  |
+| Security         | Secured by                          | `secured_by`                                       | The tangible assets that secure a liability                               |
+| Start            | Start                               | `start`, `start_year`, `start_month`, `start_age`  | When a projection takes a liability on                                    |
+| Pay-off          | Pay-off                             | `pay_off`, `pay_off_year`, `pay_off_month`         | When a projection settles a loan in one go                                |
+| Down payment     | Down payment                        | `down_payment`                                     | The cash paid when a projection buys a financed asset                     |
+| The pair         | Installment amount ⇄ Remaining term | `LoanPairAnchor`                                   | The installment and the term, one calculated from the other               |
+| Existing debt    | "Local override" on its dialog      | id in `base.liabilities` or `base.tangible_assets` | A loan a projection was created with                                      |
 
 The balance is labelled Principal on a liability a projection takes on, and
 Outstanding balance everywhere else. The term is labelled Remaining term on
@@ -57,9 +58,41 @@ amount first borrowed or the day the loan began.
 
 ## Rules
 
+### A loan is repaid in one of three ways
+
+"Repayment" is chosen in every loan form, for a liability and for the loan of a
+financed asset:
+
+- **Installments** (`amortizing`, the default when nothing is stored): each
+  installment pays the interest and part of the balance. While it is owed, such a
+  loan needs an installment or a term, in financial data and in a projection: one
+  with neither would never be repaid, which is what "All at the end" without a
+  term says. A card in Financial data says "Enter an installment or a term" and
+  is not saved until it has one; a projection's dialog cannot be saved.
+- **Interest only** (`interest_only`): each installment pays exactly the
+  period's interest, and the balance does not move.
+- **All at the end** (`accruing`): nothing is paid, and the interest is added to
+  the balance every month. Such a loan has no Installment frequency to choose
+  and is stored as monthly.
+
+On the last two:
+
+- There is no installment to enter. The form shows what an interest-only one
+  comes to; a stored `installment_amount` is not read.
+- The whole balance falls due at the end of the term, at a pay-off or at the
+  sale of the asset, whichever comes first. The form says so under the choice.
+- The term is optional. Without one the loan stays owed until a pay-off or a
+  sale, and is still owed at the end of a projection that has neither.
+- The balance at the end is paid from cash and listed under Loans paid off, not
+  as an installment. When cash cannot cover it, the projection says "Missing
+  funds".
+
+Changing how a loan is repaid keeps its term. Going back to installments
+calculates the installment from the term.
+
 ### A loan's installment and term follow each other
 
-This holds in every form: the financial data cards, an imported loan's dialog
+This holds for a loan repaid in installments, in every form: the financial data cards, an imported loan's dialog
 and the dialog of a loan a projection takes on.
 
 - One of Installment amount and Term is always calculated from the other and
@@ -71,8 +104,8 @@ and the dialog of a loan a projection takes on.
     installment keeps its term.
   - **A projection's dialog keeps the term**, and so the month the loan ends. A
     new balance or rate changes the installment.
-- Changing the balance, the rate, the frequency, the term's unit or the
-  interest options recalculates the calculated side. A new frequency on a card
+- Changing the balance, the rate, the frequency or the term's unit
+  recalculates the calculated side. A new frequency on a card
   always keeps the term and calculates the installment.
 - A loan nobody edits keeps the figures it has, agreeing or not.
 - The ⇄ between the two fields is a sign, not a control.
@@ -88,19 +121,14 @@ had.
 
 ### Interest
 
-The rate is nominal and yearly. One period's interest is the balance times a
-period rate:
+The rate is nominal and yearly. One period's interest is the balance times the
+yearly rate divided by the installments in a year: 52 for weekly, 12 for
+monthly, 1 for yearly. There is nothing else to choose. A bank that counts
+interest daily, or compounds it on another schedule, differs slightly; the
+installment from the contract can be typed as it is.
 
-- **Simple**: the yearly rate divided by the installments in a year.
-- **Compound** at a cadence (daily, monthly or yearly): the yearly rate
-  compounded at that cadence gives an effective yearly rate, and the period
-  rate is the one that compounds to it over a year of installments.
-- **Not set**: compound when the loan has a compounding frequency, simple when
-  it has none.
-
-A loan that says Compound must say at what cadence. A loan has one rate for
-its whole term; a new rate is a pay-off and a new loan (`projections.md`, "A
-change to a loan is a pay-off and a new loan").
+A loan has one rate for its whole term; a new rate is a pay-off and a new loan
+(`projections.md`, "A change to a loan is a pay-off and a new loan").
 
 ### A loan is paid on its schedule
 
@@ -126,6 +154,28 @@ change to a loan is a pay-off and a new loan").
   existing debt. Existing debt without a Loan start pays in every twelfth month
   (`projections.md`, "A yearly installment falls on the loan's anniversary").
 
+### What secures a loan
+
+- The loan of a financed asset is secured by that asset, always and only.
+- A liability is secured by the tangible assets picked in "Secured by", in
+  financial data and in a projection: none, one or several, financed or not.
+  The field is shown once there is a tangible asset.
+- A liability is secured while at least one of its assets is held. Its balance
+  then does not come off the investable net worth (`net-worth.md`) and its
+  installments are FI outflows (`financial-independence.md`). With none, it is
+  the reverse.
+- A loan repaid all at the end has no installments, so its balance comes off the
+  investable net worth even when secured, the loan of a financed asset included.
+- In a projection, and in the runway's drawdown, the sale of the last of its
+  assets pays the liability off. The sale of an earlier one changes nothing. A
+  lender that wants the money back sooner is entered as a pay-off.
+- An asset sold before the loan starts does not secure it, nor does a purchase
+  the projection could not afford. An asset removed from the list no longer
+  secures anything, and its removal pays nothing off.
+- A loan that repays others is secured by everything that secured those, until
+  the user picks something else, which may be nothing (`projections.md`, "A loan
+  may repay other loans").
+
 ### When a loan runs in a projection
 
 - **Existing debt** runs from the projection's start month. Nothing is paid
@@ -150,8 +200,9 @@ change to a loan is a pay-off and a new loan").
   (`projections.md`, "The projection runs month by month"). What happens when
   cash cannot cover them is decided there too, not here.
 - A loan is listed among the liabilities for every year of the projection, at
-  0 before it starts and after it is repaid. Its payments are listed under
-  Liability installments only in the years it pays.
+  0 before it starts and after it is repaid. Its regular payments are listed
+  under Liability installments in the years it pays them. The last payment of a
+  loan repaid in installments is one of them, whatever it comes to.
 
 ### Pay-off and sale
 
@@ -166,8 +217,10 @@ change to a loan is a pay-off and a new loan").
 - Selling a financed asset pays that month's installment and then settles what
   is still owed; the sale price goes to cash, so cash ends up with the price
   less what was owed.
-- The amount a pay-off or a sale settles is listed with that year's Liability
-  installments and counts in the year's cash flow.
+- What clears a loan in one go is listed under Loans paid off and is not in the
+  year's cash flow: what a pay-off or a sale settles, and the balance of an
+  interest-only loan or one repaid at the end when its term ends. That month's
+  installment stays an installment.
 
 ### A loan is carried forward to today
 
@@ -203,16 +256,14 @@ as of today (`getCurrentProfile`):
 
 ### On the dashboard
 
-- Net worth subtracts every loan. Investable net worth subtracts liabilities
-  only; the loan of a financed asset stays out with the asset
-  (`net-worth.md`).
+- Net worth subtracts every loan. Investable net worth subtracts the liabilities
+  no asset secures and every loan repaid all at the end (`net-worth.md`).
 - Every installment is an outflow in the savings rate and the runway. FI %
   counts only those of loans secured by an asset (`financial-independence.md`,
   `runway.md`). A loan with a balance of 0 costs nothing, whatever installment
   it still states.
-- The runway pays no loan whose installment is 0: its balance is still owed,
-  but nothing leaves cash for it (`runway.md`). The projection pays such a
-  loan in its last period.
+- The runway pays a loan with a term and an installment of 0 when the term ends,
+  as the projection does (`runway.md`).
 
 ## Worked examples
 
@@ -229,8 +280,8 @@ The land's installment covers little more than its interest, so it does not
 agree with its term. The forms cannot enter it so; it stands for a loan stored
 by an AI client and not edited since.
 
-Interest options are not set. Projections start in January 2027 with inflation
-at 0, and assets have no value rate, so every figure is nominal.
+Projections start in January 2027 with inflation at 0, and assets have no value
+rate, so every figure is nominal.
 
 ### The forms
 
@@ -244,17 +295,17 @@ at 0, and assets have no value rate, so every figure is nominal.
    2,130.15.
 3. **A rate the installment cannot cover.** On the card, a rate of 8% then
    leaves the term at 401 months, since 2,013.45 no longer covers the interest.
-4. **An interest-only installment is not kept as one.** 182,000 at 1.75% over
-   51 months, with 265.42 typed as the installment, gets a term of 7,744
-   months: the payment covers the interest and almost nothing else.
+4. **An installment close to the interest is not an interest-only loan.**
+   182,000 at 1.75% over 51 months, with 265.42 typed as the installment, gets
+   a term of 7,744 months: the payment covers the interest and almost nothing
+   else. Picking "Interest only" keeps the 51 months.
 5. **An installment sets the term.** 12,000 at 0% over 2 years, with 1,000 a
    month typed as the installment, is a term of 1 year.
 6. **A newer balance.** The family loan's balance is corrected to 30,100 on its
    card when 76 months are left. The installment stays 400 and 75 months are
    left; the last payment is 500.
-7. **Interest type.** The house loan over 350 months has a calculated
-   installment of 2,012.91 with interest not set, simple, or compound monthly;
-   2,014.80 compound daily; 1,992.10 compound yearly.
+7. **The rate is all there is to interest.** The house loan over 350 months has
+   a calculated installment of 2,012.91: 4.5% a year is 0.375% a month.
 
 ### In a projection
 
@@ -266,14 +317,15 @@ at 0, and assets have no value rate, so every figure is nominal.
    Liability installments.
 9. **The family loan ends in October 2033.** Without the land, it pays 4,800
    a year, owes 4,000 at the end of 2032 and pays that in the ten months of 2033.
-10. **An interest-only loan ends with its balance.** The land loan pays
+10. **A last payment of almost the whole balance.** The land loan pays
     3,185.04 a year and still owes 181,999.83 at the end of 2030. Its 51st
     month is March 2031, so 2031 pays 182,796.08: two installments and a last
     payment of 182,265.24. Jan's cash, 45,414.24 at the end of 2030, cannot
     cover it, so the projection stops there with Missing funds.
 11. **Selling the asset settles its loan.** Jan plans to sell the land in June
-    2029 at 182,000. 2029 lists 183,592.42 for the land: six installments and
-    181,999.90 settled. Cash ends 2029 at 43,153.30, against 41,560.68 had he
+    2029 at 182,000. 2029 lists 1,592.52 for the land under Liability
+    installments, six of them, and 181,999.90 under Loans paid off. The year's
+    cash flow is +5,446.08. Cash ends 2029 at 43,153.30, against 41,560.68 had he
     kept it: the six installments not paid, and the 0.10 the sale left over.
     From 2029 on the land is gone and its loan is listed at 0.
 12. **A projection takes on a loan.** Without the land, Jan adds a car loan of
@@ -287,8 +339,8 @@ at 0, and assets have no value rate, so every figure is nominal.
     instead of 37,038.60, lower by the larger installments; the loan owes
     34,146.40.
 14. **Paying a loan off.** Without the land, Jan sets the family loan to be paid
-    off in December 2028. 2028 lists 28,000 for it: twelve installments and
-    23,200 settled in December. Cash ends 2028 at 20,877.20 and the loan is at 0.
+    off in December 2028. 2028 lists 4,800 of installments for it and 23,200
+    under Loans paid off. Cash ends 2028 at 20,877.20 and the loan is at 0.
 15. **A loan with no installment.** Without the land, the family loan with an
     installment of 0 and a term of 24 months pays nothing in 2027 and 32,800
     in December 2028.
@@ -298,8 +350,8 @@ at 0, and assets have no value rate, so every figure is nominal.
     24,327.64: the down payment and those installments are out, and no
     principal came in. The loan owes 75,817.90 then and pays its last
     installment in April 2039. Had he sold the cabin in September 2031 at
-    100,000, 2031 would list 71,791.16 for it, nine installments and 64,154.48
-    settled, and cash would end 2031 at 56,431.44 instead of 18,040.36.
+    100,000, 2031 would list 7,636.68 for it, nine installments, and 64,154.48
+    under Loans paid off, and cash would end 2031 at 56,431.44 instead of 18,040.36.
 17. **Weekly and yearly installments.** Without the land, the family loan at
     100 a week pays 5,200 a year. At 4,800 a year over 82 months it pays 4,800
     each December from 2027 to 2032 and the last 4,000 in October 2033, when the
@@ -317,6 +369,44 @@ at 0, and assets have no value rate, so every figure is nominal.
     (2,013.45 + 265.42 + 400) × 12. Income is 96,000 and expenses 60,000, so
     3,853.56 a year is saved, a savings rate of 4.01%.
 
+### Interest only and all at the end
+
+These use loans of their own, in projections from January 2025.
+
+20. **Interest only.** 100,000 at 6% over 3 years pays 500 a month: 6,000 in
+    2025 and in 2026, and 106,000 in 2027, the last installment with the whole
+    balance. Without a term it pays 6,000 every year and still owes 100,000 at
+    the end. Paid off in June 2026 instead, 2026 pays 103,000.
+21. **All at the end.** 10,000 at 12% over 2 years pays nothing in 2025 and owes
+    11,268 at its end. December 2026 pays 12,697. Without a term it owes 20,471
+    at the end of 2030, with nothing paid.
+22. **On the dashboard.** The first loan as of 15 January 2026 still owes
+    100,000 on 20 June, with 2,500 paid from cash. The second owes 10,510, with
+    nothing paid. The first counts 6,000 a year in the savings rate, the second
+    nothing.
+23. **In the runway.** 5,000 in cash against 500 a month of expenses and the
+    first loan without a term lasts 5 months.
+
+### What secures a loan
+
+A flat worth 100,000 and a cottage worth 50,000, both fully owned, 10,000 of
+cash, and a liability of 30,000 at 0%, 250 a month, secured by both. The
+projection starts in January 2025.
+
+24. **On the dashboard.** The investable net worth is 10,000 and the outflows
+    3,000 a year. With nothing securing the loan they are −20,000 and 0, and so
+    they are for the secured loan repaid all at the end.
+25. **One asset sold, then the other.** The cottage is sold in June 2026: the
+    loan runs on, and 2026 ends with 54,000 of cash and 24,000 owed. The flat
+    sold in December 2027 pays off the remaining 21,000: cash ends at 130,000.
+26. **A refinancing releases an asset.** A new loan repays the 26,750 owed in
+    January 2026 and is secured by the cottage only. The cottage's sale in June
+    2026 pays off the 25,250 left, and cash ends the year at 30,000. Secured by
+    both, as by default, it still owes 23,750 at the end of 2026.
+27. **In the runway.** With 1,000 of cash, nothing paid on the loan, 1,000 a
+    month of expenses and asset sales on, the money lasts 121 months: 151,000
+    less the 30,000.
+
 ## Open questions
 
 A decision an open pull request makes. It rewrites its rule here when it lands:
@@ -326,20 +416,14 @@ A decision an open pull request makes. It rewrites its rule here when it lands:
 
 Behaviour no decision backs yet:
 
-- **Interest-only loans are wanted later** (#373) and cannot be entered today, as
-  example 4 shows. They get a way of their own, not an installment and a term
-  that disagree. What it looks like is not decided.
+- **A loan that changes how it is repaid**, such as a building loan that is
+  interest only first, is a pay-off and a new loan. Whether it gets a way of its
+  own is not decided.
 - **A financed asset stored with a term and an installment of 0** is given
   the calculated installment when its form opens. That rewrites a stored
   figure; whether it stays is not decided.
-- **A settlement is listed as an installment.** In the year a loan is paid
-  off or its asset sold, Liability installments and the cash flow include the
-  whole settled balance, while the sale price is in neither. Example 11 shows
-  a cash flow of −176,553.82 in a year Jan's cash went up.
 - **The same field has two labels.** Principal or Outstanding balance, and
   Term on an imported asset against Remaining term on an imported liability.
-- **A plan's liability can be saved with neither an installment nor a term.**
-  A financed asset cannot.
 - **An AI client's `update_profile` stores a loan's installment and term as
   given**, agreeing or not. Whether it should derive one from the other is not
   decided.
@@ -353,6 +437,8 @@ The questions about a loan's date and about debts in a snapshot are in
   `src/lib/schemas.ts`.
 - `rederiveLoanPair` in `src/lib/loan-pair.ts` calculates one of the pair from
   the other; `openingAnchor` picks the side a card keeps when it opens.
+  `setRepaymentType` and `storedRepayment` there change and store how a loan is
+  repaid; `scheduledInstallment` in `src/lib/plan-projection.ts` is what it pays.
 - Forms: `src/lib/components/liabilities-editor.svelte` and
   `src/lib/components/tangible-assets-editor.svelte` (financial data);
   `src/routes/(app)/plan/[id]/liability-edit-dialog.svelte` and
@@ -360,6 +446,9 @@ The questions about a loan's date and about debts in a snapshot are in
 - Interest and the calculated side: `installmentPeriodRate`,
   `installmentAmountForLoan` and `termYearsForLoan` in
   `src/lib/plan-projection.ts`.
+- Security: `securingAssets` in `src/lib/loan-security.ts`, and
+  `resolvePlanLoans` in `src/lib/plan-projection.ts`. The field is
+  `src/lib/components/secured-by-field.svelte`.
 - The schedule, existing debt, purchase and sale: `simulateLiability`,
   `financingToLiability` and the month loop of `projectPlan` in
   `src/lib/plan-projection.ts`.
@@ -373,5 +462,6 @@ The questions about a loan's date and about debts in a snapshot are in
   `src/lib/financial-totals.ts`.
 - The worked examples are tests: 1 to 7 in `src/lib/loan-pair.test.ts`, 8 to
   17 in `src/lib/plan-projection.test.ts`, 18 in
-  `src/lib/current-values.test.ts` and 19 in
-  `src/lib/financial-totals.test.ts`.
+  `src/lib/current-values.test.ts`, 19 in `src/lib/financial-totals.test.ts` and
+  20 to 23 in `src/lib/loan-repayment.test.ts` and 24 to 27 in
+  `src/lib/loan-security.test.ts`.

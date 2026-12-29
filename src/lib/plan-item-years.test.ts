@@ -267,7 +267,8 @@ describe('activeYearsOfItem', () => {
     expect(error).toBeUndefined()
     // Settled in the plan's first month.
     expect(years.map((y) => y.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
-    expect(years.map((y) => y.totalInstallments)).toEqual([10_000, 0, 0, 0, 0, 0])
+    expect(years.map((y) => y.totalInstallments)).toEqual([500, 0, 0, 0, 0, 0])
+    expect(years[0].loansPaidOffByItem[0].value).toBe(9_500)
     const held = openingHoldingIds(paidOff, settled)
     expect([...activeYearsOfItem(years, 'old', held)]).toEqual([2025])
   })

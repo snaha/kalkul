@@ -1,19 +1,19 @@
 import type { SelectFieldItem } from '$lib/components/select-field.svelte'
 import {
-  type CompoundingFrequency,
   type FeeType,
   type Frequency,
-  type InterestType,
   type LiabilityPayOff,
   type RemainingTermUnit,
+  type RepaymentType,
+  type RepaysPrincipal,
   type TangibleAssetStatus,
   type ValueOverTime,
-  compoundingFrequencySchema,
   feeTypeSchema,
   frequencySchema,
-  interestTypeSchema,
   liabilityPayOffSchema,
   remainingTermUnitSchema,
+  repaymentTypeSchema,
+  repaysPrincipalSchema,
   tangibleAssetStatusSchema,
   valueOverTimeSchema,
 } from '$lib/schemas'
@@ -51,6 +51,23 @@ export function getLiabilityPayOffItems($_: Translator): SelectFieldItem<Liabili
   return liabilityPayOffSchema.options.map((value) => ({ value, label: labels[value] }))
 }
 
+export function getRepaymentTypeItems($_: Translator): SelectFieldItem<RepaymentType>[] {
+  const labels = {
+    amortizing: $_('page.plan.repaymentAmortizing'),
+    interest_only: $_('page.plan.repaymentInterestOnly'),
+    accruing: $_('page.plan.repaymentAccruing'),
+  } satisfies Record<RepaymentType, string>
+  return repaymentTypeSchema.options.map((value) => ({ value, label: labels[value] }))
+}
+
+export function getRepaysPrincipalItems($_: Translator): SelectFieldItem<RepaysPrincipal>[] {
+  const labels = {
+    what_is_owed: $_('page.plan.repaysPrincipalOwed'),
+    specific_amount: $_('page.plan.repaysPrincipalSpecific'),
+  } satisfies Record<RepaysPrincipal, string>
+  return repaysPrincipalSchema.options.map((value) => ({ value, label: labels[value] }))
+}
+
 /** "m" for monthly, "3m" for every 3 months: the unit after "EUR/". */
 export function getFrequencyShortLabel($_: Translator, frequency: Frequency, every = 1): string {
   const count = every > 1 ? String(every) : ''
@@ -65,25 +82,6 @@ export function getFeeTypeItems($_: Translator): SelectFieldItem<FeeType>[] {
     fixed: $_('page.plan.feeFixed'),
   } satisfies Record<FeeType, string>
   return feeTypeSchema.options.map((value) => ({ value, label: labels[value] }))
-}
-
-export function getInterestTypeItems($_: Translator): SelectFieldItem<InterestType>[] {
-  const labels = {
-    compound: $_('page.plan.interestCompound'),
-    simple: $_('page.plan.interestSimple'),
-  } satisfies Record<InterestType, string>
-  return interestTypeSchema.options.map((value) => ({ value, label: labels[value] }))
-}
-
-export function getCompoundingFrequencyItems(
-  $_: Translator,
-): SelectFieldItem<CompoundingFrequency>[] {
-  const labels = {
-    daily: $_('page.plan.compoundingDaily'),
-    monthly: $_('page.setup.common.monthly'),
-    yearly: $_('page.setup.common.yearly'),
-  } satisfies Record<CompoundingFrequency, string>
-  return compoundingFrequencySchema.options.map((value) => ({ value, label: labels[value] }))
 }
 
 // The plan dialog frames it as how the asset is paid for rather than what its

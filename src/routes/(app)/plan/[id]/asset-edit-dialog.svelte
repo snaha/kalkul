@@ -7,20 +7,25 @@
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { investmentStartValid, storedInvestmentStart } from '$lib/investment-form'
-  import { rederiveLoanPair } from '$lib/loan-pair'
-  import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
+  import { rederiveLoanPair, storedRepayment } from '$lib/loan-pair'
+  import {
+    isImportedPlanItem,
+    loanRepaying,
+    removePlanItem,
+    saveEditedPlanItem,
+  } from '$lib/plan-items'
+  import { planLoanLinks } from '$lib/plan-projection'
   import { planRangeOf } from '$lib/plan-range'
   import type {
     CashFlowEnd,
     CashFlowStart,
-    CompoundingFrequency,
     FeeType,
     Frequency,
-    InterestType,
     LiabilityPayOff,
     ProfileInvestment,
     ProfileTangibleAsset,
     RemainingTermUnit,
+    RepaymentType,
     TangibleAssetStatus,
     ValueOverTime,
   } from '$lib/schemas'
@@ -37,6 +42,7 @@
 
   import ItemEditDialogShell from './item-edit-dialog-shell.svelte'
   import LocalOverrideNotice from './local-override-notice.svelte'
+  import RepaidLoanDeleteDialog from './repaid-loan-delete-dialog.svelte'
 
   export type AssetKind = 'investment' | 'tangibleAsset'
 
@@ -108,15 +114,10 @@
     outstanding_balance: number | undefined
     installment_frequency: Frequency
     annual_rate: number | undefined
+    repayment_type: RepaymentType
     installment_amount: number | undefined
     remaining_term: number | undefined
     remaining_term_unit: RemainingTermUnit
-    // Advanced: liability, and the financing of a financed tangible asset.
-    // The frequency is absent until the user picks one — the engine then
-    // compounds at the installment frequency, and merely opening this dialog
-    // must not switch the loan to another cadence.
-    interest_type: InterestType
-    compounding_frequency: CompoundingFrequency | undefined
     // Financed tangible asset already owned: the month the loan was taken out.
     taken_out_year: number | undefined
     taken_out_month: number | undefined
@@ -177,11 +178,10 @@
       outstanding_balance: undefined,
       installment_frequency: 'monthly',
       annual_rate: undefined,
+      repayment_type: 'amortizing',
       installment_amount: undefined,
       remaining_term: undefined,
       remaining_term_unit: 'years',
-      interest_type: 'compound',
-      compounding_frequency: undefined,
       taken_out_year: undefined,
       taken_out_month: undefined,
       pay_off: 'at_term',
@@ -219,6 +219,7 @@
       f.down_payment = seededDownPayment(a, isImported(src))
       f.installment_frequency = a.installment_frequency ?? 'monthly'
       f.annual_rate = a.annual_rate !== undefined && a.annual_rate > 0 ? a.annual_rate : undefined
+      f.repayment_type = a.repayment_type ?? 'amortizing'
       f.installment_amount =
         a.installment_amount !== undefined && a.installment_amount > 0
           ? a.installment_amount
@@ -226,8 +227,6 @@
       f.remaining_term =
         a.remaining_term !== undefined && a.remaining_term > 0 ? a.remaining_term : undefined
       f.remaining_term_unit = a.remaining_term_unit ?? 'years'
-      f.interest_type = a.interest_type ?? 'compound'
-      f.compounding_frequency = a.compounding_frequency
       f.taken_out_year = a.taken_out_year
       f.taken_out_month = a.taken_out_month
       f.pay_off = a.pay_off ?? 'at_term'
@@ -315,7 +314,9 @@
       down_payment: f.status === 'financed' ? f.down_payment : undefined,
       installment_frequency: f.status === 'financed' ? f.installment_frequency : undefined,
       annual_rate: f.status === 'financed' ? (f.annual_rate ?? 0) : undefined,
-      installment_amount: f.status === 'financed' ? (f.installment_amount ?? 0) : undefined,
+      ...(f.status === 'financed'
+        ? storedRepayment(f)
+        : { repayment_type: undefined, installment_amount: undefined }),
       remaining_term: f.status === 'financed' ? (f.remaining_term ?? 0) : undefined,
       remaining_term_unit: f.status === 'financed' ? f.remaining_term_unit : undefined,
       ...storedPurchase(f, imported),
@@ -328,10 +329,6 @@
       value_over_time: f.value_rate ? f.value_over_time : undefined,
       value_rate: f.value_rate,
       property_tax: f.property_tax,
-      // Same rule as a standalone liability, scoped to the financing.
-      interest_type:
-        f.status === 'financed' && f.interest_type !== 'compound' ? f.interest_type : undefined,
-      compounding_frequency: f.status === 'financed' ? f.compounding_frequency : undefined,
       // Only an asset already owned says when its loan was taken out; one the
       // plan buys counts from the purchase.
       ...storedLoanStart({
@@ -369,13 +366,41 @@
     close()
   }
 
+  // The loan that repays this asset's loan, and so sets its pay-off.
+  const repaidBy = $derived.by(() => {
+    if (target.kind !== 'tangibleAsset' || target.initial === undefined) return undefined
+    const by = planLoanLinks(plan.toJSON(), appStore.profile.toJSON()).repaidBy.get(
+      target.initial.id,
+    )
+    return (
+      by &&
+      $_('page.plan.repaidBy', {
+        values: { month: `${months[by.month - 1].label} ${by.year}`, name: by.name },
+      })
+    )
+  })
+
+  // Deleting an asset whose loan another loan repays asks what becomes of that loan.
+  let repaying = $derived(kind === 'investment' ? undefined : loanRepaying(plan, form.id))
+  let deleteChoiceOpen = $state(false)
+
   function remove() {
+    if (repaying) {
+      deleteChoiceOpen = true
+      return
+    }
     const confirmMessage =
       kind === 'investment'
         ? $_('page.plan.deleteInvestmentConfirm')
         : $_('page.plan.deleteTangibleAssetConfirm')
     if (!window.confirm(confirmMessage)) return
     removePlanItem(listKey, form.id, plan)
+    close()
+  }
+
+  function removeRepaid(then: 'remove' | 'keep') {
+    removePlanItem(listKey, form.id, plan, { then, profile: appStore.profile.toJSON() })
+    deleteChoiceOpen = false
     close()
   }
 </script>
@@ -449,6 +474,15 @@
       birthDateSet={appStore.profile.birth_date !== undefined}
       formatNumber={appStore.formatNumber}
       formatCurrency={appStore.formatCurrencyCode}
+      {repaidBy}
     />
   {/if}
 </ItemEditDialogShell>
+
+<RepaidLoanDeleteDialog
+  bind:open={deleteChoiceOpen}
+  name={form.name}
+  {repaying}
+  onRemove={() => removeRepaid('remove')}
+  onKeep={() => removeRepaid('keep')}
+/>

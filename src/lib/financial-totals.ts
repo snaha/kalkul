@@ -2,11 +2,12 @@ import Decimal from 'decimal.js'
 
 import { DECIMAL_0 } from '$lib/@snaha/kalkul-maths'
 import { CATEGORY_COLORS } from '$lib/chart-colors'
-import { annualizedAmount, fiPercentOf } from '$lib/plan-projection'
+import { countsByBalance, securingAssets } from '$lib/loan-security'
+import { annualizedAmount, fiPercentOf, nextInstallment } from '$lib/plan-projection'
 import {
   DEFAULT_FI_WITHDRAWAL_RATE,
-  type Frequency,
   type Profile,
+  type ProfileLiability,
   type ProfileTangibleAsset,
 } from '$lib/schemas'
 import { countedCashFlows, hasAnyBalance, snapshotBalances, snapshotNetWorth } from '$lib/snapshots'
@@ -31,18 +32,18 @@ export function getTangibleAssetsTotal(profile: Profile): number {
   return (profile.tangible_assets ?? []).reduce((sum, a) => sum + a.value, 0)
 }
 
-function getStandaloneLiabilitiesTotal(profile: Profile): number {
-  return (profile.liabilities ?? []).reduce((sum, l) => sum + l.outstanding_balance, 0)
-}
+const isSecured = (profile: Profile) => (liability: ProfileLiability) =>
+  securingAssets(liability, profile.tangible_assets).length > 0
+
+const owedOn = (loans: (ProfileLiability | ProfileTangibleAsset)[]): number =>
+  loans.reduce((sum, l) => sum + (l.outstanding_balance ?? 0), 0)
 
 export function getFinancedAssetsDebtTotal(profile: Profile): number {
-  return (profile.tangible_assets ?? [])
-    .filter((a) => a.status === 'financed')
-    .reduce((sum, a) => sum + (a.outstanding_balance ?? 0), 0)
+  return owedOn(financedAssetsOf(profile))
 }
 
 export function getLiabilitiesTotal(profile: Profile): number {
-  return getStandaloneLiabilitiesTotal(profile) + getFinancedAssetsDebtTotal(profile)
+  return owedOn(profile.liabilities ?? []) + getFinancedAssetsDebtTotal(profile)
 }
 
 export function getTotalAssets(profile: Profile): number {
@@ -167,27 +168,26 @@ export function getSavingsRate(profile: Profile): SavingsRate | undefined {
 // installment was never cleared out would otherwise drain phantom money from
 // the savings rate, FI % and runway.
 export function getAnnualDebtServiceTotal(profile: Profile): number {
-  return (profile.liabilities ?? [])
-    .filter((l) => (l.outstanding_balance ?? 0) > 0)
-    .reduce<Decimal>(
-      (sum, l) => sum.plus(annualizedInstallment(l.installment_amount, l.installment_frequency)),
-      DECIMAL_0,
-    )
-    .plus(getSecuredDebtServiceTotal(profile))
-    .toNumber()
+  return debtServiceOf([...(profile.liabilities ?? []), ...financedAssetsOf(profile)]).toNumber()
 }
 
-const annualizedInstallment = (amount: number | undefined, frequency: Frequency | undefined) =>
-  annualizedAmount(new Decimal(amount ?? 0), frequency ?? 'monthly')
+const annualizedInstallment = (loan: ProfileLiability | ProfileTangibleAsset) =>
+  annualizedAmount(nextInstallment(loan), loan.installment_frequency ?? 'monthly')
 
-/** Annualized installments of the loans behind financed assets still owing. */
+const financedAssetsOf = (profile: Profile) =>
+  (profile.tangible_assets ?? []).filter((a) => a.status === 'financed')
+
+const debtServiceOf = (loans: (ProfileLiability | ProfileTangibleAsset)[]): Decimal =>
+  loans
+    .filter((loan) => (loan.outstanding_balance ?? 0) > 0)
+    .reduce<Decimal>((sum, loan) => sum.plus(annualizedInstallment(loan)), DECIMAL_0)
+
+/** Annualized installments of the loans an asset secures, still owing. */
 function getSecuredDebtServiceTotal(profile: Profile): Decimal {
-  return (profile.tangible_assets ?? [])
-    .filter((a) => a.status === 'financed' && (a.outstanding_balance ?? 0) > 0)
-    .reduce<Decimal>(
-      (sum, a) => sum.plus(annualizedInstallment(a.installment_amount, a.installment_frequency)),
-      DECIMAL_0,
-    )
+  return debtServiceOf([
+    ...(profile.liabilities ?? []).filter(isSecured(profile)),
+    ...financedAssetsOf(profile),
+  ])
 }
 
 /** A year's property tax on one asset. */
@@ -203,19 +203,21 @@ export function getAnnualPropertyTaxTotal(profile: Profile): number {
 }
 
 export function getInvestableNetWorth(profile: Profile): number {
-  // Financed-asset debt (e.g. the home mortgage) is excluded along with the
-  // asset that secures it — only standalone liabilities reduce investable wealth.
+  const secured = isSecured(profile)
+  const byBalance = [
+    ...(profile.liabilities ?? []).filter((l) => countsByBalance(l, secured(l))),
+    ...financedAssetsOf(profile).filter((a) => countsByBalance(a, true)),
+  ]
   return new Decimal(getCashTotal(profile))
     .plus(getInvestmentsTotal(profile))
-    .minus(getStandaloneLiabilitiesTotal(profile))
+    .minus(owedOn(byBalance))
     .toNumber()
 }
 
 /**
  * The yearly outflow level FI % is measured against: recurring expenses,
- * property tax and the installments of loans secured by an asset. A loan not
- * secured by an asset is left out, since its balance already comes off the
- * investable net worth (docs/product/financial-independence.md).
+ * property tax and the installments of loans secured by an asset. A loan whose
+ * balance comes off the investable net worth is left out (docs/product/financial-independence.md).
  */
 export function getAnnualOutflowsTotal(profile: Profile): number {
   return new Decimal(getAnnualExpensesTotal(profile))

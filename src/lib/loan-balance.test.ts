@@ -117,13 +117,12 @@ describe('a term shorter than half an installment', () => {
 })
 
 describe('a yearly loan whose term is not a whole number of years', () => {
-  // 1,000 at 12% simple, 120 a year: 10 of interest a month.
+  // 1,000 at 12%, 120 a year: 10 of interest a month.
   const yearly: ProfileLiability = {
     ...LOAN,
     outstanding_balance: 1_000,
     installment_frequency: 'yearly',
     annual_rate: 12,
-    interest_type: 'simple',
     installment_amount: 120,
     remaining_term: 18,
   }

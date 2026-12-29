@@ -78,9 +78,7 @@
         "installment_frequency": "monthly",
         "annual_rate": 5.2,
         "installment_amount": 320,
-        "remaining_term": 4,
-        "interest_type": "compound",
-        "compounding_frequency": "monthly"
+        "remaining_term": 4
       }
     ],
     "incomes": [
@@ -280,9 +278,7 @@
           "installment_frequency": "monthly",
           "annual_rate": 5.2,
           "installment_amount": 320,
-          "remaining_term": 4,
-          "interest_type": "compound",
-          "compounding_frequency": "monthly"
+          "remaining_term": 4
         }
       ],
       "incomes": [
@@ -548,9 +544,7 @@
             "installment_frequency": "monthly",
             "annual_rate": 5.2,
             "installment_amount": 320,
-            "remaining_term": 4,
-            "interest_type": "compound",
-            "compounding_frequency": "monthly"
+            "remaining_term": 4
           }
         ],
         "incomes": [
@@ -762,9 +756,7 @@
           "installment_frequency": "monthly",
           "annual_rate": 5.2,
           "installment_amount": 320,
-          "remaining_term": 4,
-          "interest_type": "compound",
-          "compounding_frequency": "monthly"
+          "remaining_term": 4
         }
       ],
       "incomes": [
@@ -1122,9 +1114,7 @@
             "installment_frequency": "monthly",
             "annual_rate": 5.2,
             "installment_amount": 320,
-            "remaining_term": 4,
-            "interest_type": "compound",
-            "compounding_frequency": "monthly"
+            "remaining_term": 4
           }
         ],
         "incomes": [

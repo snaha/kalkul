@@ -1,18 +1,19 @@
 import Decimal from 'decimal.js'
 
 import { payOffBeforeStart, payOffWithinPlan } from '$lib/liability-form'
+import { storedRepayment } from '$lib/loan-pair'
 import { type PlanRange, timingWithinPlan } from '$lib/plan-range'
 import {
   type CashFlowEnd,
   type CashFlowStart,
-  type CompoundingFrequency,
   type Frequency,
-  type InterestType,
   type LiabilityPayOff,
   type ProfileTangibleAsset,
   type RemainingTermUnit,
+  type RepaymentType,
   type TangibleAssetStatus,
   type ValueOverTime,
+  hasRepaymentTerms,
   timingComplete,
 } from '$lib/schemas'
 import { storedLoanStart } from '$lib/utils'
@@ -44,22 +45,21 @@ export function seededDownPayment(
 
 /**
  * Whether the plan dialog may save the asset: it has a value, and a financed
- * one a balance owed and a term or an installment. Without them it would be
- * stored as worth, or owing, 0, or with a loan the engine never repays.
+ * one a balance owed and, on an amortizing loan, a term or an installment.
+ * Without them it would be stored as worth, or owing, 0, or with installments
+ * the engine never pays.
  */
 export function tangibleAssetComplete(asset: {
   value: number | undefined
   status: TangibleAssetStatus
   outstanding_balance: number | undefined
+  repayment_type?: RepaymentType
   installment_amount: number | undefined
   remaining_term: number | undefined
 }): boolean {
   if ((asset.value ?? 0) <= 0) return false
   if (asset.status !== 'financed') return true
-  return (
-    (asset.outstanding_balance ?? 0) > 0 &&
-    ((asset.installment_amount ?? 0) > 0 || (asset.remaining_term ?? 0) > 0)
-  )
+  return (asset.outstanding_balance ?? 0) > 0 && hasRepaymentTerms(asset)
 }
 
 /** When an asset is bought and sold, as the plan's asset dialog holds it. */
@@ -172,19 +172,16 @@ export interface TangibleAssetUI {
   balance_date: string | undefined
   installment_frequency: Frequency
   annual_rate: number | undefined
+  repayment_type: RepaymentType
   installment_amount: number | undefined
   remaining_term: number | undefined
   remaining_term_unit: RemainingTermUnit
   // The month the financing was taken out, asked for when it is paid yearly.
   taken_out_year?: number
   taken_out_month?: number
-  // Read-only here (set in the plan dialog), carried so the Installment
-  // amount ⇄ Term derivation compounds the way the engine will.
-  interest_type?: InterestType
-  compounding_frequency?: CompoundingFrequency
   // Value over time and property tax are attributes of the asset itself, not
   // of the financing, so they show for any status. Planned purchase/sale
-  // belong to the plan dialog; the loan's interest type round-trips via prev.
+  // belong to the plan dialog.
   value_over_time: ValueOverTime
   value_rate: number | undefined
   property_tax: number | undefined
@@ -196,9 +193,9 @@ export interface TangibleAssetUI {
   derivedFrom: 'amount' | 'term'
 }
 
-// Spread the stored asset first so the plan-dialog-only fields — planned
-// purchase/sale and the loan's interest type/compounding — survive an edit
-// here. Only the rendered fields (and what follows the loan) override it.
+// Spread the stored asset first so the plan-dialog-only fields (planned
+// purchase and sale) survive an edit here. Only the rendered fields (and what
+// follows the loan) override it.
 export function toStoredTangibleAsset(
   a: TangibleAssetUI,
   prev: ProfileTangibleAsset | undefined,
@@ -213,17 +210,15 @@ export function toStoredTangibleAsset(
     balance_date: a.status === 'financed' ? a.balance_date : undefined,
     installment_frequency: a.status === 'financed' ? a.installment_frequency : undefined,
     annual_rate: a.status === 'financed' ? (a.annual_rate ?? 0) : undefined,
-    installment_amount: a.status === 'financed' ? (a.installment_amount ?? 0) : undefined,
+    ...(a.status === 'financed'
+      ? storedRepayment(a)
+      : { repayment_type: undefined, installment_amount: undefined }),
     remaining_term: a.status === 'financed' ? (a.remaining_term ?? 0) : undefined,
     remaining_term_unit: a.remaining_term_unit,
     ...storedLoanStart({
       ...a,
       installment_frequency: a.status === 'financed' ? a.installment_frequency : undefined,
     }),
-    // Interest settings live in the plan dialog; drop them with the loan so
-    // both writers agree on what a non-financed asset stores.
-    interest_type: a.status === 'financed' ? prev?.interest_type : undefined,
-    compounding_frequency: a.status === 'financed' ? prev?.compounding_frequency : undefined,
     // The mode only means something with a rate; without one leave it unset so
     // the asset keeps tracking inflation (mirrors the plan dialog).
     value_over_time: a.value_rate ? a.value_over_time : undefined,

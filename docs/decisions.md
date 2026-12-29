@@ -10,6 +10,147 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 A secured loan repaid at the end comes off the investable net worth
+
+**Context.** A secured loan counts towards FI % by its installments and an
+unsecured one by its balance. A secured loan repaid all at the end has no
+installments and its balance was left out too, so it counted only once repaid.
+
+**Decision.** Its balance comes off the investable net worth, on the dashboard and
+in every year of a projection, for liabilities and financed assets.
+
+**Why.** Every loan then counts exactly once. What is given up: the investable net
+worth and FI % drop for such a loan even when its asset could cover it.
+
+## 2026-12-29 A debt typed in a snapshot stays in History, and the dialog says so
+
+**Context.** A debt corrected in the snapshot dialog changes that record and never
+the loan (2026-12-22). Nothing said so, and it was open whether a debt should be
+typed there at all.
+
+**Decision.** It can still be typed and still changes History only. A note under
+the field says so once a debt is typed, and points to Financial data.
+
+**Why.** History needs correcting too, and a loan that followed an old record
+would change today's figures. What is given up: correcting both takes two edits.
+
+## 2026-12-29 A loan repaid in installments needs an installment or a term
+
+**Context.** A projection's liability could be saved with neither. It was never
+paid and its interest kept adding up. Only a financed asset's dialog refused it
+(2026-11-19). "All at the end" without a term, added on 2026-12-29, describes that
+loan.
+
+**Decision.** A loan repaid in installments that is still owed needs an
+installment or a term, for liabilities and financed assets, in financial data, in
+a projection and through the MCP tools. A stored loan with neither becomes one
+repaid at the end. This narrows "A loan without a term is paid until nothing is
+owed" (2026-11-19): the term stays optional once there is an installment.
+The runway loses its exception for a loan with no installment: one with a term is
+paid when the term ends, as in a projection.
+
+**Why.** One way to say a loan is not being repaid instead of two. What is given
+up: a loan known only by its balance cannot be saved until one more figure is
+entered.
+
+## 2026-12-29 Paying a loan off is not in the year's cash flow
+
+**Context.** What a pay-off or a sale settled was listed under Liability
+installments and counted in the year's cash flow, while a sale price was in
+neither. Selling land at 182,000 and settling its loan showed a cash flow of
+−176,553.82 in a year cash went up.
+
+**Decision.** The year has a line of its own, Loans paid off, outside its cash
+flow. It holds what cash pays to clear a loan in one go: at a pay-off, at the
+sale of its asset, or when the balance of an interest-only loan or one repaid at
+the end falls due. It shows only in a year with one. Liability installments
+holds the regular payments, the last one included.
+
+**Why.** Clearing a loan takes the same amount off cash and off the debt, as a
+transfer moves money between balances. What is given up: a large pay-off from
+savings no longer shows in the year's cash flow, only on its own line.
+
+## 2026-12-29 A liability says which assets secure it
+
+**Context.** Only the loan of a financed asset was secured, by that asset alone.
+A loan secured by two properties could not be entered, and a refinancing could
+not release one.
+
+**Decision.** A liability has "Secured by": any number of tangible assets. It is
+secured while one of them is held, and the sale of the last one pays it off. A
+loan that repays others is secured by the assets of all of them until the user
+picks others or none. The loan of a financed asset stays secured by that asset
+only.
+
+**Why.** Adding or releasing a security is a common reason to refinance. One
+asset or none was weighed: it is simpler, but cannot describe a loan secured by
+two properties. Paying the loan off at the first sale was not chosen, since a
+pay-off date already says that.
+
+## 2026-12-29 A loan may repay other loans
+
+**Context.** A refinancing was a pay-off and a new loan with no workflow ("A
+change to a loan is a pay-off and a new loan"): the user typed as the new
+principal what the old loan would still owe. Nothing showed that figure, and
+once typed it did not follow an edit of the old loan. A refixed mortgage also
+became a standalone loan: no sale settled it, its balance came off the
+investable net worth and its installments left the FI outflows.
+
+**Decision.** A liability a projection takes on may name the loans it repays,
+one or several. They are paid off in its start month, and it borrows what is
+owed then, or an amount typed in its place: less is an extra repayment from
+cash, more stays in cash. A loan is repaid by one loan at most: two that repay
+the same one are rejected. It may be repaid in turn. What a new loan covers of a
+pay-off is not listed as an installment. One that finds nothing owed is not
+taken out. Deleting a repaid loan asks whether the loan that repays it goes too
+or stays as an ordinary loan. This replaces "no workflow"; a loan still has no
+dated changes. A fee for refinancing has no field: it is a one-time expense.
+
+**Why.** A projection is for asking what happens if the next fixation is 6% and
+not 4%, and an amount typed once is wrong after every such edit, with no error.
+Showing what will be owed and leaving the rest manual was weighed: it is less to
+build, but the amount still goes stale and the new loan is not the house's.
+Repaying one loan only was weighed to keep loans simple, but consolidating
+several into one is common. Splitting one loan among several new ones is not,
+and is left out. A fee field would add a row to every such loan for what an
+expense already does. What is given up: moving the refinancing does not move the
+fee.
+
+## 2026-12-29 A loan is repaid in installments, interest only, or all at the end
+
+**Context.** Every loan was repaid in installments. An interest-only loan had to
+be entered with its interest worked out by hand as the installment, and nothing
+said that the whole balance falls due at the end (#373).
+
+**Decision.** A loan has a repayment type: installments, interest only or all at
+the end. The last two have no installment to enter and an optional term, and owe
+the balance at the end of the term, at a pay-off or at the sale of the asset.
+Interest on a loan repaid at the end is added monthly, with no frequency to
+choose. The form says when the balance falls due.
+
+**Why.** Loans from family, bridging loans and interest-only mortgages work this
+way. Leaving them out for now, and one choice between installments and all at the
+end, were weighed. The monthly interest keeps the compounding setting removed
+the same day from coming back.
+
+## 2026-12-29 A loan has a rate and no interest type
+
+**Context.** A liability asked for an interest type, Simple or Compound, and a
+compounding frequency for the latter. A financed asset stored the same options
+with no field to set them. On 391,949 at 4.5% over 350 months they move the
+installment of 2,012.91 to 2,014.80 (daily) or 1,992.10 (yearly).
+
+**Decision.** Both are removed. One period's interest is the yearly rate
+divided by the installments in a year, and a part period is charged its share.
+Stored options are dropped when the data loads. Supersedes "Interest options
+not set are simple interest" (2026-12-10).
+
+**Why.** Loans are kept as simple as they can be. Dividing the yearly rate is
+how a mortgage or a consumer loan is normally worked out, few people know
+their compounding frequency, and it barely changes the figures. What is given
+up is an exact match with a contract that compounds on another schedule; the
+difference is largest on a loan paid yearly.
+
 ## 2026-12-22 A recorded loan keeps its installment
 
 **Context.** On a loan card in Financial data, a new balance or rate kept the

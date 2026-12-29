@@ -88,7 +88,9 @@ concept has not moved here yet.
   Saving, editing, re-dating or deleting a snapshot never changes a loan, nor
   whether an asset is financed. Deleting the newest one still rewinds cash,
   investments and asset values.
-- A debt typed in a snapshot stands in History only.
+- A debt typed in a snapshot stands in History only. Once one is typed, the
+  dialog says so under its field: "Changes this record only. To correct the
+  loan, edit it in Financial data."
 - A Quick update leaves every loan as it is and records what it owes that day.
 - The loan cards in Financial data show the balance and term as of the last
   record, like every other figure there, dated the day the last installment
@@ -96,7 +98,7 @@ concept has not moved here yet.
   installments due since off the term; when none are left, the loan has no term
   from then on. The date can then be set to the statement's; a day after today
   is not taken. The help icon beside its label says what the date means.
-- A loan keeps its installment. A new balance, rate or interest type gives a new
+- A loan keeps its installment. A new balance or rate gives a new
   remaining term: the nearest whole number of installments, at least one. The
   last payment clears what is left, so it is a bit smaller or larger.
 - Typing a remaining term calculates the installment from it, and that term
@@ -264,8 +266,6 @@ a month.
 - Should a debt be able to be unknown, on a financed asset and on a liability?
   A missing asset debt already means owned outright, so it needs its own
   marker, and a loan's own terms may estimate it better than a straight line.
-- Should the snapshot dialog still let a debt be typed? It corrects History
-  only, and nothing in the dialog says so.
 - Should an unknown asset value with a number on one side only follow the
   asset's own yearly change (`value_rate`) from it? Today it holds that number.
 - Quick update and a financial data edit record an asset's value as a number
