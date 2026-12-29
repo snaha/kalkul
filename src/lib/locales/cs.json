@@ -519,6 +519,7 @@
         "debtFor": "Nesplacený dluh u položky {name}",
         "amountFor": "Částka položky {name}",
         "debtSubLabel": "Nesplacený dluh",
+        "debtNote": "Změní jen tento záznam. Samotný úvěr opravte ve finančních datech.",
         "sectionEmpty": "Není co zaznamenat — nejdřív přidejte položky ve svých finančních údajích.",
         "confirm": "Potvrdit",
         "resetValues": "Obnovit hodnoty"

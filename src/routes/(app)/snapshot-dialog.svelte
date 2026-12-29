@@ -274,6 +274,12 @@
                       onValueChange={(value) => setEdit(field, value)}
                     />
                   </div>
+                  {#if field.kind === 'debt' && edits[field.key] !== undefined}
+                    <!-- Not in the Figma frame. -->
+                    <p class="text-xs text-muted-foreground" role="status">
+                      {$_('page.history.dialog.debtNote')}
+                    </p>
+                  {/if}
                 {/each}
               </div>
             {/each}

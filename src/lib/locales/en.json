@@ -519,6 +519,7 @@
         "debtFor": "Outstanding debt on {name}",
         "amountFor": "Amount of {name}",
         "debtSubLabel": "Outstanding debt",
+        "debtNote": "Changes this record only. To correct the loan, edit it in Financial data.",
         "sectionEmpty": "Nothing to record here — add items in your financial data first.",
         "confirm": "Confirm",
         "resetValues": "Reset values"

@@ -10,6 +10,18 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 A debt typed in a snapshot stays in History, and the dialog says so
+
+**Context.** A debt corrected in the snapshot dialog changes that record and never
+the loan (2026-12-22). Nothing said so, and it was open whether a debt should be
+typed there at all.
+
+**Decision.** It can still be typed and still changes History only. A note under
+the field says so once a debt is typed, and points to Financial data.
+
+**Why.** History needs correcting too, and a loan that followed an old record
+would change today's figures. What is given up: correcting both takes two edits.
+
 ## 2026-12-29 A loan repaid in installments needs an installment or a term
 
 **Context.** A projection's liability could be saved with neither. It was never
