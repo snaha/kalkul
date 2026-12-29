@@ -90,6 +90,10 @@ export interface YearlyProjection {
   propertyTaxByItem: YearlyProjectionItem[]
   installmentsByItem: YearlyProjectionItem[]
   totalInstallments: number
+  // What cash paid to clear a loan in one go: at a planned pay-off, at the
+  // sale of its asset, or when the balance of a loan not repaid in
+  // installments falls due. Not in `totalInstallments` or `cashFlow`.
+  loansPaidOffByItem: YearlyProjectionItem[]
   // What each investment loses to fees in the year: the TER taken off its
   // growth, plus the entry fee on what is paid in and the exit fee on what is
   // taken out, planned buys and sells included.
@@ -98,7 +102,7 @@ export interface YearlyProjection {
   transferTaxByItem: YearlyProjectionItem[]
   // The year's cash flow: income less expenses, property tax, installments,
   // investment fees and transfer tax (docs/product/projections.md). Transfers
-  // stay out of it.
+  // and loans paid off stay out of it.
   cashFlow: number
   // The plan's own transfers active in the year, each with the amount that
   // left its source: 0 when the transfer was skipped for lack of funds. The
@@ -355,10 +359,10 @@ interface LiabilitySchedule {
   /** Scheduled installments left as each year closes. */
   periodsLeftByYear: Map<number, number>
   /**
-   * What the settle month paid on top of that month's installment: what a loan
-   * that repays this one borrows.
+   * What cleared the loan in one go, on top of that month's installment, and
+   * the month it did.
    */
-  settled: Decimal
+  payOff?: { at: number; amount: Decimal }
 }
 
 /** How close to a whole number a period count is read as one. */
@@ -568,7 +572,10 @@ function simulateLiability(
   const outstandingByYear = new Map<number, Decimal>()
   const paidByMonth = new Map<number, Decimal>()
   const periodsLeftByYear = new Map<number, number>()
-  let settled = DECIMAL_0
+  let payOff: LiabilitySchedule['payOff']
+  // The last payment of a loan repaid in installments is an installment.
+  const balanceFallsDue =
+    liability.repayment_type === 'interest_only' || liability.repayment_type === 'accruing'
 
   for (let at = fromAt; at <= toAt; at++) {
     const live = at >= firstAt && (settleAt === undefined || at <= settleAt)
@@ -587,7 +594,9 @@ function simulateLiability(
         const isLastPeriod = periodsRemaining <= 1 + WHOLE_PERIOD_TOLERANCE
         const installment = Decimal.min(scheduledInstallment(liability, interest), grossDue)
         const payment = isLastPeriod ? grossDue : installment
-        if (isLastPeriod && at === settleAt) settled = grossDue.minus(installment)
+        const rest = grossDue.minus(installment)
+        if (isLastPeriod && rest.greaterThan(0) && (balanceFallsDue || at === settleAt))
+          payOff = { at, amount: rest }
         balance = Decimal.max(grossDue.minus(payment), DECIMAL_0)
         paid = paid.plus(payment)
         periodsRemaining -= 1
@@ -604,7 +613,7 @@ function simulateLiability(
           partPeriodInterest(balance, installmentPeriodInterestRate, partPeriod),
         )
         paid = paid.plus(owed)
-        settled = owed
+        if (balanceFallsDue || at === settleAt) payOff = { at, amount: owed }
         balance = DECIMAL_0
       }
     } else if (settleAt !== undefined && at > settleAt) {
@@ -618,7 +627,7 @@ function simulateLiability(
     }
   }
 
-  return { outstandingByYear, paidByMonth, periodsLeftByYear, settled }
+  return { outstandingByYear, paidByMonth, periodsLeftByYear, payOff }
 }
 
 /**
@@ -735,7 +744,7 @@ interface PlanLoan {
   owed: Decimal
   /** The loan that repays this one, in `settleAt`. */
   repaidBy?: ProfileLiability
-  /** How much of what was settled in `settleAt` that loan covered. */
+  /** How much of the pay-off that loan covered. */
   covered: Decimal
 }
 
@@ -874,10 +883,12 @@ function resolvePlanLoans(
       })
       if (liability.secured_by === undefined)
         securities = [...new Set(repaid.flatMap((loan) => loan.securities))]
-      const owing = repaid.filter(
-        (loan) => loan.settleAt === node.firstAt && loan.schedule.settled.greaterThan(0),
+      const owing = repaid.flatMap((loan) =>
+        loan.schedule.payOff?.at === node.firstAt
+          ? [{ loan, amount: loan.schedule.payOff.amount }]
+          : [],
       )
-      owed = owing.reduce((sum, loan) => sum.plus(loan.schedule.settled), DECIMAL_0)
+      owed = owing.reduce((sum, { amount }) => sum.plus(amount), DECIMAL_0)
       taken = owing.length > 0
       if (taken) {
         const typed = liability.repays_principal === 'specific_amount'
@@ -885,9 +896,9 @@ function resolvePlanLoans(
         if (!typed) liability = withPrincipal(liability, owed)
         // It pays them in the order it names them. Cash pays the rest.
         let left = borrowed
-        for (const loan of owing) {
+        for (const { loan, amount } of owing) {
           loan.repaidBy = node.liability
-          loan.covered = Decimal.min(left, loan.schedule.settled)
+          loan.covered = Decimal.min(left, amount)
           left = left.minus(loan.covered)
         }
       }
@@ -2105,8 +2116,8 @@ function runPlanProjection(
     const expenseReal = new Map<string, Decimal>()
     const propertyTaxNominal = new Map<string, Decimal>()
     const propertyTaxReal = new Map<string, Decimal>()
-    const installmentNominal = new Map<string, Decimal>()
     const installmentReal = new Map<string, Decimal>()
+    const paidOffReal = new Map<string, Decimal>()
     // What left the source of each of the plan's own transfers this year.
     const transferMovedReal = new Map<string, Decimal>()
     // What each investment loses to fees this year, and each transfer to tax.
@@ -2300,16 +2311,18 @@ function runPlanProjection(
       const due: { item: ProjectionError['item']; amount: Decimal }[] = []
       // What a loan pays leaves cash whole. What the loan that repays it
       // covered came in as that loan's principal this month, so it is not
-      // listed as an installment: only what cash itself paid is.
+      // listed as paid off: only what cash itself paid is.
       for (const loan of [...standaloneLoans, ...financedLoans]) {
         const { liability, assetId, schedule } = loan
         const paid = schedule.paidByMonth.get(at)
         if (paid === undefined) continue
-        const listed = at === loan.settleAt ? paid.minus(loan.covered) : paid
-        if (listed.greaterThan(0)) {
-          addTo(installmentNominal, liability.id, listed)
-          addTo(installmentReal, liability.id, listed.div(priceLevel))
-        }
+        const paidOff = schedule.payOff?.at === at ? schedule.payOff.amount : DECIMAL_0
+        const installment = paid.minus(paidOff)
+        if (installment.greaterThan(0))
+          addTo(installmentReal, liability.id, installment.div(priceLevel))
+        const paidOffByCash = paidOff.minus(loan.covered)
+        if (paidOffByCash.greaterThan(0))
+          addTo(paidOffReal, liability.id, paidOffByCash.div(priceLevel))
         due.push({
           item: { id: liability.id, name: liability.name, ...(assetId && { assetId }) },
           amount: paid,
@@ -2506,7 +2519,19 @@ function runPlanProjection(
     const incomesReal = sumOf(incomeReal)
     const expensesReal = sumOf(expenseReal).plus(sumOf(propertyTaxReal))
     const installmentsReal = sumOf(installmentReal)
-    const loanItems = [...standaloneLoans, ...financedLoans]
+    const loanItems = (amounts: Map<string, Decimal>): YearlyProjectionItem[] =>
+      [...standaloneLoans, ...financedLoans].flatMap(({ liability, assetId }) => {
+        const paid = amounts.get(liability.id)
+        if (!paid) return []
+        return [
+          {
+            id: liability.id,
+            name: liability.name,
+            value: paid.toNumber(),
+            ...(assetId && { assetId }),
+          },
+        ]
+      })
 
     projection.push({
       year,
@@ -2533,19 +2558,9 @@ function runPlanProjection(
         tangibleAssets.filter((a) => propertyTaxReal.has(a.id)),
         propertyTaxReal,
       ),
-      installmentsByItem: loanItems.flatMap(({ liability, assetId }) => {
-        const paid = installmentReal.get(liability.id)
-        if (!paid) return []
-        return [
-          {
-            id: liability.id,
-            name: liability.name,
-            value: paid.toNumber(),
-            ...(assetId && { assetId }),
-          },
-        ]
-      }),
+      installmentsByItem: loanItems(installmentReal),
       totalInstallments: installmentsReal.toNumber(),
+      loansPaidOffByItem: loanItems(paidOffReal),
       investmentFeesByItem: items(
         investments.filter((i) => investmentFeesReal.has(i.id)),
         investmentFeesReal,

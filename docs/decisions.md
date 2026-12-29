@@ -10,6 +10,23 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 Paying a loan off is not in the year's cash flow
+
+**Context.** What a pay-off or a sale settled was listed under Liability
+installments and counted in the year's cash flow, while a sale price was in
+neither. Selling land at 182,000 and settling its loan showed a cash flow of
+−176,553.82 in a year cash went up.
+
+**Decision.** The year has a line of its own, Loans paid off, outside its cash
+flow. It holds what cash pays to clear a loan in one go: at a pay-off, at the
+sale of its asset, or when the balance of an interest-only loan or one repaid at
+the end falls due. It shows only in a year with one. Liability installments
+holds the regular payments, the last one included.
+
+**Why.** Clearing a loan takes the same amount off cash and off the debt, as a
+transfer moves money between balances. What is given up: a large pay-off from
+savings no longer shows in the year's cash flow, only on its own line.
+
 ## 2026-12-29 A liability says which assets secure it
 
 **Context.** Only the loan of a financed asset was secured, by that asset alone.

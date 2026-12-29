@@ -79,8 +79,9 @@ On the last two:
   sale of the asset, whichever comes first. The form says so under the choice.
 - The term is optional. Without one the loan stays owed until a pay-off or a
   sale, and is still owed at the end of a projection that has neither.
-- The balance at the end is paid from cash like any installment. When cash
-  cannot cover it, the projection says "Missing funds".
+- The balance at the end is paid from cash and listed under Loans paid off, not
+  as an installment. When cash cannot cover it, the projection says "Missing
+  funds".
 
 Changing how a loan is repaid keeps its term. Going back to installments
 calculates the installment from the term.
@@ -193,8 +194,9 @@ A loan has one rate for its whole term; a new rate is a pay-off and a new loan
   (`projections.md`, "The projection runs month by month"). What happens when
   cash cannot cover them is decided there too, not here.
 - A loan is listed among the liabilities for every year of the projection, at
-  0 before it starts and after it is repaid. Its payments are listed under
-  Liability installments only in the years it pays.
+  0 before it starts and after it is repaid. Its regular payments are listed
+  under Liability installments in the years it pays them. The last payment of a
+  loan repaid in installments is one of them, whatever it comes to.
 
 ### Pay-off and sale
 
@@ -209,8 +211,10 @@ A loan has one rate for its whole term; a new rate is a pay-off and a new loan
 - Selling a financed asset pays that month's installment and then settles what
   is still owed; the sale price goes to cash, so cash ends up with the price
   less what was owed.
-- The amount a pay-off or a sale settles is listed with that year's Liability
-  installments and counts in the year's cash flow.
+- What clears a loan in one go is listed under Loans paid off and is not in the
+  year's cash flow: what a pay-off or a sale settles, and the balance of an
+  interest-only loan or one repaid at the end when its term ends. That month's
+  installment stays an installment.
 
 ### A loan is carried forward to today
 
@@ -315,8 +319,9 @@ rate, so every figure is nominal.
     payment of 182,265.24. Jan's cash, 45,414.24 at the end of 2030, cannot
     cover it, so the projection stops there with Missing funds.
 11. **Selling the asset settles its loan.** Jan plans to sell the land in June
-    2029 at 182,000. 2029 lists 183,592.42 for the land: six installments and
-    181,999.90 settled. Cash ends 2029 at 43,153.30, against 41,560.68 had he
+    2029 at 182,000. 2029 lists 1,592.52 for the land under Liability
+    installments, six of them, and 181,999.90 under Loans paid off. The year's
+    cash flow is +5,446.08. Cash ends 2029 at 43,153.30, against 41,560.68 had he
     kept it: the six installments not paid, and the 0.10 the sale left over.
     From 2029 on the land is gone and its loan is listed at 0.
 12. **A projection takes on a loan.** Without the land, Jan adds a car loan of
@@ -330,8 +335,8 @@ rate, so every figure is nominal.
     instead of 37,038.60, lower by the larger installments; the loan owes
     34,146.40.
 14. **Paying a loan off.** Without the land, Jan sets the family loan to be paid
-    off in December 2028. 2028 lists 28,000 for it: twelve installments and
-    23,200 settled in December. Cash ends 2028 at 20,877.20 and the loan is at 0.
+    off in December 2028. 2028 lists 4,800 of installments for it and 23,200
+    under Loans paid off. Cash ends 2028 at 20,877.20 and the loan is at 0.
 15. **A loan with no installment.** Without the land, the family loan with an
     installment of 0 and a term of 24 months pays nothing in 2027 and 32,800
     in December 2028.
@@ -341,8 +346,8 @@ rate, so every figure is nominal.
     24,327.64: the down payment and those installments are out, and no
     principal came in. The loan owes 75,817.90 then and pays its last
     installment in April 2039. Had he sold the cabin in September 2031 at
-    100,000, 2031 would list 71,791.16 for it, nine installments and 64,154.48
-    settled, and cash would end 2031 at 56,431.44 instead of 18,040.36.
+    100,000, 2031 would list 7,636.68 for it, nine installments, and 64,154.48
+    under Loans paid off, and cash would end 2031 at 56,431.44 instead of 18,040.36.
 17. **Weekly and yearly installments.** Without the land, the family loan at
     100 a week pays 5,200 a year. At 4,800 a year over 82 months it pays 4,800
     each December from 2027 to 2032 and the last 4,000 in October 2033, when the
@@ -416,10 +421,6 @@ Behaviour no decision backs yet:
 - **A financed asset stored with a term and an installment of 0** is given
   the calculated installment when its form opens. That rewrites a stored
   figure; whether it stays is not decided.
-- **A settlement is listed as an installment.** In the year a loan is paid
-  off or its asset sold, Liability installments and the cash flow include the
-  whole settled balance, while the sale price is in neither. Example 11 shows
-  a cash flow of −176,553.82 in a year Jan's cash went up.
 - **The same field has two labels.** Principal or Outstanding balance, and
   Term on an imported asset against Remaining term on an imported liability.
 - **A plan's liability can be saved with neither an installment nor a term.**

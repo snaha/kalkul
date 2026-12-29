@@ -28,6 +28,7 @@ function year(
     propertyTaxByItem: [],
     installmentsByItem: [],
     totalInstallments: 0,
+    loansPaidOffByItem: [],
     investmentFeesByItem: [],
     transferTaxByItem: [],
     cashFlow: 0,

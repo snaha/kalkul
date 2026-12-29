@@ -51,6 +51,7 @@
         "cashFlow": "Cash flow",
         "income": "Income",
         "liabilityInstallments": "Liability installments",
+        "loansPaidOff": "Loans paid off",
         "feesAndTaxes": "Fees and taxes",
         "investmentFeesOf": "{name} fees",
         "transferTaxOf": "{name} tax",

@@ -182,9 +182,9 @@ month and the amount follow from that (see "A loan may repay other loans").
   only an MCP tool can write, it settles in that first month. A sale in that
   month or before it settles the loan from the proceeds instead.
   The asset's value, property tax and sale are untouched.
-- A pay-off from cash counts as that year's installment: it is listed under
-  Liability installments and can be what the projection stops at (see "The
-  projection stops at its first error").
+- A pay-off is listed under Loans paid off and is not in the year's cash flow.
+  It can be what the projection stops at (see "The projection stops at its first
+  error").
 
 ### A loan may repay other loans
 
@@ -218,10 +218,10 @@ month and the amount follow from that (see "A loan may repay other loans").
   month, so the change itself needs no cash. Cash is still checked for the
   whole pay-off, so an extra repayment the plan cannot afford stops the
   projection at the old loan.
-- What the new loan covers of a pay-off is not listed under Liability
-  installments and is not in the year's cash flow. Only what cash paid is:
-  that month's installment and the part an extra repayment left to cash. The
-  new loan's principal is not income.
+- What the new loan covers of a pay-off is not listed. Only what cash paid is:
+  that month's installment under Liability installments, and the part an extra
+  repayment left to cash under Loans paid off. The new loan's principal is not
+  income.
 - The month of the change still pays the old loan's last installment, and the
   new loan's first when it is paid monthly or weekly.
 - One loan may repay several, as a consolidation. It borrows what they owe
@@ -372,6 +372,7 @@ chart's terms: real, deflated to the plan's first year.
 | Liability installments | `installmentsByItem`, `totalInstallments`                        | The installments paid on each loan in the year                        |
 | Fees and taxes         | `investmentFeesByItem`, `transferTaxByItem`, `propertyTaxByItem` | Investment fees, transfer tax and property tax paid in the year       |
 | Transfers              | `transfersByItem`                                                | What left the source of each of the plan's transfers                  |
+| Loans paid off         | `loansPaidOffByItem`                                             | What cash paid to clear a loan in one go                              |
 | Investable net worth   | `investableNetWorth`                                             | The investable net worth of `net-worth.md`                            |
 | Runway                 | `runwayYears`                                                    | The dashboard's drawdown on the year's closing balances (`runway.md`) |
 
@@ -380,12 +381,17 @@ chart's terms: real, deflated to the plan's first year.
 - Cash flow is income less what the year costs: the expenses, the loan
   installments, and the fees and taxes. Money a new loan pays into cash is not
   income and is not counted; neither are transfers, which only move money
-  between the plan's own balances. The fees and transfer tax are counted
+  between the plan's own balances, nor loans paid off, which take the same
+  amount off cash and off the debt. The fees and transfer tax are counted
   although they do not leave cash (they come off a return or a transfer), so
   the groups under Cash flow add up to it.
-- Expenses lists each expense by its name. Liability installments lists what
-  each loan was repaid, named after the loan: a standalone loan by its name,
-  the loan behind a financed asset by the asset's.
+- Expenses lists each expense by its name. Liability installments lists the
+  installments paid on each loan, named after the loan: a standalone loan by its
+  name, the loan behind a financed asset by the asset's.
+- Loans paid off comes last, under Transfers, and shows only in a year with one.
+  It lists what cash paid to clear each loan in one go: at a pay-off, at the
+  sale of its asset, or when the balance of a loan not repaid in installments
+  falls due (`loans.md`, "Pay-off and sale").
 - Fees and taxes lists, in this order:
   - "<investment> fees": what an investment lost to fees in the year, its TER
     taken off its growth plus the entry fee on
@@ -399,7 +405,7 @@ chart's terms: real, deflated to the plan's first year.
 - A row opens the dialog of its item, the same one its row in the left
   sidebar opens: Cash opens the cash balance, a fees row its investment, a
   tax row its transfer, and a property tax row, the loan behind a financed
-  asset and its installments open the asset. On the Current projection,
+  asset, its installments and its pay-off open the asset. On the Current projection,
   where nothing can be edited, the rows open nothing.
 - Only what is active in the year is listed among the cash flows: an income or
   expense outside its dates, a paid-off loan and a sold asset have no row.
@@ -1140,7 +1146,7 @@ rather than papering over it.
 30. **A pay-off in January.** Existing debt of 1,000 at 12%
     costs 10 a month, which is only its interest. With a pay-off in January
     2026 the plan pays 120 in 2025 and 1,010 in 2026: January's installment
-    and the 1,000. With a pay-off in June 2025 it pays 1,060 that year and
+    and the 1,000 under Loans paid off. With a pay-off in June 2025 it pays 1,060 that year and
     nothing after. Repaid at 120 a year instead, no installment is due before
     December: a pay-off in June 2025 still pays 1,060, the 1,000 and half a
     year's interest, and one in November 1,110. In a plan that starts in June
@@ -1183,7 +1189,7 @@ rather than papering over it.
     60,000 of cash. A pay-off in June 2026 pays that month's 500 and the
     41,000 left: the loan reads 44,000 at the end of 2025 and 0 from 2026,
     cash 54,000 and then 10,000, and the house stays at 100,000. 2026 lists
-    44,000 under Liability installments. With 20,000 of cash it stops: "Cash
+    3,000 under Liability installments and 41,000 under Loans paid off. With 20,000 of cash it stops: "Cash
     can't cover House in Jun 2026". Sold in December 2025, the house settles
     the loan from the proceeds and the pay-off never comes.
 37. **Refinancing.** The mortgage of example 36 gets a new installment in
@@ -1261,8 +1267,8 @@ rather than papering over it.
     48,700, with cash at 1,100 as before.
 45. **An extra repayment and a top-up.** Example 37 with Principal set to a
     specific amount. 33,500 leaves 10,000 to cash: with 10,400 of cash the
-    plan runs, 2026 ends owing 28,700 and lists 10,500 for House; with 400 it
-    stops at "Cash can't cover House in Jan 2026". 50,000 pays off the 43,500
+    plan runs, 2026 ends owing 28,700 and lists 500 of installments and 10,000
+    paid off for House; with 400 it stops at "Cash can't cover House in Jan 2026". 50,000 pays off the 43,500
     and leaves 6,500: cash ends 2026 at 7,600 and the debt at 45,200.
 46. **The year of a refinancing.** A household with 5,000 of cash, 300,000 in
     an ETF that does not grow, a salary of 2,000 and expenses of 1,000 a
@@ -1294,7 +1300,8 @@ rather than papering over it.
     for the house and 3,700 for the car, and is secured by the house. 2026 ends
     with 400 of cash and 40,000 owed, and lists 500 for House, 100 for Car and
     7,200 for the new loan. With a typed 45,000 and 3,200 of cash, House picked
-    first, cash pays the 2,200 left on the car: 2026 lists 2,300 for Car.
+    first, cash pays the 2,200 left on the car: 2026 lists 100 of installments
+    and 2,200 paid off for Car.
 
 ## Open questions
 
@@ -1395,10 +1402,7 @@ rather than papering over it.
 - A fee for extending or refinancing a loan (1% of a refinanced mortgage,
   say) has no field. A one-time expense in the month of the change stands for
   it. Whether a loan gets a fee of its own is not decided.
-- A pay-off from cash, the part of one an extra repayment leaves to cash, and
-  the settlement of a loan by a sale are listed under Liability installments
-  in the year's cash flow. Only what a repaying loan covers is left out. FI %
-  does not count a pay-off (`financial-independence.md`).
+- The Loans paid off line has no Figma frame.
 - A loan that repays others can be saved while nothing is owed.
 - The Pay-off row of a financed asset has no Figma frame.
 - A yearly installment on the loan's anniversary was decided on 2026-12-18 for

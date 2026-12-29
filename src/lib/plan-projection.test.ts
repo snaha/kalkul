@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getFiPercent } from './financial-totals'
 import { snapshotFinancialData } from './plan-base'
 import {
+  type YearlyProjection,
   installmentAmountForLoan,
   loanRepayment,
   openingHoldingIds,
@@ -62,6 +63,10 @@ function stopping(edits: PlanEdits, profile: Profile) {
 }
 
 /** Growth over `months` at a yearly rate in percent, compounded monthly. */
+/** What cash paid on loans in a year: the installments and the loans paid off. */
+const paidOnLoans = (year: YearlyProjection) =>
+  year.loansPaidOffByItem.reduce((sum, i) => sum + i.value, year.totalInstallments)
+
 const grown = (ratePercent: number, months: number) => (1 + ratePercent / 100) ** (months / 12)
 
 /** A balance fed `perMonth` each month after that month's growth, over `months`. */
@@ -4758,7 +4763,7 @@ describe('a loan follows its start and pay-off month', () => {
       makeProfile({ cash_amount: 2000, liabilities: [paidOffIn(2026, 1)] }),
     )
     // 2025 pays twelve installments. January 2026 pays one more and the 1,000.
-    expect(result.map((r) => r.totalInstallments)).toEqual([120, 1010, 0, 0, 0, 0])
+    expect(result.map(paidOnLoans)).toEqual([120, 1010, 0, 0, 0, 0])
     expect(result.map((r) => r.liabilities)).toEqual([1000, 0, 0, 0, 0, 0])
     expect(result.map((r) => r.cash)).toEqual([1880, 870, 870, 870, 870, 870])
   })
@@ -4769,7 +4774,7 @@ describe('a loan follows its start and pay-off month', () => {
       makeProfile({ cash_amount: 2000, liabilities: [paidOffIn(2025, 6)] }),
     )
     // January to June is six installments, then the 1,000.
-    expect(result.map((r) => r.totalInstallments)).toEqual([1060, 0, 0, 0, 0, 0])
+    expect(result.map(paidOnLoans)).toEqual([1060, 0, 0, 0, 0, 0])
     expect(result.map((r) => r.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
   })
 
@@ -4799,7 +4804,7 @@ describe('a loan follows its start and pay-off month', () => {
       },
     ]
     const result = project(makePlan({ liabilities }), makeProfile({ cash_amount: 100 }))
-    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1010, 0, 0, 0])
+    expect(result.map(paidOnLoans)).toEqual([0, 0, 1010, 0, 0, 0])
     expect(result.map((r) => r.cash)).toEqual([100, 100, 90, 90, 90, 90])
     expect(result.map((r) => r.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
   })
@@ -4828,11 +4833,11 @@ describe('a loan follows its start and pay-off month', () => {
   it('charges the interest of the part period at a pay-off between installments', () => {
     // No installment is due before December, so a pay-off in June owes six
     // months of the year's 120, and one in November eleven.
-    expect(yearlyPaidOffIn(6).map((r) => r.totalInstallments)).toEqual([1060, 0, 0, 0, 0, 0])
+    expect(yearlyPaidOffIn(6).map(paidOnLoans)).toEqual([1060, 0, 0, 0, 0, 0])
     expect(yearlyPaidOffIn(6).map((r) => r.cash)).toEqual([940, 940, 940, 940, 940, 940])
-    expect(yearlyPaidOffIn(11)[0].totalInstallments).toBe(1110)
+    expect(paidOnLoans(yearlyPaidOffIn(11)[0])).toBe(1110)
     // In December the installment is due: it pays the year's interest.
-    expect(yearlyPaidOffIn(12)[0].totalInstallments).toBe(1120)
+    expect(paidOnLoans(yearlyPaidOffIn(12)[0])).toBe(1120)
   })
 
   it('counts the months of a yearly loan the plan takes on from its start month', () => {
@@ -4851,7 +4856,7 @@ describe('a loan follows its start and pay-off month', () => {
     ]
     const result = project(makePlan({ liabilities }), makeProfile({ cash_amount: 100 }))
     // No installment falls in December 2026; January 2027 pays 10 and the 1,000.
-    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1010, 0, 0, 0])
+    expect(result.map(paidOnLoans)).toEqual([0, 0, 1010, 0, 0, 0])
     expect(result.map((r) => r.liabilities)).toEqual([0, 1000, 0, 0, 0, 0])
     expect(result.map((r) => r.cash)).toEqual([100, 1100, 90, 90, 90, 90])
   })
@@ -4895,7 +4900,7 @@ describe('a loan follows its start and pay-off month', () => {
       },
     ]
     const result = project(makePlan(), makeProfile({ tangible_assets }))
-    expect(result[0].totalInstallments).toBe(1060)
+    expect(paidOnLoans(result[0])).toBe(1060)
     expect(result[0].cash).toBe(3940)
     expect(result[0].netWorth).toBe(3940)
   })
@@ -4921,7 +4926,7 @@ describe('a loan follows its start and pay-off month', () => {
     // The plan starts in June 2025 and the debt is still owed then: a pay-off
     // dated March pays June's installment and the rest in June.
     for (const result of [carriedPaidOffIn(2025, 3), carriedPaidOffIn(2024, 3)]) {
-      expect(result.map((r) => r.totalInstallments)).toEqual([1000, 0, 0, 0, 0, 0])
+      expect(result.map(paidOnLoans)).toEqual([1000, 0, 0, 0, 0, 0])
       expect(result.map((r) => r.liabilities)).toEqual([0, 0, 0, 0, 0, 0])
       expect(result.map((r) => r.cash)).toEqual([4000, 4000, 4000, 4000, 4000, 4000])
       expect(result.map((r) => r.netWorth)).toEqual([4000, 4000, 4000, 4000, 4000, 4000])
@@ -6129,6 +6134,7 @@ describe('loans.md worked examples', () => {
         cashFlow: r.cashFlow,
         owed: (name: string) => valueOf(r.liabilitiesByItem, name),
         paid: (name: string) => valueOf(r.installmentsByItem, name),
+        paidOff: (name: string) => valueOf(r.loansPaidOffByItem, name),
       }
     }
   }
@@ -6172,13 +6178,13 @@ describe('loans.md worked examples', () => {
         { ...land, sale: 'at_specific_date', sale_year: 2029, sale_month: 6 },
       ],
     })
-    // Six installments and 181,999.90 settled.
-    expect(sold(2029).paid('Land')).toBeCloseTo(183_592.42, 2)
+    expect(sold(2029).paid('Land')).toBeCloseTo(1_592.52, 2)
+    expect(sold(2029).paidOff('Land')).toBeCloseTo(181_999.9, 2)
     expect(sold(2029).owed('Land')).toBe(0)
     expect(kept(2029).cash).toBeCloseTo(41_560.68, 2)
     expect(sold(2029).cash).toBeCloseTo(43_153.3, 2)
-    // The settlement is in the year's cash flow and the sale price is not.
-    expect(sold(2029).cashFlow).toBeCloseTo(-176_553.82, 2)
+    // Neither the settlement nor the sale price is in the year's cash flow.
+    expect(sold(2029).cashFlow).toBeCloseTo(5_446.08, 2)
     expect(sold(2030).paid('Land')).toBeUndefined()
   })
 
@@ -6221,8 +6227,8 @@ describe('loans.md worked examples', () => {
         { ...familyLoan, pay_off: 'at_specific_date', pay_off_year: 2028, pay_off_month: 12 },
       ],
     })
-    // Twelve installments and 23,200 settled.
-    expect(at(2028).paid('Family loan')).toBe(28_000)
+    expect(at(2028).paid('Family loan')).toBe(4_800)
+    expect(at(2028).paidOff('Family loan')).toBe(23_200)
     expect(at(2028).owed('Family loan')).toBe(0)
     expect(at(2028).cash).toBeCloseTo(20_877.2, 2)
     expect(at(2029).paid('Family loan')).toBeUndefined()
@@ -6257,8 +6263,8 @@ describe('loans.md worked examples', () => {
         { ...cabin, sale: 'at_specific_date', sale_year: 2031, sale_month: 9 },
       ],
     })
-    // Nine installments and 64,154.48 settled.
-    expect(sold(2031).paid('Cabin')).toBeCloseTo(71_791.16, 2)
+    expect(sold(2031).paid('Cabin')).toBeCloseTo(7_636.68, 2)
+    expect(sold(2031).paidOff('Cabin')).toBeCloseTo(64_154.48, 2)
     expect(sold(2031).cash).toBeCloseTo(56_431.44, 2)
   })
 
@@ -6313,7 +6319,8 @@ describe("a planned pay-off of a financed asset's loan", () => {
     expect(run.years.map((y) => Math.round(y.tangibleAssets))).toEqual([
       100_000, 100_000, 100_000, 100_000,
     ])
-    expect(Math.round(run.years[1].installmentsByItem[0].value)).toBe(44_000)
+    expect(Math.round(run.years[1].installmentsByItem[0].value)).toBe(3000)
+    expect(Math.round(run.years[1].loansPaidOffByItem[0].value)).toBe(41_000)
   })
 
   it('stops there when cash cannot cover it, naming the asset', () => {
@@ -7000,7 +7007,7 @@ describe('a yearly installment falls on the loan anniversary', () => {
     installment_amount: 120,
     remaining_term: 10,
   }
-  const paidIn = (years: { totalInstallments: number }[]) => years.map((y) => y.totalInstallments)
+  const paidIn = (years: YearlyProjection[]) => years.map(paidOnLoans)
 
   it('counts the part period of a pay-off from the last anniversary', () => {
     // docs/product/projections.md, worked example 40.
@@ -7233,7 +7240,7 @@ describe('a loan without a term', () => {
       }),
       makeProfile({ cash_amount: 5000, liabilities: [carried] }),
     )
-    expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1270.5, 0, 0, 0])
+    expect(result.map(paidOnLoans)).toEqual([0, 0, 1270.5, 0, 0, 0])
     expect(result.map((r) => r.liabilities)).toEqual([1000, 1100, 0, 0, 0, 0])
   })
 })
@@ -7289,6 +7296,13 @@ describe('a loan that repays others', () => {
       r.years
         .find((y) => y.year === year)!
         .installmentsByItem.map((i) => [i.name, Math.round(i.value)]),
+    )
+
+  const paidOff = (r: ReturnType<typeof run>, year: number) =>
+    Object.fromEntries(
+      r.years
+        .find((y) => y.year === year)!
+        .loansPaidOffByItem.map((i) => [i.name, Math.round(i.value)]),
     )
 
   it('pays the old loan off in its start month and borrows what is owed then', () => {
@@ -7373,7 +7387,8 @@ describe('a loan that repays others', () => {
     expect(cash(r)).toEqual([10_400, 1100, 2300, 3500])
     expect(debt(r)[1]).toBe(28_700)
     // The 10,000 cash paid is listed; the 33,500 the new loan covered is not.
-    expect(installments(r, 2026)).toEqual({ 'New mortgage': 4800, House: 10_500 })
+    expect(installments(r, 2026)).toEqual({ 'New mortgage': 4800, House: 500 })
+    expect(paidOff(r, 2026)).toEqual({ House: 10_000 })
 
     const short = run({ liabilities: [smaller] })
     expect(short.error).toEqual({
@@ -7628,13 +7643,12 @@ describe('a loan that repays others', () => {
       expect(r.error).toBeUndefined()
       expect(cash(r)[1]).toBe(400)
       // Cash pays the 2,200 left on the car.
-      expect(installments(r, 2026)).toEqual({ Car: 2300, 'New mortgage': 7200, House: 500 })
+      expect(installments(r, 2026)).toEqual({ Car: 100, 'New mortgage': 7200, House: 500 })
+      expect(paidOff(r, 2026)).toEqual({ Car: 2200 })
 
       const carFirst = { ...typed, repays_ids: ['car', 'house'] }
-      expect(installments(run({ liabilities: [car, carFirst] }, from(3200)), 2026)).toEqual({
-        Car: 100,
-        'New mortgage': 7200,
-        House: 2700,
+      expect(paidOff(run({ liabilities: [car, carFirst] }, from(3200)), 2026)).toEqual({
+        House: 2200,
       })
     })
 

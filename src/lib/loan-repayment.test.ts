@@ -85,17 +85,20 @@ function yearsOf(data: Partial<Profile>) {
 }
 
 const paid = (data: Partial<Profile>) => yearsOf(data).map((y) => Math.round(y.totalInstallments))
+const paidOff = (data: Partial<Profile>) =>
+  yearsOf(data).map((y) => y.loansPaidOffByItem.map((i) => Math.round(i.value)))
 const owed = (data: Partial<Profile>) => yearsOf(data).map((y) => Math.round(y.liabilities))
 
 describe('an interest-only loan in a projection', () => {
   it('pays its interest and the whole balance with the last installment', () => {
-    expect(paid({ liabilities: [interestOnly] })).toEqual([6000, 6000, 106_000, 0, 0, 0])
+    expect(paid({ liabilities: [interestOnly] })).toEqual([6000, 6000, 6000, 0, 0, 0])
+    expect(paidOff({ liabilities: [interestOnly] })).toEqual([[], [], [100_000], [], [], []])
     expect(owed({ liabilities: [interestOnly] })).toEqual([100_000, 100_000, 0, 0, 0, 0])
   })
 
   it('ignores a stored installment amount', () => {
     const liabilities = [{ ...interestOnly, installment_amount: 5000 }]
-    expect(paid({ liabilities })).toEqual([6000, 6000, 106_000, 0, 0, 0])
+    expect(paid({ liabilities })).toEqual([6000, 6000, 6000, 0, 0, 0])
   })
 
   it('stays owed without a term', () => {
@@ -126,13 +129,13 @@ describe('an interest-only loan in a projection', () => {
       liabilities: [loan],
     } as Portfolio
     const { years } = projectPlan(plan, profile, { stopAtFirstError: false })
-    expect(years.map((y) => Math.round(y.totalInstallments))).toEqual([6000, 103_000, 0, 0, 0, 0])
+    expect(years.map((y) => Math.round(y.totalInstallments))).toEqual([6000, 3000, 0, 0, 0, 0])
+    expect(years[1].loansPaidOffByItem.map((i) => Math.round(i.value))).toEqual([100_000])
   })
 
   it('is paid the same way behind a financed asset', () => {
-    expect(paid({ tangible_assets: [financed(interestOnly)] })).toEqual([
-      6000, 6000, 106_000, 0, 0, 0,
-    ])
+    expect(paid({ tangible_assets: [financed(interestOnly)] })).toEqual([6000, 6000, 6000, 0, 0, 0])
+    expect(paidOff({ tangible_assets: [financed(interestOnly)] })[2]).toEqual([100_000])
   })
 })
 
@@ -140,7 +143,8 @@ describe('an accruing loan in a projection', () => {
   it('pays nothing until its term ends, then everything', () => {
     // 10,000 x 1.01^12 = 11,268.25 and 10,000 x 1.01^24 = 12,697.35.
     expect(owed({ liabilities: [accruing] })).toEqual([11_268, 0, 0, 0, 0, 0])
-    expect(paid({ liabilities: [accruing] })).toEqual([0, 12_697, 0, 0, 0, 0])
+    expect(paid({ liabilities: [accruing] })).toEqual([0, 0, 0, 0, 0, 0])
+    expect(paidOff({ liabilities: [accruing] })).toEqual([[], [12_697], [], [], [], []])
   })
 
   it('grows for as long as the projection runs without a term', () => {

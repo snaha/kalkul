@@ -32,9 +32,13 @@ export function activeYearsOfItem(
     projection
       .filter(
         (p, i) =>
-          [p.incomesByItem, p.expensesByItem, p.transfersByItem, p.installmentsByItem].some(
-            (items) => has(items),
-          ) ||
+          [
+            p.incomesByItem,
+            p.expensesByItem,
+            p.transfersByItem,
+            p.installmentsByItem,
+            p.loansPaidOffByItem,
+          ].some((items) => has(items)) ||
           holds(p) ||
           (i === 0 ? opensWith : holds(projection[i - 1])),
       )

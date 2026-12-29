@@ -201,6 +201,17 @@
             value: money(sum(year.transfersByItem)),
             rows: year.transfersByItem.map((i) => row(i, money(i.value))),
           },
+          // Not in the cash flow, like the transfers, and only in a year with one.
+          ...(year.loansPaidOffByItem.length > 0
+            ? [
+                {
+                  id: 'loansPaidOff',
+                  label: $_('page.plan.details.loansPaidOff'),
+                  value: money(sum(year.loansPaidOffByItem)),
+                  rows: year.loansPaidOffByItem.map((i) => row(i, money(i.value))),
+                },
+              ]
+            : []),
         ]
       : [],
   )

@@ -51,6 +51,7 @@
         "cashFlow": "Peněžní tok",
         "income": "Příjmy",
         "liabilityInstallments": "Splátky závazků",
+        "loansPaidOff": "Splacené úvěry",
         "feesAndTaxes": "Poplatky a daně",
         "investmentFeesOf": "{name} – poplatky",
         "transferTaxOf": "{name} – daň",
