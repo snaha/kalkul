@@ -25,17 +25,13 @@
   import { planRangeOf, planYearOptions } from '$lib/plan-range'
   import type {
     CashFlowStart,
-    CompoundingFrequency,
     Frequency,
-    InterestType,
     LiabilityPayOff,
     ProfileLiability,
     RemainingTermUnit,
   } from '$lib/schemas'
   import {
-    getCompoundingFrequencyItems,
     getFrequencyItems,
-    getInterestTypeItems,
     getLiabilityPayOffItems,
     getRemainingTermUnitItems,
   } from '$lib/select-options'
@@ -88,8 +84,6 @@
     // Debt the user already carries only: the month it was taken out.
     taken_out_year: number | undefined
     taken_out_month: number | undefined
-    interest_type: InterestType
-    compounding_frequency: CompoundingFrequency | undefined
   }
 
   function blankForm(): FormState {
@@ -115,8 +109,6 @@
       pay_off_month: undefined,
       taken_out_year: undefined,
       taken_out_month: undefined,
-      interest_type: 'simple',
-      compounding_frequency: undefined,
     }
   }
 
@@ -140,11 +132,6 @@
     f.pay_off_month = src.pay_off_month
     f.taken_out_year = src.taken_out_year
     f.taken_out_month = src.taken_out_month
-    // Legacy rows omit interest_type (the engine then compounds at the
-    // installment frequency); a stored compounding frequency means they were
-    // compound, the rest are shown as simple.
-    f.interest_type = src.interest_type ?? (src.compounding_frequency ? 'compound' : 'simple')
-    f.compounding_frequency = src.compounding_frequency
     return f
   }
 
@@ -166,8 +153,6 @@
       // A loan the plan takes on runs from its start; only debt the user
       // already carries says when it was taken out.
       ...(imported ? storedLoanStart(f) : {}),
-      interest_type: f.interest_type,
-      compounding_frequency: f.interest_type === 'compound' ? f.compounding_frequency : undefined,
     }
   }
 
@@ -187,8 +172,6 @@
   const listKey = 'liabilities'
 
   let frequencyItems = $derived(getFrequencyItems($_))
-  let interestTypeItems = $derived(getInterestTypeItems($_))
-  let compoundingFrequencyItems = $derived(getCompoundingFrequencyItems($_))
   let payOffItems = $derived(getLiabilityPayOffItems($_))
   let remainingTermUnitItems = $derived(getRemainingTermUnitItems($_))
   let yearItems = $derived(yearItemsIncluding(planYearOptions(range), form.pay_off_year))
@@ -224,10 +207,7 @@
   const payOffBeforeLoanStart = $derived(payOffBeforeStart(range, form, imported))
 
   const canSave = $derived(
-    (form.outstanding_balance ?? 0) > 0 &&
-      liabilityTimingValid(range, form, imported) &&
-      // Compound interest must state its cadence.
-      (form.interest_type !== 'compound' || form.compounding_frequency !== undefined),
+    (form.outstanding_balance ?? 0) > 0 && liabilityTimingValid(range, form, imported),
   )
 
   function close(): void {
@@ -246,8 +226,7 @@
   }
 </script>
 
-{#snippet advancedRows()}
-  <!-- Pay-off -->
+{#snippet payOffRow()}
   <div class="flex items-end gap-2">
     <div class="flex flex-1 flex-col gap-2">
       <Label for="{uid}-payOff">{$_('page.plan.payOff')}</Label>
@@ -297,44 +276,6 @@
         {$_('page.plan.payOffDescription')}
       </p>
     {/if}
-  </div>
-
-  <!-- Interest type | Compounding frequency -->
-  <div class="flex items-end gap-2">
-    <div class="flex flex-1 flex-col gap-2">
-      <Label for="{uid}-interestType">{$_('page.plan.interestType')}</Label>
-      <SelectField
-        id="{uid}-interestType"
-        value={form.interest_type}
-        items={interestTypeItems}
-        onValueChange={(v) => {
-          if (v) {
-            form.interest_type = v
-            onLoanInputChange()
-          }
-        }}
-      />
-    </div>
-    {#if form.interest_type === 'compound'}
-      <div class="flex flex-1 flex-col gap-2">
-        <Label for="{uid}-compoundingFrequency">{$_('page.plan.compoundingFrequency')}</Label>
-        <SelectField
-          id="{uid}-compoundingFrequency"
-          value={form.compounding_frequency}
-          items={compoundingFrequencyItems}
-          placeholder={$_('page.plan.compoundingDefault')}
-          onValueChange={(v) => {
-            if (v) {
-              form.compounding_frequency = v
-              onLoanInputChange()
-            }
-          }}
-        />
-      </div>
-    {:else}
-      <div class="flex-1"></div>
-    {/if}
-    <HelpTooltip text={$_('page.plan.interestDescription')} class="mb-2" />
   </div>
 {/snippet}
 
@@ -507,11 +448,7 @@
     />
   {/if}
 
-  <FormSection
-    icon={FileText}
-    title={$_('page.plan.payOffAndInterest')}
-    open={form.pay_off !== 'at_term' || form.interest_type !== 'simple'}
-  >
-    {@render advancedRows()}
+  <FormSection icon={FileText} title={$_('page.plan.payOff')} open={form.pay_off !== 'at_term'}>
+    {@render payOffRow()}
   </FormSection>
 </ItemEditDialogShell>

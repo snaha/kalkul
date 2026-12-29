@@ -58,8 +58,6 @@
         remaining_term_unit: a.remaining_term_unit ?? 'years',
         taken_out_year: a.taken_out_year,
         taken_out_month: a.taken_out_month,
-        interest_type: a.interest_type,
-        compounding_frequency: a.compounding_frequency,
         value_over_time: a.value_over_time ?? 'appreciate',
         value_rate: a.value_rate,
         property_tax: a.property_tax,

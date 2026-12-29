@@ -898,10 +898,9 @@ describe('profileLiabilitySchema timing', () => {
   })
 })
 
-describe('profileLiabilitySchema interest type', () => {
-  const base = {
-    id: 'liab-1',
-    name: 'Car loan',
+describe('a loan stored with an interest type', () => {
+  const options = { interest_type: 'compound', compounding_frequency: 'daily' }
+  const loan = {
     outstanding_balance: 20_000,
     installment_frequency: 'monthly' as const,
     annual_rate: 6,
@@ -909,28 +908,20 @@ describe('profileLiabilitySchema interest type', () => {
     remaining_term: 4,
   }
 
-  it('accepts simple interest without a compounding frequency', () => {
-    expect(profileLiabilitySchema.safeParse({ ...base, interest_type: 'simple' }).success).toBe(
-      true,
-    )
+  it('loads without it on a liability', () => {
+    const liability = { id: 'liab-1', name: 'Car loan', ...loan }
+    expect(profileLiabilitySchema.parse({ ...liability, ...options })).toEqual(liability)
   })
 
-  it('requires a compounding frequency for compound interest', () => {
-    const result = profileLiabilitySchema.safeParse({ ...base, interest_type: 'compound' })
-    expect(result.success).toBe(false)
-    if (!result.success) {
-      expect(result.error.issues.map((i) => i.path)).toContainEqual(['compounding_frequency'])
+  it('loads without it on a financed asset', () => {
+    const asset = {
+      id: 'asset-1',
+      name: 'Car',
+      value: 25_000,
+      status: 'financed' as const,
+      ...loan,
     }
-  })
-
-  it('accepts compound interest with a compounding frequency', () => {
-    expect(
-      profileLiabilitySchema.safeParse({
-        ...base,
-        interest_type: 'compound',
-        compounding_frequency: 'daily',
-      }).success,
-    ).toBe(true)
+    expect(profileTangibleAssetSchema.parse({ ...asset, ...options })).toEqual(asset)
   })
 })
 
@@ -1083,8 +1074,6 @@ describe('storedDataSchema golden fixture', () => {
             annual_rate: 4.79,
             installment_amount: 18_500,
             remaining_term: 22,
-            interest_type: 'compound',
-            compounding_frequency: 'monthly',
             value_over_time: 'appreciate',
             value_rate: 1.5,
             property_tax: 900,
@@ -1100,8 +1089,6 @@ describe('storedDataSchema golden fixture', () => {
             annual_rate: 3.5,
             installment_amount: 2_000,
             remaining_term: 6,
-            interest_type: 'compound',
-            compounding_frequency: 'monthly',
           },
         ],
         incomes: [
@@ -1179,8 +1166,6 @@ describe('storedDataSchema golden fixture', () => {
               annual_rate: 4.79,
               installment_amount: 18_500,
               remaining_term: 22,
-              interest_type: 'compound',
-              compounding_frequency: 'monthly',
               purchase: 'at_specific_date',
               purchase_year: 2029,
               purchase_month: 3,
@@ -1234,10 +1219,8 @@ describe('storedDataSchema golden fixture', () => {
     const result = storedDataSchema.safeParse(golden)
     expect(result.success).toBe(true)
     // Zod strips unknown keys, so parse success alone would not catch a field
-    // missing from the schema — assert the financing interest options survive.
+    // missing from the schema — assert the asset's own options survive.
     expect(result.data?.profile.tangible_assets?.[0]).toMatchObject({
-      interest_type: 'compound',
-      compounding_frequency: 'monthly',
       value_over_time: 'appreciate',
       value_rate: 1.5,
       property_tax: 900,

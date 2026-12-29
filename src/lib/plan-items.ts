@@ -64,8 +64,6 @@ const FIELD_GROUPS: readonly (readonly string[])[] = [
     'outstanding_balance',
     'annual_rate',
     'installment_frequency',
-    'interest_type',
-    'compounding_frequency',
     'remaining_term',
     'remaining_term_unit',
     'installment_amount',

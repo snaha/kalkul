@@ -10,11 +10,9 @@ import type {
   CashFlowSchedule,
   CashFlowStart,
   ChangeOverTime,
-  CompoundingFrequency,
   Expense,
   Frequency,
   Income,
-  InterestType,
   Portfolio,
   Profile,
   ProfileInvestment,
@@ -356,15 +354,6 @@ interface LiabilitySchedule {
   periodsLeftByYear: Map<number, number>
 }
 
-// Number of times per year interest is added to the balance when the user
-// has opted into a specific compounding cadence. 365 chosen for daily so we
-// match the convention most banks quote (actual/365).
-const COMPOUNDING_PERIODS_PER_YEAR: Record<'daily' | 'monthly' | 'yearly', number> = {
-  daily: 365,
-  monthly: 12,
-  yearly: 1,
-}
-
 /** How close to a whole number a period count is read as one. */
 const WHOLE_PERIOD_TOLERANCE = 1e-9
 
@@ -395,50 +384,13 @@ export function remainingTermPeriods(
   return whole > 0 && Math.abs(periods - whole) <= tolerance ? whole : periods
 }
 
-/**
- * Interest charged on one installment period. Two paths:
- *  - 'simple' (or missing interest_type but compounding_frequency unset →
- *    keep legacy behaviour): nominal rate divided across installments.
- *  - 'compound': convert the nominal annual rate to an effective annual
- *    rate using the chosen compounding frequency, then back out the
- *    equivalent per-installment rate. Defaults to compounding at the
- *    installment frequency so unconfigured liabilities behave identically
- *    to the pre-advanced-options engine.
- *
- * Exported so `current-values.ts` can amortize a stored balance forward to
- * today on exactly the terms the projection would use.
- */
-export function installmentPeriodRate(liability: ProfileLiability): Decimal {
-  return periodRate(
-    liability.annual_rate,
-    liability.installment_frequency,
-    liability.interest_type,
-    liability.compounding_frequency,
-  )
-}
-
-/**
- * Interest charged on one installment period for a loan described by its raw
- * terms. The single home of the rate maths, shared by `installmentPeriodRate`
- * (a stored liability) and the dialog's installment/term derivation helpers.
- */
-function periodRate(
-  annualRatePct: number,
-  frequency: Frequency,
-  interestType: InterestType | undefined,
-  compoundingFrequency: CompoundingFrequency | undefined,
+/** Interest charged on one installment period: the yearly rate over the periods in a year. */
+export function installmentPeriodRate(
+  loan: Pick<ProfileLiability, 'annual_rate' | 'installment_frequency'>,
 ): Decimal {
-  const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[frequency]
-  const annualRate = new Decimal(annualRatePct).div(100)
-  if (interestType === 'simple') return annualRate.div(periodsPerYear)
-  const compoundingPeriodsPerYear =
-    compoundingFrequency !== undefined
-      ? COMPOUNDING_PERIODS_PER_YEAR[compoundingFrequency]
-      : periodsPerYear
-  // EAR = (1 + r/n)^n − 1; installment rate = (1 + EAR)^(1/p) − 1
-  const periodicCompoundRate = annualRate.div(compoundingPeriodsPerYear)
-  const ear = DECIMAL_1.plus(periodicCompoundRate).pow(compoundingPeriodsPerYear).minus(DECIMAL_1)
-  return DECIMAL_1.plus(ear).pow(new Decimal(1).div(periodsPerYear)).minus(DECIMAL_1)
+  return new Decimal(loan.annual_rate)
+    .div(100)
+    .div(INSTALLMENT_PERIODS_PER_YEAR[loan.installment_frequency])
 }
 
 /** The raw terms a loan's installment/term derivation needs. */
@@ -448,8 +400,6 @@ export interface LoanTerms {
   annual_rate: number
   /** Term in years. */
   remaining_term: number
-  interest_type?: InterestType
-  compounding_frequency?: CompoundingFrequency
 }
 
 /**
@@ -465,12 +415,7 @@ export function installmentAmountForLoan(loan: LoanTerms): number | undefined {
     INSTALLMENT_PERIODS_PER_YEAR[loan.installment_frequency],
   )
   if (principal.lessThanOrEqualTo(0) || periods.lessThanOrEqualTo(0)) return undefined
-  const rate = periodRate(
-    loan.annual_rate,
-    loan.installment_frequency,
-    loan.interest_type,
-    loan.compounding_frequency,
-  )
+  const rate = installmentPeriodRate(loan)
   if (rate.isZero()) return principal.div(periods).toNumber()
   const discount = DECIMAL_1.minus(DECIMAL_1.plus(rate).pow(periods.neg()))
   if (discount.lessThanOrEqualTo(0)) return undefined
@@ -489,12 +434,7 @@ export function termYearsForLoan(
   const principal = new Decimal(loan.outstanding_balance)
   const payment = new Decimal(loan.installment_amount)
   if (principal.lessThanOrEqualTo(0) || payment.lessThanOrEqualTo(0)) return undefined
-  const rate = periodRate(
-    loan.annual_rate,
-    loan.installment_frequency,
-    loan.interest_type,
-    loan.compounding_frequency,
-  )
+  const rate = installmentPeriodRate(loan)
   let periods: Decimal
   if (rate.isZero()) {
     periods = principal.div(payment)
@@ -542,26 +482,13 @@ export function hasOpenTerm(liability: Pick<ProfileLiability, 'remaining_term'>)
   return !(liability.remaining_term > 0)
 }
 
-/**
- * Interest a balance earns over `partPeriod` of an installment period (0 to 1)
- * at that period's rate: compounded on a compound loan, a share of it on a
- * simple one. With no interest type, a compounding frequency means compound.
- */
+/** Interest a balance earns over `partPeriod` (0 to 1) of an installment period. */
 export function partPeriodInterest(
   balance: Decimal,
   periodRate: Decimal,
   partPeriod: number,
-  liability: Pick<ProfileLiability, 'interest_type' | 'compounding_frequency'>,
 ): Decimal {
-  if (!(partPeriod > 0)) return DECIMAL_0
-  const interestType =
-    liability.interest_type ??
-    (liability.compounding_frequency === undefined ? 'simple' : 'compound')
-  const rate =
-    interestType === 'compound'
-      ? DECIMAL_1.plus(periodRate).pow(partPeriod).minus(DECIMAL_1)
-      : periodRate.mul(partPeriod)
-  return balance.mul(rate)
+  return partPeriod > 0 ? balance.mul(periodRate).mul(partPeriod) : DECIMAL_0
 }
 
 function simulateLiability(
@@ -629,7 +556,7 @@ function simulateLiability(
           periodsRemaining,
         )
         const owed = balance.plus(
-          partPeriodInterest(balance, installmentPeriodInterestRate, partPeriod, liability),
+          partPeriodInterest(balance, installmentPeriodInterestRate, partPeriod),
         )
         paid = paid.plus(owed)
         balance = DECIMAL_0
@@ -672,8 +599,6 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
     installment_amount: asset.installment_amount,
     remaining_term: asset.remaining_term,
     remaining_term_unit: asset.remaining_term_unit,
-    interest_type: asset.interest_type,
-    compounding_frequency: asset.compounding_frequency,
     taken_out_year: asset.taken_out_year,
     taken_out_month: asset.taken_out_month,
     pay_off: asset.pay_off,

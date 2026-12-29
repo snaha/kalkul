@@ -81,16 +81,6 @@ describe('rederiveLoanPair', () => {
     expect(l.installment_amount).toBe(500)
   })
 
-  it('compounds the way the loan says it does', () => {
-    const yearly: LoanPairFields = {
-      ...loan,
-      interest_type: 'compound',
-      compounding_frequency: 'yearly',
-    }
-    rederiveLoanPair(yearly, 'term')
-    expect(yearly.installment_amount).toBe(1726.42)
-  })
-
   it('leaves both sides alone while the anchor cannot describe a loan', () => {
     const empty: LoanPairFields = { ...loan, remaining_term: undefined }
     rederiveLoanPair(empty, 'term')
@@ -162,13 +152,7 @@ describe('loans.md form examples', () => {
     expect(edited({ ...family, outstanding_balance: 30_100 }, 'amount')).toEqual([400, 75])
   })
 
-  it.each([
-    [{}, 2012.91],
-    [{ interest_type: 'simple' }, 2012.91],
-    [{ interest_type: 'compound', compounding_frequency: 'monthly' }, 2012.91],
-    [{ interest_type: 'compound', compounding_frequency: 'daily' }, 2014.8],
-    [{ interest_type: 'compound', compounding_frequency: 'yearly' }, 1992.1],
-  ] as const)('7. derives the installment with interest %o', (interest, installment) => {
-    expect(edited(interest, 'term')[0]).toBe(installment)
+  it('7. divides the yearly rate by the installments in a year', () => {
+    expect(edited({}, 'term')[0]).toBe(2012.91)
   })
 })

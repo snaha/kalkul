@@ -5,9 +5,7 @@ import { type PlanRange, timingWithinPlan } from '$lib/plan-range'
 import {
   type CashFlowEnd,
   type CashFlowStart,
-  type CompoundingFrequency,
   type Frequency,
-  type InterestType,
   type LiabilityPayOff,
   type ProfileTangibleAsset,
   type RemainingTermUnit,
@@ -178,13 +176,9 @@ export interface TangibleAssetUI {
   // The month the financing was taken out, asked for when it is paid yearly.
   taken_out_year?: number
   taken_out_month?: number
-  // Read-only here (set in the plan dialog), carried so the Installment
-  // amount ⇄ Term derivation compounds the way the engine will.
-  interest_type?: InterestType
-  compounding_frequency?: CompoundingFrequency
   // Value over time and property tax are attributes of the asset itself, not
   // of the financing, so they show for any status. Planned purchase/sale
-  // belong to the plan dialog; the loan's interest type round-trips via prev.
+  // belong to the plan dialog.
   value_over_time: ValueOverTime
   value_rate: number | undefined
   property_tax: number | undefined
@@ -196,9 +190,9 @@ export interface TangibleAssetUI {
   derivedFrom: 'amount' | 'term'
 }
 
-// Spread the stored asset first so the plan-dialog-only fields — planned
-// purchase/sale and the loan's interest type/compounding — survive an edit
-// here. Only the rendered fields (and what follows the loan) override it.
+// Spread the stored asset first so the plan-dialog-only fields (planned
+// purchase and sale) survive an edit here. Only the rendered fields (and what
+// follows the loan) override it.
 export function toStoredTangibleAsset(
   a: TangibleAssetUI,
   prev: ProfileTangibleAsset | undefined,
@@ -220,10 +214,6 @@ export function toStoredTangibleAsset(
       ...a,
       installment_frequency: a.status === 'financed' ? a.installment_frequency : undefined,
     }),
-    // Interest settings live in the plan dialog; drop them with the loan so
-    // both writers agree on what a non-financed asset stores.
-    interest_type: a.status === 'financed' ? prev?.interest_type : undefined,
-    compounding_frequency: a.status === 'financed' ? prev?.compounding_frequency : undefined,
     // The mode only means something with a rate; without one leave it unset so
     // the asset keeps tracking inflation (mirrors the plan dialog).
     value_over_time: a.value_rate ? a.value_over_time : undefined,

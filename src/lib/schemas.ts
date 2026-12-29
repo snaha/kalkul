@@ -643,9 +643,6 @@ export const profileInvestmentSchema = z
 
 export const valueOverTimeSchema = z.enum(['appreciate', 'depreciate'])
 
-export const interestTypeSchema = z.enum(['compound', 'simple'])
-export const compoundingFrequencySchema = z.enum(['daily', 'monthly', 'yearly'])
-
 // When a liability is settled. Absent (or 'at_term') amortizes it for its whole
 // term; 'at_specific_date' pays whatever is left in that month.
 export const liabilityPayOffSchema = z.enum(['at_term', 'at_specific_date'])
@@ -710,11 +707,6 @@ export const profileTangibleAssetSchema = z
     installment_amount: z.number().optional(),
     remaining_term: z.number().optional(),
     remaining_term_unit: remainingTermUnitSchema.optional(),
-    // Advanced options for the financing, which is simulated as a synthetic
-    // liability. Defaults preserve the existing behaviour when omitted:
-    // compound interest at the installment frequency.
-    interest_type: interestTypeSchema.optional(),
-    compounding_frequency: compoundingFrequencySchema.optional(),
     // The month the financing was taken out (see `refineTakenOut`).
     taken_out_year: z.number().int().optional(),
     taken_out_month: z.number().int().min(1).max(12).optional(),
@@ -817,10 +809,6 @@ export const profileLiabilitySchema = z
     // the user already carries; a loan a projection takes on starts at `start`.
     taken_out_year: z.number().int().optional(),
     taken_out_month: z.number().int().min(1).max(12).optional(),
-    // Advanced options. Defaults preserve the existing behaviour when omitted:
-    // compound interest at the installment frequency.
-    interest_type: interestTypeSchema.optional(),
-    compounding_frequency: compoundingFrequencySchema.optional(),
   })
   .superRefine((obj, ctx) => {
     refineTimingEdge(
@@ -834,15 +822,6 @@ export const profileLiabilitySchema = z
     )
     refineTakenOut(ctx, obj.taken_out_year, obj.taken_out_month)
     refinePayOff(ctx, obj.pay_off, obj.pay_off_year, obj.pay_off_month)
-    // Compound interest needs a cadence; without one the engine would silently
-    // fall back to compounding at the installment frequency.
-    if (obj.interest_type === 'compound' && obj.compounding_frequency === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['compounding_frequency'],
-        message: get(_)('validation.required_when_compound'),
-      })
-    }
   })
 
 // --- Snapshots ---
@@ -1237,8 +1216,6 @@ export const storedDataSchema = z.object({
 
 export type ValueOverTime = z.infer<typeof valueOverTimeSchema>
 export type FeeType = z.infer<typeof feeTypeSchema>
-export type InterestType = z.infer<typeof interestTypeSchema>
-export type CompoundingFrequency = z.infer<typeof compoundingFrequencySchema>
 export type Snapshot = z.infer<typeof snapshotSchema>
 export type ProfileInvestment = z.infer<typeof profileInvestmentSchema>
 export type ProfileTangibleAsset = z.infer<typeof profileTangibleAssetSchema>

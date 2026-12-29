@@ -6,7 +6,7 @@ import {
   remainingTermPeriods,
   termYearsForLoan,
 } from '$lib/plan-projection'
-import type { CompoundingFrequency, Frequency, InterestType, RemainingTermUnit } from '$lib/schemas'
+import type { Frequency, RemainingTermUnit } from '$lib/schemas'
 
 /** The loan fields a form holds while the user is still typing. */
 export interface LoanPairFields {
@@ -17,8 +17,6 @@ export interface LoanPairFields {
   remaining_term: number | undefined
   /** Years when absent. */
   remaining_term_unit?: RemainingTermUnit
-  interest_type?: InterestType
-  compounding_frequency?: CompoundingFrequency
 }
 
 /** Which of Installment amount / Term a form keeps; the other is derived. */
@@ -46,8 +44,6 @@ export function rederiveLoanPair(loan: LoanPairFields, anchor: LoanPairAnchor): 
     outstanding_balance: loan.outstanding_balance ?? 0,
     installment_frequency: loan.installment_frequency,
     annual_rate: loan.annual_rate ?? 0,
-    interest_type: loan.interest_type,
-    compounding_frequency: loan.compounding_frequency,
   }
   const unitsPerYear = loan.remaining_term_unit === 'months' ? 12 : 1
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[loan.installment_frequency]

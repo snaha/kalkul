@@ -215,12 +215,9 @@ installment at all nothing is paid and the whole interest is added each
 period; at 0% such a loan stays at the balance entered.
 
 Interest that is not paid joins what is owed at the end of its installment
-period and earns interest from then on, on a "Simple" loan as well. How fast
+period and earns interest from then on. How fast
 an unpaid loan grows therefore depends on its installment frequency: 1,000 at
 10% owes 1,100 after a year on a yearly cadence and 1,104.71 on a monthly one.
-A "Compound" loan with its own compounding frequency grows at that frequency
-instead: compounded yearly, the same loan owes 1,100 after a year on monthly
-installments.
 
 A loan that is never paid down is repaid by giving it an end: a planned
 pay-off date in a plan, which settles what is owed then, interest included, or
@@ -374,7 +371,7 @@ existing debt. An imported item's dialog opens with a "Local override" notice
 (edits stay in this projection; it calls an income, expense or transfer "this
 cash flow" and anything else "this asset") and has no name field. Every dialog, imported or not,
 keeps its less-used fields in sections. A section starts closed unless it holds a stored value that is not the default (a fee, a
-value rate or property tax, a planned sale, a pay-off date or compound interest, a start, end or
+value rate or property tax, a planned sale, a pay-off date, a start, end or
 change over time) or an empty one that keeps the dialog from being saved (a financed asset with
 neither a term nor an installment). For an imported item:
 
@@ -703,10 +700,8 @@ source.
   included. Nothing is paid or owed afterwards.
 - Between two installments, the interest to that month is the interest of the
   part of the installment period that has run: a yearly loan paid off six
-  months after its last installment owes half a period's interest, compounded
-  on a compound loan and as a share of it on any other. A loan with no
-  interest type is compound when it has a compounding frequency and simple
-  when it has none. The same holds when a pay-off or the
+  months after its last installment owes half a period's interest. The
+  same holds when a pay-off or the
   sale of a financed asset settles its loan.
 - A term that is not a whole number of periods ends in the month it runs out,
   which settles what is left with the interest of the part period, as a
@@ -1074,7 +1069,7 @@ rather than papering over it.
     1,100 of cash. The other eleven installments are paid by November 2027.
     Taken out at 48 by someone born in March 1979 instead, it starts in March
     2027, pays ten installments that year and owes 200 at its end.
-30. **A pay-off in January.** Existing debt of 1,000 at 12% simple interest
+30. **A pay-off in January.** Existing debt of 1,000 at 12%
     costs 10 a month, which is only its interest. With a pay-off in January
     2026 the plan pays 120 in 2025 and 1,010 in 2026: January's installment
     and the 1,000. With a pay-off in June 2025 it pays 1,060 that year and
@@ -1085,12 +1080,12 @@ rather than papering over it.
     dated March 2025 is settled in June: the year pays 1,000 and ends with
     4,000 of cash and nothing owed.
 31. **A term in months on a yearly loan.** In a plan from July 2025, existing
-    debt of 1,000 at 12% simple interest, repaid at 120 a year with 18 months
+    debt of 1,000 at 12%, repaid at 120 a year with 18 months
     left, pays its installment in June 2026. Its term runs out in December
     2026, which settles the 1,000 with half a year's interest: 2026 pays 1,180
     and nothing is owed after. A pay-off in March 2027 changes nothing.
 32. **A yearly loan paid off after a month.** A plan from January 2025 with
-    100 of cash takes on 1,000 at 12% simple interest, repaid at 120 a year,
+    100 of cash takes on 1,000 at 12%, repaid at 120 a year,
     from December 2026 with a pay-off in January 2027. The first yearly
     installment would fall in December 2027. January pays the interest of one
     month: 2026 ends with 1,100 of cash and 1,000 owed, and 2027 pays 1,010
@@ -1136,7 +1131,7 @@ rather than papering over it.
     takes on 1,000 at 0% in January 2026, repaid at 250 a year for four
     years. 2026 pays nothing and ends owing 1,000; 250 is paid each January
     from 2027, so the following years end at 750, 500, 250 and 0. The same
-    loan of 10,000 at 6% simple, 2,000 a year, pays 600 of interest and 1,400
+    loan of 10,000 at 6%, 2,000 a year, pays 600 of interest and 1,400
     of the loan in January 2027, leaving 8,600. A car added to the plan with
     no purchase date, owing 1,000 at 250 a year, counts from January 2025 and
     is paid each January from 2026. A plan that borrows the 1,000
@@ -1157,7 +1152,7 @@ rather than papering over it.
     beside it, that projection opens with the 5,000. On the dashboard, the
     5,000 recorded with the loan on 1 January 2026 stays until 30 April and
     reads 4,750 on 1 May.
-40. **Counting from the anniversary.** 1,000 at 12% simple interest, repaid at
+40. **Counting from the anniversary.** 1,000 at 12%, repaid at
     120 a year, costs 10 of interest a month. Existing debt taken out in
     September 2021 and paid off in January 2025, the plan's first month, pays
     1,040: the 1,000 and four months since September. Paid off in September
@@ -1193,12 +1188,11 @@ rather than papering over it.
 
 ## Open questions
 
-- Unpaid interest on a loan joins the balance every installment period, so an
-  unpaid "Simple" loan still compounds, at the pace of its installment
-  frequency: 1,000 at 10% owes 1,104.71 after a year on a monthly cadence and
-  1,100 on a yearly one. Whether a simple loan's unpaid interest should stay
-  out of the balance, and whether the frequency of installments that are never
-  paid should matter at all, is not decided.
+- Unpaid interest on a loan joins the balance every installment period, so how
+  fast an unpaid loan grows depends on its installment frequency: 1,000 at 10%
+  owes 1,104.71 after a year on a monthly cadence and 1,100 on a yearly one.
+  Whether the frequency of installments that are never paid should matter at
+  all is not decided.
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes

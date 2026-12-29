@@ -138,7 +138,7 @@ function progress(loan: ProfileLiability, balanceDate: string, to: string): Prog
   // A term that ran out before the balance is settled the day after it.
   const endsOn = termEnd && termEnd <= balanceDate ? addDays(balanceDate, 1) : termEnd
   if (endsOn && endsOn <= to) {
-    paid = paid.plus(balance).plus(partPeriodInterest(balance, rate, part, loan))
+    paid = paid.plus(balance).plus(partPeriodInterest(balance, rate, part))
     return { balance: DECIMAL_0, paid, periodsLeft: 0, paidOn: endsOn }
   }
   return {
@@ -202,8 +202,6 @@ const scheduleOf = (loan: LoanItem): string =>
     loan.installment_amount ?? 0,
     loan.remaining_term ?? 0,
     loan.remaining_term_unit ?? 'years',
-    loan.interest_type ?? (loan.compounding_frequency ? 'compound' : 'simple'),
-    loan.compounding_frequency,
     loan.installment_frequency === 'yearly' ? [loan.taken_out_year, loan.taken_out_month] : [],
   ])
 

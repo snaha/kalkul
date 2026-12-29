@@ -367,7 +367,6 @@ describe('getRunwayYears', () => {
           outstanding_balance: 12_000,
           installment_frequency: 'monthly',
           annual_rate: 12,
-          interest_type: 'simple',
           installment_amount: 1_000,
           remaining_term: 20,
           remaining_term_unit: 'months',

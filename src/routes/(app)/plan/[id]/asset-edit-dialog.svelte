@@ -13,10 +13,8 @@
   import type {
     CashFlowEnd,
     CashFlowStart,
-    CompoundingFrequency,
     FeeType,
     Frequency,
-    InterestType,
     LiabilityPayOff,
     ProfileInvestment,
     ProfileTangibleAsset,
@@ -111,12 +109,6 @@
     installment_amount: number | undefined
     remaining_term: number | undefined
     remaining_term_unit: RemainingTermUnit
-    // Advanced: liability, and the financing of a financed tangible asset.
-    // The frequency is absent until the user picks one — the engine then
-    // compounds at the installment frequency, and merely opening this dialog
-    // must not switch the loan to another cadence.
-    interest_type: InterestType
-    compounding_frequency: CompoundingFrequency | undefined
     // Financed tangible asset already owned: the month the loan was taken out.
     taken_out_year: number | undefined
     taken_out_month: number | undefined
@@ -180,8 +172,6 @@
       installment_amount: undefined,
       remaining_term: undefined,
       remaining_term_unit: 'years',
-      interest_type: 'compound',
-      compounding_frequency: undefined,
       taken_out_year: undefined,
       taken_out_month: undefined,
       pay_off: 'at_term',
@@ -226,8 +216,6 @@
       f.remaining_term =
         a.remaining_term !== undefined && a.remaining_term > 0 ? a.remaining_term : undefined
       f.remaining_term_unit = a.remaining_term_unit ?? 'years'
-      f.interest_type = a.interest_type ?? 'compound'
-      f.compounding_frequency = a.compounding_frequency
       f.taken_out_year = a.taken_out_year
       f.taken_out_month = a.taken_out_month
       f.pay_off = a.pay_off ?? 'at_term'
@@ -328,10 +316,6 @@
       value_over_time: f.value_rate ? f.value_over_time : undefined,
       value_rate: f.value_rate,
       property_tax: f.property_tax,
-      // Same rule as a standalone liability, scoped to the financing.
-      interest_type:
-        f.status === 'financed' && f.interest_type !== 'compound' ? f.interest_type : undefined,
-      compounding_frequency: f.status === 'financed' ? f.compounding_frequency : undefined,
       // Only an asset already owned says when its loan was taken out; one the
       // plan buys counts from the purchase.
       ...storedLoanStart({

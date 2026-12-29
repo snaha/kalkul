@@ -1074,12 +1074,11 @@ describe('cash pays what the loans paid', () => {
   })
 
   test('settles the part year after the whole ones, with its interest', () => {
-    // 1,000 at 12% simple over 18 months: 120 in January 2027, 1,060 in July.
+    // 1,000 at 12% over 18 months: 120 in January 2027, 1,060 in July.
     const loan = {
       outstanding_balance: 1_000,
       installment_frequency: 'yearly' as const,
       annual_rate: 12,
-      interest_type: 'simple' as const,
       installment_amount: 120,
       remaining_term: 18,
     }

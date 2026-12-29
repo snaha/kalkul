@@ -2090,145 +2090,6 @@ describe('projectPlan', () => {
     expect(result[3].investments).toBeCloseTo(1000 / Math.pow(1.05, 4), 4)
   })
 
-  // --- Liability interest options ---
-
-  it('preserves legacy behaviour when interest_type and compounding_frequency are omitted', () => {
-    // Identical inputs to "treats annual_rate as a percentage" further up,
-    // re-asserting that fully-amortizing loan still hits zero with the new
-    // code path enabled (defaults fall back to compounding at the installment
-    // frequency, which is what the old engine did unconditionally).
-    const principal = 12000
-    const monthlyRate = 0.005
-    const n = 12
-    const payment = (principal * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -n))
-    const liabilities: ProfileLiability[] = [
-      {
-        id: 'l1',
-        name: 'Loan',
-        outstanding_balance: principal,
-        installment_frequency: 'monthly',
-        annual_rate: 6,
-        installment_amount: payment,
-        remaining_term: 1,
-      },
-    ]
-    const result = project(makePlan(), makeProfile({ liabilities }))
-    expect(result[0].liabilities).toBeCloseTo(0, 4)
-  })
-
-  it('charges more interest with daily compounding than yearly compounding', () => {
-    // Same loan, same payment, only the compounding frequency differs.
-    // Daily compounding lifts the effective annual rate above the nominal
-    // rate, so a fixed installment amount leaves a larger residual balance
-    // after one year.
-    const liability: Omit<ProfileLiability, 'compounding_frequency'> = {
-      id: 'l1',
-      name: 'Loan',
-      outstanding_balance: 10_000,
-      installment_frequency: 'monthly',
-      annual_rate: 12,
-      installment_amount: 200,
-      remaining_term: 10,
-    }
-    const yearly = project(
-      makePlan(),
-      makeProfile({ liabilities: [{ ...liability, compounding_frequency: 'yearly' }] }),
-    )
-    const daily = project(
-      makePlan(),
-      makeProfile({ liabilities: [{ ...liability, compounding_frequency: 'daily' }] }),
-    )
-    expect(daily[0].liabilities).toBeGreaterThan(yearly[0].liabilities)
-  })
-
-  it('uses straight nominal rate per installment for simple interest', () => {
-    // 'simple' bypasses the EAR conversion: per-installment rate is just
-    // annualRate / installmentsPerYear regardless of compounding_frequency.
-    const simple = project(
-      makePlan(),
-      makeProfile({
-        liabilities: [
-          {
-            id: 'l1',
-            name: 'Loan',
-            outstanding_balance: 10_000,
-            installment_frequency: 'monthly',
-            annual_rate: 12,
-            installment_amount: 200,
-            remaining_term: 10,
-            interest_type: 'simple',
-            compounding_frequency: 'daily',
-          },
-        ],
-      }),
-    )
-    const compoundMonthly = project(
-      makePlan(),
-      makeProfile({
-        liabilities: [
-          {
-            id: 'l1',
-            name: 'Loan',
-            outstanding_balance: 10_000,
-            installment_frequency: 'monthly',
-            annual_rate: 12,
-            installment_amount: 200,
-            remaining_term: 10,
-            interest_type: 'compound',
-            compounding_frequency: 'monthly',
-          },
-        ],
-      }),
-    )
-    // Simple at 12 % nominal monthly == compound with monthly compounding
-    // (both produce 1 %/month). The daily compounding_frequency on the
-    // simple loan must be ignored.
-    expect(simple[0].liabilities).toBeCloseTo(compoundMonthly[0].liabilities, 6)
-  })
-
-  it('applies interest options to a financed tangible asset like a standalone liability', () => {
-    // A financed asset is simulated as a synthetic liability, so its interest
-    // options must reach the same code path: same numbers as the equivalent
-    // standalone loan, and 'simple' must differ from the compound default.
-    const financing = {
-      outstanding_balance: 10_000,
-      installment_frequency: 'monthly',
-      annual_rate: 12,
-      installment_amount: 200,
-      remaining_term: 10,
-    } as const
-    const asAsset = (
-      options: Pick<ProfileTangibleAsset, 'interest_type' | 'compounding_frequency'>,
-    ): ProfileTangibleAsset[] => [
-      { id: 't1', name: 'House', value: 50_000, status: 'financed', ...financing, ...options },
-    ]
-    const asLiability = (
-      options: Pick<ProfileLiability, 'interest_type' | 'compounding_frequency'>,
-    ): ProfileLiability[] => [{ id: 'l1', name: 'Loan', ...financing, ...options }]
-
-    const daily = { compounding_frequency: 'daily' } as const
-    const dailyOnAsset = project(makePlan(), makeProfile({ tangible_assets: asAsset(daily) }))[0]
-      .liabilities
-    expect(dailyOnAsset).toBeCloseTo(
-      project(makePlan(), makeProfile({ liabilities: asLiability(daily) }))[0].liabilities,
-      6,
-    )
-
-    const simple = project(
-      makePlan(),
-      makeProfile({ tangible_assets: asAsset({ interest_type: 'simple' }) }),
-    )[0].liabilities
-    const legacy = project(makePlan(), makeProfile({ tangible_assets: asAsset({}) }))[0].liabilities
-    expect(simple).toBeCloseTo(
-      project(makePlan(), makeProfile({ liabilities: asLiability({ interest_type: 'simple' }) }))[0]
-        .liabilities,
-      6,
-    )
-    // Legacy (no options) keeps compounding at the installment frequency, so
-    // daily compounding must still cost more than an unconfigured asset.
-    expect(dailyOnAsset).toBeGreaterThan(legacy)
-  })
-
   // --- Investment start / exit ---
 
   it('holds a future-start investment out of the projection until its start year', () => {
@@ -4872,14 +4733,13 @@ describe('a loan follows its start and pay-off month', () => {
     expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1000, 200, 0, 0])
   })
 
-  // 1,000 at 12% simple interest, 10 a month: the installment is the interest.
+  // 1,000 at 12%, 10 a month: the installment is the interest.
   const interestOnly: ProfileLiability = {
     id: 'l1',
     name: 'Loan',
     outstanding_balance: 1000,
     installment_frequency: 'monthly',
     annual_rate: 12,
-    interest_type: 'simple',
     installment_amount: 10,
     remaining_term: 10,
   }
@@ -4949,7 +4809,6 @@ describe('a loan follows its start and pay-off month', () => {
     outstanding_balance: 1000,
     installment_frequency: 'yearly',
     annual_rate: 12,
-    interest_type: 'simple',
     installment_amount: 120,
     remaining_term: 10,
   }
@@ -4995,24 +4854,6 @@ describe('a loan follows its start and pay-off month', () => {
     expect(result.map((r) => r.cash)).toEqual([100, 1100, 90, 90, 90, 90])
   })
 
-  it('charges simple interest for the part period when interest options are not set', () => {
-    const unset: ProfileLiability = { ...yearly, interest_type: undefined }
-    expect(yearlyPaidOffIn(6, unset)[0].totalInstallments).toBe(1060)
-  })
-
-  it('compounds the part period when only a compounding frequency is stored', () => {
-    // Half a year at 12% compounded monthly: 1,000 x (1.01^6 - 1) = 61.52.
-    const stored: ProfileLiability = {
-      ...yearly,
-      interest_type: undefined,
-      compounding_frequency: 'monthly',
-    }
-    expect(yearlyPaidOffIn(6, stored)[0].totalInstallments).toBeCloseTo(1061.52, 2)
-    expect(yearlyPaidOffIn(6, stored)).toEqual(
-      yearlyPaidOffIn(6, { ...stored, interest_type: 'compound' }),
-    )
-  })
-
   it('ends a term that is not a whole number of periods in its last month', () => {
     // From July 2025, 18 months of yearly installments: one in June 2026, then
     // the term ends in December 2026 with half a period of interest.
@@ -5032,12 +4873,6 @@ describe('a loan follows its start and pay-off month', () => {
     expect(paidOffAfterTerm.map((r) => r.totalInstallments)).toEqual([0, 1180, 0, 0, 0])
   })
 
-  it('compounds the interest of the part period on a compound loan', () => {
-    // Half a year at 12% compounded yearly: 1,000 x (1.12^0.5 - 1) = 58.30.
-    const compound: ProfileLiability = { ...yearly, interest_type: 'compound' }
-    expect(yearlyPaidOffIn(6, compound)[0].totalInstallments).toBeCloseTo(1058.3, 2)
-  })
-
   it('charges the interest of the part period when a sale settles the loan', () => {
     // An asset worth 5,000 with 1,000 owed, sold in June 2025: the sale pays
     // the 1,000 and six months of the year's 120.
@@ -5050,7 +4885,6 @@ describe('a loan follows its start and pay-off month', () => {
         outstanding_balance: 1000,
         installment_frequency: 'yearly',
         annual_rate: 12,
-        interest_type: 'simple',
         installment_amount: 120,
         remaining_term: 10,
         sale: 'at_specific_date',
@@ -5098,8 +4932,6 @@ describe('loan installment / term derivation', () => {
     outstanding_balance: 12000,
     installment_frequency: 'monthly' as const,
     annual_rate: 6,
-    interest_type: 'compound' as const,
-    compounding_frequency: 'monthly' as const,
   }
 
   it('derives the fully-amortizing installment for a term', () => {
@@ -6558,13 +6390,12 @@ describe("a planned pay-off of a financed asset's loan", () => {
   })
 
   it('pays the interest of every month up to the pay-off', () => {
-    // 12% simple on 50,000 is 500 a month, so the 500 installments leave
+    // 12% on 50,000 is 500 a month, so the 500 installments leave
     // 50,000 owed. A pay-off in March 2025 pays three installments and it.
     const profile = makeProfile({ cash_amount: 60_000, tangible_assets: [house] })
     const withInterest: ProfileTangibleAsset = {
       ...paidOff,
       annual_rate: 12,
-      interest_type: 'simple',
       pay_off_year: 2025,
       pay_off_month: 3,
     }
@@ -6578,7 +6409,7 @@ describe("a planned pay-off of a financed asset's loan", () => {
   })
 
   it('charges the interest of the months since the last installment', () => {
-    // 50,000 at 12% simple, 6,000 each December: paid off in November it
+    // 50,000 at 12%, 6,000 each December: paid off in November it
     // costs the 50,000 and eleven months of 500.
     const yearly: ProfileTangibleAsset = {
       ...house,
@@ -6587,7 +6418,6 @@ describe("a planned pay-off of a financed asset's loan", () => {
       remaining_term: 30,
       remaining_term_unit: 'years',
       annual_rate: 12,
-      interest_type: 'simple',
     }
     const profile = makeProfile({ cash_amount: 100_000, tangible_assets: [yearly] })
     const cashAfter = (month: number) =>
@@ -7021,7 +6851,6 @@ describe('a yearly installment falls on the loan anniversary', () => {
         ...yearlyLoan,
         outstanding_balance: 10_000,
         annual_rate: 6,
-        interest_type: 'simple',
         installment_amount: 2000,
         remaining_term: 10,
         start: 'at_specific_date',
@@ -7162,11 +6991,10 @@ describe('a yearly installment falls on the loan anniversary', () => {
     expect(owed(run.years)).toEqual([1000, 750, 500, 250, 0, 0])
   })
 
-  // 1,000 at 12% simple, 120 a year: 10 of interest a month.
+  // 1,000 at 12%, 120 a year: 10 of interest a month.
   const interestOnly: ProfileLiability = {
     ...yearlyLoan,
     annual_rate: 12,
-    interest_type: 'simple',
     installment_amount: 120,
     remaining_term: 10,
   }
@@ -7343,32 +7171,12 @@ describe('a loan without a term', () => {
     return project({ ...plan, liabilities }, makeProfile({ liabilities }))[0].liabilities
   }
 
-  it('adds unpaid interest once per installment period, on simple interest too', () => {
+  it('adds unpaid interest once per installment period', () => {
     // The same loan on a monthly cadence adds 10 % / 12 of what is owed every
     // month, so the unpaid interest earns interest twelve times a year:
-    // 1,000 x (1 + 0.1 / 12)^12 = 1,104.71, on simple interest too.
+    // 1,000 x (1 + 0.1 / 12)^12 = 1,104.71.
     expect(owedAfterAYear({ installment_frequency: 'yearly' })).toBeCloseTo(1100, 2)
     expect(owedAfterAYear({ installment_frequency: 'monthly' })).toBeCloseTo(1104.71, 2)
-    expect(
-      owedAfterAYear({ installment_frequency: 'monthly', interest_type: 'simple' }),
-    ).toBeCloseTo(1104.71, 2)
-  })
-
-  it('adds unpaid interest at its own compounding frequency when compound', () => {
-    expect(
-      owedAfterAYear({
-        installment_frequency: 'monthly',
-        interest_type: 'compound',
-        compounding_frequency: 'yearly',
-      }),
-    ).toBeCloseTo(1100, 2)
-    expect(
-      owedAfterAYear({
-        installment_frequency: 'yearly',
-        interest_type: 'compound',
-        compounding_frequency: 'monthly',
-      }),
-    ).toBeCloseTo(1104.71, 2)
   })
 
   it('stays as entered with no installment and no interest', () => {

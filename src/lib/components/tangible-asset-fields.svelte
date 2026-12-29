@@ -19,9 +19,7 @@
   import type {
     CashFlowEnd,
     CashFlowStart,
-    CompoundingFrequency,
     Frequency,
-    InterestType,
     LiabilityPayOff,
     RemainingTermUnit,
     TangibleAssetStatus,
@@ -49,10 +47,6 @@
     installment_amount: number | undefined
     remaining_term: number | undefined
     remaining_term_unit: RemainingTermUnit
-    // The loan's interest options, when the caller's form has them: the
-    // Installment amount ⇄ Term derivation compounds the way the engine will.
-    interest_type?: InterestType
-    compounding_frequency?: CompoundingFrequency
     // The month the loan of an asset already owned was taken out.
     taken_out_year: number | undefined
     taken_out_month: number | undefined

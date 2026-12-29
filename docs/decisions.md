@@ -10,6 +10,24 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 A loan has a rate and no interest type
+
+**Context.** A liability asked for an interest type, Simple or Compound, and a
+compounding frequency for the latter. A financed asset stored the same options
+with no field to set them. On 391,949 at 4.5% over 350 months they move the
+installment of 2,012.91 to 2,014.80 (daily) or 1,992.10 (yearly).
+
+**Decision.** Both are removed. One period's interest is the yearly rate
+divided by the installments in a year, and a part period is charged its share.
+Stored options are dropped when the data loads. Supersedes "Interest options
+not set are simple interest" (2026-12-10).
+
+**Why.** Loans are kept as simple as they can be. Dividing the yearly rate is
+how a mortgage or a consumer loan is normally worked out, few people know
+their compounding frequency, and it barely changes the figures. What is given
+up is an exact match with a contract that compounds on another schedule; the
+difference is largest on a loan paid yearly.
+
 ## 2026-12-22 A recorded loan keeps its installment
 
 **Context.** On a loan card in Financial data, a new balance or rate kept the

@@ -1,17 +1,13 @@
 import type { SelectFieldItem } from '$lib/components/select-field.svelte'
 import {
-  type CompoundingFrequency,
   type FeeType,
   type Frequency,
-  type InterestType,
   type LiabilityPayOff,
   type RemainingTermUnit,
   type TangibleAssetStatus,
   type ValueOverTime,
-  compoundingFrequencySchema,
   feeTypeSchema,
   frequencySchema,
-  interestTypeSchema,
   liabilityPayOffSchema,
   remainingTermUnitSchema,
   tangibleAssetStatusSchema,
@@ -65,25 +61,6 @@ export function getFeeTypeItems($_: Translator): SelectFieldItem<FeeType>[] {
     fixed: $_('page.plan.feeFixed'),
   } satisfies Record<FeeType, string>
   return feeTypeSchema.options.map((value) => ({ value, label: labels[value] }))
-}
-
-export function getInterestTypeItems($_: Translator): SelectFieldItem<InterestType>[] {
-  const labels = {
-    compound: $_('page.plan.interestCompound'),
-    simple: $_('page.plan.interestSimple'),
-  } satisfies Record<InterestType, string>
-  return interestTypeSchema.options.map((value) => ({ value, label: labels[value] }))
-}
-
-export function getCompoundingFrequencyItems(
-  $_: Translator,
-): SelectFieldItem<CompoundingFrequency>[] {
-  const labels = {
-    daily: $_('page.plan.compoundingDaily'),
-    monthly: $_('page.setup.common.monthly'),
-    yearly: $_('page.setup.common.yearly'),
-  } satisfies Record<CompoundingFrequency, string>
-  return compoundingFrequencySchema.options.map((value) => ({ value, label: labels[value] }))
 }
 
 // The plan dialog frames it as how the asset is paid for rather than what its

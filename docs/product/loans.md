@@ -31,20 +31,19 @@ paid the same way. A rule below holds for both unless it names one.
 
 ## Vocabulary
 
-| Term in this doc | UI label                             | Field                                              | Meaning                                                                   |
-| ---------------- | ------------------------------------ | -------------------------------------------------- | ------------------------------------------------------------------------- |
-| Balance          | Outstanding balance, Principal       | `outstanding_balance`                              | What is owed: on its date in financial data, at its start in a projection |
-| Balance date     | Balance date                         | `balance_date`                                     | The day the balance and the term are from; financial data only            |
-| Rate             | Annual percentage rate               | `annual_rate`                                      | The nominal yearly interest rate, in percent                              |
-| Frequency        | Installment frequency                | `installment_frequency`                            | How often an installment is paid: weekly, monthly or yearly               |
-| Installment      | Installment amount                   | `installment_amount`                               | What is paid each period                                                  |
-| Term             | Remaining term, Term                 | `remaining_term`, `remaining_term_unit`            | How long the loan still runs, in years or months                          |
-| Interest type    | Interest type, Compounding frequency | `interest_type`, `compounding_frequency`           | Simple, or compound at a cadence                                          |
-| Start            | Start                                | `start`, `start_year`, `start_month`, `start_age`  | When a projection takes a liability on                                    |
-| Pay-off          | Pay-off                              | `pay_off`, `pay_off_year`, `pay_off_month`         | When a projection settles a loan in one go                                |
-| Down payment     | Down payment                         | `down_payment`                                     | The cash paid when a projection buys a financed asset                     |
-| The pair         | Installment amount ⇄ Remaining term  | `LoanPairAnchor`                                   | The installment and the term, one calculated from the other               |
-| Existing debt    | "Local override" on its dialog       | id in `base.liabilities` or `base.tangible_assets` | A loan a projection was created with                                      |
+| Term in this doc | UI label                            | Field                                              | Meaning                                                                   |
+| ---------------- | ----------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------- |
+| Balance          | Outstanding balance, Principal      | `outstanding_balance`                              | What is owed: on its date in financial data, at its start in a projection |
+| Balance date     | Balance date                        | `balance_date`                                     | The day the balance and the term are from; financial data only            |
+| Rate             | Annual percentage rate              | `annual_rate`                                      | The nominal yearly interest rate, in percent                              |
+| Frequency        | Installment frequency               | `installment_frequency`                            | How often an installment is paid: weekly, monthly or yearly               |
+| Installment      | Installment amount                  | `installment_amount`                               | What is paid each period                                                  |
+| Term             | Remaining term, Term                | `remaining_term`, `remaining_term_unit`            | How long the loan still runs, in years or months                          |
+| Start            | Start                               | `start`, `start_year`, `start_month`, `start_age`  | When a projection takes a liability on                                    |
+| Pay-off          | Pay-off                             | `pay_off`, `pay_off_year`, `pay_off_month`         | When a projection settles a loan in one go                                |
+| Down payment     | Down payment                        | `down_payment`                                     | The cash paid when a projection buys a financed asset                     |
+| The pair         | Installment amount ⇄ Remaining term | `LoanPairAnchor`                                   | The installment and the term, one calculated from the other               |
+| Existing debt    | "Local override" on its dialog      | id in `base.liabilities` or `base.tangible_assets` | A loan a projection was created with                                      |
 
 The balance is labelled Principal on a liability a projection takes on, and
 Outstanding balance everywhere else. The term is labelled Remaining term on
@@ -71,8 +70,8 @@ and the dialog of a loan a projection takes on.
     installment keeps its term.
   - **A projection's dialog keeps the term**, and so the month the loan ends. A
     new balance or rate changes the installment.
-- Changing the balance, the rate, the frequency, the term's unit or the
-  interest options recalculates the calculated side. A new frequency on a card
+- Changing the balance, the rate, the frequency or the term's unit
+  recalculates the calculated side. A new frequency on a card
   always keeps the term and calculates the installment.
 - A loan nobody edits keeps the figures it has, agreeing or not.
 - The ⇄ between the two fields is a sign, not a control.
@@ -88,19 +87,14 @@ had.
 
 ### Interest
 
-The rate is nominal and yearly. One period's interest is the balance times a
-period rate:
+The rate is nominal and yearly. One period's interest is the balance times the
+yearly rate divided by the installments in a year: 52 for weekly, 12 for
+monthly, 1 for yearly. There is nothing else to choose. A bank that counts
+interest daily, or compounds it on another schedule, differs slightly; the
+installment from the contract can be typed as it is.
 
-- **Simple**: the yearly rate divided by the installments in a year.
-- **Compound** at a cadence (daily, monthly or yearly): the yearly rate
-  compounded at that cadence gives an effective yearly rate, and the period
-  rate is the one that compounds to it over a year of installments.
-- **Not set**: compound when the loan has a compounding frequency, simple when
-  it has none.
-
-A loan that says Compound must say at what cadence. A loan has one rate for
-its whole term; a new rate is a pay-off and a new loan (`projections.md`, "A
-change to a loan is a pay-off and a new loan").
+A loan has one rate for its whole term; a new rate is a pay-off and a new loan
+(`projections.md`, "A change to a loan is a pay-off and a new loan").
 
 ### A loan is paid on its schedule
 
@@ -229,8 +223,8 @@ The land's installment covers little more than its interest, so it does not
 agree with its term. The forms cannot enter it so; it stands for a loan stored
 by an AI client and not edited since.
 
-Interest options are not set. Projections start in January 2027 with inflation
-at 0, and assets have no value rate, so every figure is nominal.
+Projections start in January 2027 with inflation at 0, and assets have no value
+rate, so every figure is nominal.
 
 ### The forms
 
@@ -252,9 +246,8 @@ at 0, and assets have no value rate, so every figure is nominal.
 6. **A newer balance.** The family loan's balance is corrected to 30,100 on its
    card when 76 months are left. The installment stays 400 and 75 months are
    left; the last payment is 500.
-7. **Interest type.** The house loan over 350 months has a calculated
-   installment of 2,012.91 with interest not set, simple, or compound monthly;
-   2,014.80 compound daily; 1,992.10 compound yearly.
+7. **The rate is all there is to interest.** The house loan over 350 months has
+   a calculated installment of 2,012.91: 4.5% a year is 0.375% a month.
 
 ### In a projection
 
