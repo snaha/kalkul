@@ -66,6 +66,7 @@ const FIELD_GROUPS: readonly (readonly string[])[] = [
     'installment_frequency',
     'remaining_term',
     'remaining_term_unit',
+    'repayment_type',
     'installment_amount',
   ],
   timing('start'),

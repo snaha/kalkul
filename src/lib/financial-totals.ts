@@ -2,11 +2,11 @@ import Decimal from 'decimal.js'
 
 import { DECIMAL_0 } from '$lib/@snaha/kalkul-maths'
 import { CATEGORY_COLORS } from '$lib/chart-colors'
-import { annualizedAmount, fiPercentOf } from '$lib/plan-projection'
+import { annualizedAmount, fiPercentOf, nextInstallment } from '$lib/plan-projection'
 import {
   DEFAULT_FI_WITHDRAWAL_RATE,
-  type Frequency,
   type Profile,
+  type ProfileLiability,
   type ProfileTangibleAsset,
 } from '$lib/schemas'
 import { countedCashFlows, hasAnyBalance, snapshotBalances, snapshotNetWorth } from '$lib/snapshots'
@@ -169,25 +169,19 @@ export function getSavingsRate(profile: Profile): SavingsRate | undefined {
 export function getAnnualDebtServiceTotal(profile: Profile): number {
   return (profile.liabilities ?? [])
     .filter((l) => (l.outstanding_balance ?? 0) > 0)
-    .reduce<Decimal>(
-      (sum, l) => sum.plus(annualizedInstallment(l.installment_amount, l.installment_frequency)),
-      DECIMAL_0,
-    )
+    .reduce<Decimal>((sum, l) => sum.plus(annualizedInstallment(l)), DECIMAL_0)
     .plus(getSecuredDebtServiceTotal(profile))
     .toNumber()
 }
 
-const annualizedInstallment = (amount: number | undefined, frequency: Frequency | undefined) =>
-  annualizedAmount(new Decimal(amount ?? 0), frequency ?? 'monthly')
+const annualizedInstallment = (loan: ProfileLiability | ProfileTangibleAsset) =>
+  annualizedAmount(nextInstallment(loan), loan.installment_frequency ?? 'monthly')
 
 /** Annualized installments of the loans behind financed assets still owing. */
 function getSecuredDebtServiceTotal(profile: Profile): Decimal {
   return (profile.tangible_assets ?? [])
     .filter((a) => a.status === 'financed' && (a.outstanding_balance ?? 0) > 0)
-    .reduce<Decimal>(
-      (sum, a) => sum.plus(annualizedInstallment(a.installment_amount, a.installment_frequency)),
-      DECIMAL_0,
-    )
+    .reduce<Decimal>((sum, a) => sum.plus(annualizedInstallment(a)), DECIMAL_0)
 }
 
 /** A year's property tax on one asset. */

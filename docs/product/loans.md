@@ -39,6 +39,7 @@ paid the same way. A rule below holds for both unless it names one.
 | Frequency        | Installment frequency               | `installment_frequency`                            | How often an installment is paid: weekly, monthly or yearly               |
 | Installment      | Installment amount                  | `installment_amount`                               | What is paid each period                                                  |
 | Term             | Remaining term, Term                | `remaining_term`, `remaining_term_unit`            | How long the loan still runs, in years or months                          |
+| Repayment        | Repayment                           | `repayment_type`                                   | How the loan is repaid: in installments, interest only or all at the end  |
 | Start            | Start                               | `start`, `start_year`, `start_month`, `start_age`  | When a projection takes a liability on                                    |
 | Pay-off          | Pay-off                             | `pay_off`, `pay_off_year`, `pay_off_month`         | When a projection settles a loan in one go                                |
 | Down payment     | Down payment                        | `down_payment`                                     | The cash paid when a projection buys a financed asset                     |
@@ -56,9 +57,36 @@ amount first borrowed or the day the loan began.
 
 ## Rules
 
+### A loan is repaid in one of three ways
+
+"Repayment" is chosen in every loan form, for a liability and for the loan of a
+financed asset:
+
+- **Installments** (`amortizing`, the default when nothing is stored): each
+  installment pays the interest and part of the balance.
+- **Interest only** (`interest_only`): each installment pays exactly the
+  period's interest, and the balance does not move.
+- **All at the end** (`accruing`): nothing is paid, and the interest is added to
+  the balance every month. Such a loan has no Installment frequency to choose
+  and is stored as monthly.
+
+On the last two:
+
+- There is no installment to enter. The form shows what an interest-only one
+  comes to; a stored `installment_amount` is not read.
+- The whole balance falls due at the end of the term, at a pay-off or at the
+  sale of the asset, whichever comes first. The form says so under the choice.
+- The term is optional. Without one the loan stays owed until a pay-off or a
+  sale, and is still owed at the end of a projection that has neither.
+- The balance at the end is paid from cash like any installment. When cash
+  cannot cover it, the projection says "Missing funds".
+
+Changing how a loan is repaid keeps its term. Going back to installments
+calculates the installment from the term.
+
 ### A loan's installment and term follow each other
 
-This holds in every form: the financial data cards, an imported loan's dialog
+This holds for a loan repaid in installments, in every form: the financial data cards, an imported loan's dialog
 and the dialog of a loan a projection takes on.
 
 - One of Installment amount and Term is always calculated from the other and
@@ -238,9 +266,10 @@ rate, so every figure is nominal.
    2,130.15.
 3. **A rate the installment cannot cover.** On the card, a rate of 8% then
    leaves the term at 401 months, since 2,013.45 no longer covers the interest.
-4. **An interest-only installment is not kept as one.** 182,000 at 1.75% over
-   51 months, with 265.42 typed as the installment, gets a term of 7,744
-   months: the payment covers the interest and almost nothing else.
+4. **An installment close to the interest is not an interest-only loan.**
+   182,000 at 1.75% over 51 months, with 265.42 typed as the installment, gets
+   a term of 7,744 months: the payment covers the interest and almost nothing
+   else. Picking "Interest only" keeps the 51 months.
 5. **An installment sets the term.** 12,000 at 0% over 2 years, with 1,000 a
    month typed as the installment, is a term of 1 year.
 6. **A newer balance.** The family loan's balance is corrected to 30,100 on its
@@ -259,7 +288,7 @@ rate, so every figure is nominal.
    Liability installments.
 9. **The family loan ends in October 2033.** Without the land, it pays 4,800
    a year, owes 4,000 at the end of 2032 and pays that in the ten months of 2033.
-10. **An interest-only loan ends with its balance.** The land loan pays
+10. **A last payment of almost the whole balance.** The land loan pays
     3,185.04 a year and still owes 181,999.83 at the end of 2030. Its 51st
     month is March 2031, so 2031 pays 182,796.08: two installments and a last
     payment of 182,265.24. Jan's cash, 45,414.24 at the end of 2030, cannot
@@ -310,6 +339,24 @@ rate, so every figure is nominal.
     (2,013.45 + 265.42 + 400) × 12. Income is 96,000 and expenses 60,000, so
     3,853.56 a year is saved, a savings rate of 4.01%.
 
+### Interest only and all at the end
+
+These use loans of their own, in projections from January 2025.
+
+20. **Interest only.** 100,000 at 6% over 3 years pays 500 a month: 6,000 in
+    2025 and in 2026, and 106,000 in 2027, the last installment with the whole
+    balance. Without a term it pays 6,000 every year and still owes 100,000 at
+    the end. Paid off in June 2026 instead, 2026 pays 103,000.
+21. **All at the end.** 10,000 at 12% over 2 years pays nothing in 2025 and owes
+    11,268 at its end. December 2026 pays 12,697. Without a term it owes 20,471
+    at the end of 2030, with nothing paid.
+22. **On the dashboard.** The first loan as of 15 January 2026 still owes
+    100,000 on 20 June, with 2,500 paid from cash. The second owes 10,510, with
+    nothing paid. The first counts 6,000 a year in the savings rate, the second
+    nothing.
+23. **In the runway.** 5,000 in cash against 500 a month of expenses and the
+    first loan without a term lasts 5 months.
+
 ## Open questions
 
 A decision an open pull request makes. It rewrites its rule here when it lands:
@@ -319,9 +366,13 @@ A decision an open pull request makes. It rewrites its rule here when it lands:
 
 Behaviour no decision backs yet:
 
-- **Interest-only loans are wanted later** (#373) and cannot be entered today, as
-  example 4 shows. They get a way of their own, not an installment and a term
-  that disagree. What it looks like is not decided.
+- **A secured loan repaid at the end does not show in FI %.** It has no
+  installments, so it adds nothing to the outflows, and the loan of an asset is
+  not taken off the investable net worth. Its growing balance therefore counts
+  only when it is repaid.
+- **A loan that changes how it is repaid**, such as a building loan that is
+  interest only first, is a pay-off and a new loan. Whether it gets a way of its
+  own is not decided.
 - **A financed asset stored with a term and an installment of 0** is given
   the calculated installment when its form opens. That rewrites a stored
   figure; whether it stays is not decided.
@@ -346,6 +397,8 @@ The questions about a loan's date and about debts in a snapshot are in
   `src/lib/schemas.ts`.
 - `rederiveLoanPair` in `src/lib/loan-pair.ts` calculates one of the pair from
   the other; `openingAnchor` picks the side a card keeps when it opens.
+  `setRepaymentType` and `storedRepayment` there change and store how a loan is
+  repaid; `scheduledInstallment` in `src/lib/plan-projection.ts` is what it pays.
 - Forms: `src/lib/components/liabilities-editor.svelte` and
   `src/lib/components/tangible-assets-editor.svelte` (financial data);
   `src/routes/(app)/plan/[id]/liability-edit-dialog.svelte` and
@@ -366,5 +419,5 @@ The questions about a loan's date and about debts in a snapshot are in
   `src/lib/financial-totals.ts`.
 - The worked examples are tests: 1 to 7 in `src/lib/loan-pair.test.ts`, 8 to
   17 in `src/lib/plan-projection.test.ts`, 18 in
-  `src/lib/current-values.test.ts` and 19 in
-  `src/lib/financial-totals.test.ts`.
+  `src/lib/current-values.test.ts`, 19 in `src/lib/financial-totals.test.ts` and
+  20 to 23 in `src/lib/loan-repayment.test.ts`.

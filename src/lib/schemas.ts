@@ -643,6 +643,12 @@ export const profileInvestmentSchema = z
 
 export const valueOverTimeSchema = z.enum(['appreciate', 'depreciate'])
 
+// How a loan is repaid. Absent means amortizing: each installment pays the
+// interest and part of the balance. An interest-only loan pays each period's
+// interest, an accruing one adds it to the balance; both owe the balance at the
+// end, and neither reads `installment_amount`.
+export const repaymentTypeSchema = z.enum(['amortizing', 'interest_only', 'accruing'])
+
 // When a liability is settled. Absent (or 'at_term') amortizes it for its whole
 // term; 'at_specific_date' pays whatever is left in that month.
 export const liabilityPayOffSchema = z.enum(['at_term', 'at_specific_date'])
@@ -663,6 +669,20 @@ function refineTakenOut(
     code: z.ZodIssueCode.custom,
     path: [year === undefined ? 'taken_out_year' : 'taken_out_month'],
     message: get(_)('validation.required_with_loan_start'),
+  })
+}
+
+/** An accruing loan adds its interest monthly. */
+function refineRepaymentType(
+  ctx: z.RefinementCtx,
+  type: z.infer<typeof repaymentTypeSchema> | undefined,
+  frequency: z.infer<typeof frequencySchema> | undefined,
+): void {
+  if (type !== 'accruing' || frequency === undefined || frequency === 'monthly') return
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: ['installment_frequency'],
+    message: get(_)('validation.accruing_is_monthly'),
   })
 }
 
@@ -704,6 +724,7 @@ export const profileTangibleAssetSchema = z
     down_payment: z.number().optional(),
     installment_frequency: frequencySchema.optional(),
     annual_rate: z.number().optional(),
+    repayment_type: repaymentTypeSchema.optional(),
     installment_amount: z.number().optional(),
     remaining_term: z.number().optional(),
     remaining_term_unit: remainingTermUnitSchema.optional(),
@@ -748,6 +769,7 @@ export const profileTangibleAssetSchema = z
     )
     refineTimingEdge(ctx, 'end', 'sale', obj.sale, obj.sale_year, obj.sale_month, obj.sale_age)
     refineTakenOut(ctx, obj.taken_out_year, obj.taken_out_month)
+    refineRepaymentType(ctx, obj.repayment_type, obj.installment_frequency)
     refinePayOff(ctx, obj.pay_off, obj.pay_off_year, obj.pay_off_month)
     if (obj.status === 'financed') {
       if (obj.outstanding_balance === undefined)
@@ -791,6 +813,7 @@ export const profileLiabilitySchema = z
     balance_date: balanceDateSchema,
     installment_frequency: frequencySchema,
     annual_rate: z.number(),
+    repayment_type: repaymentTypeSchema.optional(),
     installment_amount: z.number(),
     remaining_term: z.number(),
     remaining_term_unit: remainingTermUnitSchema.optional(),
@@ -821,6 +844,7 @@ export const profileLiabilitySchema = z
       obj.start_age,
     )
     refineTakenOut(ctx, obj.taken_out_year, obj.taken_out_month)
+    refineRepaymentType(ctx, obj.repayment_type, obj.installment_frequency)
     refinePayOff(ctx, obj.pay_off, obj.pay_off_year, obj.pay_off_month)
   })
 
@@ -1235,6 +1259,7 @@ export type CashFlowEnd = z.infer<typeof cashFlowEndSchema>
 export type ChangeOverTime = z.infer<typeof changeOverTimeSchema>
 export type TangibleAssetStatus = z.infer<typeof tangibleAssetStatusSchema>
 export type RemainingTermUnit = z.infer<typeof remainingTermUnitSchema>
+export type RepaymentType = z.infer<typeof repaymentTypeSchema>
 export type LiabilityPayOff = z.infer<typeof liabilityPayOffSchema>
 export type PlanStartType = z.infer<typeof planStartTypeSchema>
 export type PlanEndType = z.infer<typeof planEndTypeSchema>

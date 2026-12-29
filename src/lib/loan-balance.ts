@@ -14,6 +14,7 @@ import {
   installmentPeriodRate,
   partPeriodInterest,
   remainingInstallmentPeriods,
+  scheduledInstallment,
 } from '$lib/plan-projection'
 import type {
   Frequency,
@@ -128,8 +129,9 @@ function progress(loan: ProfileLiability, balanceDate: string, to: string): Prog
 
   const count = Math.min(installmentsDue(frequency, from, to), whole)
   for (let n = 1; n <= count && balance.greaterThan(0); n++) {
-    const due = balance.plus(balance.mul(rate))
-    const payment = n === total ? due : Decimal.min(loan.installment_amount, due)
+    const interest = balance.mul(rate)
+    const due = balance.plus(interest)
+    const payment = n === total ? due : Decimal.min(scheduledInstallment(loan, interest), due)
     balance = Decimal.max(due.minus(payment), DECIMAL_0)
     paid = paid.plus(payment)
   }
@@ -199,6 +201,7 @@ const scheduleOf = (loan: LoanItem): string =>
     loan.balance_date,
     loan.installment_frequency,
     loan.annual_rate ?? 0,
+    loan.repayment_type ?? 'amortizing',
     loan.installment_amount ?? 0,
     loan.remaining_term ?? 0,
     loan.remaining_term_unit ?? 'years',

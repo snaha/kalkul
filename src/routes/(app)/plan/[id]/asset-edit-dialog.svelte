@@ -7,7 +7,7 @@
   import { Input } from '$lib/components/ui/input'
   import { Label } from '$lib/components/ui/label'
   import { investmentStartValid, storedInvestmentStart } from '$lib/investment-form'
-  import { rederiveLoanPair } from '$lib/loan-pair'
+  import { rederiveLoanPair, storedRepayment } from '$lib/loan-pair'
   import { isImportedPlanItem, removePlanItem, saveEditedPlanItem } from '$lib/plan-items'
   import { planRangeOf } from '$lib/plan-range'
   import type {
@@ -19,6 +19,7 @@
     ProfileInvestment,
     ProfileTangibleAsset,
     RemainingTermUnit,
+    RepaymentType,
     TangibleAssetStatus,
     ValueOverTime,
   } from '$lib/schemas'
@@ -106,6 +107,7 @@
     outstanding_balance: number | undefined
     installment_frequency: Frequency
     annual_rate: number | undefined
+    repayment_type: RepaymentType
     installment_amount: number | undefined
     remaining_term: number | undefined
     remaining_term_unit: RemainingTermUnit
@@ -169,6 +171,7 @@
       outstanding_balance: undefined,
       installment_frequency: 'monthly',
       annual_rate: undefined,
+      repayment_type: 'amortizing',
       installment_amount: undefined,
       remaining_term: undefined,
       remaining_term_unit: 'years',
@@ -209,6 +212,7 @@
       f.down_payment = seededDownPayment(a, isImported(src))
       f.installment_frequency = a.installment_frequency ?? 'monthly'
       f.annual_rate = a.annual_rate !== undefined && a.annual_rate > 0 ? a.annual_rate : undefined
+      f.repayment_type = a.repayment_type ?? 'amortizing'
       f.installment_amount =
         a.installment_amount !== undefined && a.installment_amount > 0
           ? a.installment_amount
@@ -303,7 +307,9 @@
       down_payment: f.status === 'financed' ? f.down_payment : undefined,
       installment_frequency: f.status === 'financed' ? f.installment_frequency : undefined,
       annual_rate: f.status === 'financed' ? (f.annual_rate ?? 0) : undefined,
-      installment_amount: f.status === 'financed' ? (f.installment_amount ?? 0) : undefined,
+      ...(f.status === 'financed'
+        ? storedRepayment(f)
+        : { repayment_type: undefined, installment_amount: undefined }),
       remaining_term: f.status === 'financed' ? (f.remaining_term ?? 0) : undefined,
       remaining_term_unit: f.status === 'financed' ? f.remaining_term_unit : undefined,
       ...storedPurchase(f, imported),

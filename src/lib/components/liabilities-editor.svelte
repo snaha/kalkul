@@ -8,15 +8,23 @@
   import BalanceDateField from '$lib/components/balance-date-field.svelte'
   import EditableItemCard from '$lib/components/editable-item-card.svelte'
   import EditorItemErrors from '$lib/components/editor-item-errors.svelte'
+  import InterestInstallment from '$lib/components/interest-installment.svelte'
   import LoanStartField from '$lib/components/loan-start-field.svelte'
+  import RepaymentTypeField from '$lib/components/repayment-type-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
   import { Label } from '$lib/components/ui/label'
   import { createListEditor } from '$lib/list-editor.svelte'
   import { enterBalance, keepUntouchedLoans } from '$lib/loan-balance'
-  import { openingAnchor, rederiveLoanPair } from '$lib/loan-pair'
-  import type { Frequency, ProfileLiability, RemainingTermUnit } from '$lib/schemas'
+  import {
+    hasInstallment,
+    openingAnchor,
+    rederiveLoanPair,
+    setRepaymentType,
+    storedRepayment,
+  } from '$lib/loan-pair'
+  import type { Frequency, ProfileLiability, RemainingTermUnit, RepaymentType } from '$lib/schemas'
   import { getFrequencyItems, getRemainingTermUnitItems } from '$lib/select-options'
   import { asLastRecorded, latestSnapshot } from '$lib/snapshots'
   import { appStore } from '$lib/stores/app.svelte'
@@ -29,6 +37,7 @@
     balance_date: string | undefined
     installment_frequency: Frequency
     annual_rate: number | undefined
+    repayment_type: RepaymentType
     installment_amount: number | undefined
     remaining_term: number | undefined
     remaining_term_unit: RemainingTermUnit
@@ -52,6 +61,7 @@
       balance_date: l.balance_date,
       installment_frequency: l.installment_frequency,
       annual_rate: l.annual_rate > 0 ? l.annual_rate : undefined,
+      repayment_type: l.repayment_type ?? 'amortizing',
       installment_amount: l.installment_amount > 0 ? l.installment_amount : undefined,
       remaining_term: l.remaining_term > 0 ? l.remaining_term : undefined,
       remaining_term_unit: l.remaining_term_unit ?? 'years',
@@ -67,6 +77,7 @@
       balance_date: today(),
       installment_frequency: 'monthly',
       annual_rate: undefined,
+      repayment_type: 'amortizing',
       installment_amount: undefined,
       remaining_term: undefined,
       remaining_term_unit: 'years',
@@ -87,7 +98,7 @@
       balance_date: l.balance_date,
       installment_frequency: l.installment_frequency,
       annual_rate: l.annual_rate ?? 0,
-      installment_amount: l.installment_amount ?? 0,
+      ...storedRepayment(l),
       remaining_term: l.remaining_term ?? 0,
       remaining_term_unit: l.remaining_term_unit,
       ...storedLoanStart(l),
@@ -173,24 +184,35 @@
             <BalanceDateField id="balanceDate-{liability.id}" bind:value={liability.balance_date} />
           </div>
 
+          <RepaymentTypeField
+            id="repaymentType-{liability.id}"
+            value={liability.repayment_type}
+            hasTerm={(liability.remaining_term ?? 0) > 0}
+            onValueChange={(v) => {
+              liability.derivedFrom = 'term'
+              setRepaymentType(liability, v)
+            }}
+          />
           <div class="flex items-center gap-2">
-            <div class="flex flex-1 flex-col gap-2">
-              <Label for="installmentFrequency-{liability.id}"
-                >{$_('page.setup.liabilities.installmentFrequency')}</Label
-              >
-              <SelectField
-                id="installmentFrequency-{liability.id}"
-                value={liability.installment_frequency}
-                items={frequencyItems}
-                onValueChange={(v) => {
-                  if (v) {
-                    liability.installment_frequency = v
-                    // Another frequency keeps the end of the loan.
-                    rederiveLoanPair(liability, 'term')
-                  }
-                }}
-              />
-            </div>
+            {#if liability.repayment_type !== 'accruing'}
+              <div class="flex flex-1 flex-col gap-2">
+                <Label for="installmentFrequency-{liability.id}"
+                  >{$_('page.setup.liabilities.installmentFrequency')}</Label
+                >
+                <SelectField
+                  id="installmentFrequency-{liability.id}"
+                  value={liability.installment_frequency}
+                  items={frequencyItems}
+                  onValueChange={(v) => {
+                    if (v) {
+                      liability.installment_frequency = v
+                      // Another frequency keeps the end of the loan.
+                      rederiveLoanPair(liability, 'term')
+                    }
+                  }}
+                />
+              </div>
+            {/if}
             <div class="flex flex-1 flex-col gap-2">
               <Label for="annualRate-{liability.id}"
                 >{$_('page.setup.liabilities.annualRate')}</Label
@@ -209,21 +231,25 @@
           </div>
 
           <div class="flex items-center gap-2">
-            <div class="flex flex-1 flex-col gap-2">
-              <Label for="installmentAmount-{liability.id}"
-                >{$_('page.setup.liabilities.installmentAmount')}</Label
-              >
-              <SuffixedInput
-                id="installmentAmount-{liability.id}"
-                value={liability.installment_amount}
-                suffix={currencyLabel}
-                formatNumber={appStore.formatNumber}
-                onValueChange={(v) => onInstallmentAmountChange(liability, v)}
-              />
-            </div>
-            <span class="inline-flex h-8 items-center text-muted-foreground">
-              <ArrowLeftRight class="size-4" />
-            </span>
+            {#if hasInstallment(liability)}
+              <div class="flex flex-1 flex-col gap-2">
+                <Label for="installmentAmount-{liability.id}"
+                  >{$_('page.setup.liabilities.installmentAmount')}</Label
+                >
+                <SuffixedInput
+                  id="installmentAmount-{liability.id}"
+                  value={liability.installment_amount}
+                  suffix={currencyLabel}
+                  formatNumber={appStore.formatNumber}
+                  onValueChange={(v) => onInstallmentAmountChange(liability, v)}
+                />
+              </div>
+              <span class="inline-flex h-8 items-center text-muted-foreground">
+                <ArrowLeftRight class="size-4" />
+              </span>
+            {:else if liability.repayment_type === 'interest_only'}
+              <InterestInstallment loan={liability} formatCurrency={appStore.formatCurrency} />
+            {/if}
             <div class="flex flex-1 flex-col gap-2">
               <Label for="remainingTerm-{liability.id}"
                 >{$_('page.setup.liabilities.remainingTerm')}</Label

@@ -31,8 +31,9 @@ History and the per-year runway of a projection. All are one calculation.
 - A loan runs on its own schedule: the installment and the interest of each
   period, spread over the months, for its remaining term, with the last month
   settling whatever is left. A loan without a term is paid until nothing is
-  owed. A loan with no installment is never paid and does
-  not drain cash, but it is still owed: a sale of its asset settles the balance
+  owed. An interest-only loan drains its interest and one repaid at the end
+  nothing, until the last month of the term takes the whole balance. A loan
+  repaid in installments with no installment is never paid and does not drain cash, but it is still owed: a sale of its asset settles the balance
   as it stands.
 - Selling a financed asset nets the asset's value less what the loan still
   owes at that point, settles the loan and ends its installments. An asset
@@ -55,7 +56,8 @@ History and the per-year runway of a projection. All are one calculation.
   was covered. Cash already below zero is 0 years against no net surplus, and
   climbs out against one.
 - Money that never runs out, or outlasts 100 years, reads "100+ years". With
-  nothing to pay, which includes a loan with no installment, the card shows a
+  nothing to pay, which includes a loan with no installment and one repaid at the
+  end with no term, the card shows a
   dash; property tax alone is something to pay.
 - The drawdown stops early only when nothing drains, or when the investment
   being drawn grows more in a month, taxed as if the whole month's growth were

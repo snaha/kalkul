@@ -11,6 +11,7 @@ import {
   effectiveInvestmentApy,
   financingToLiability,
   installmentPeriodRate,
+  nextInstallment,
 } from '$lib/plan-projection'
 import type {
   Profile,
@@ -162,20 +163,30 @@ function loanOf(l: ProfileLiability, assetId?: string): Loan | undefined {
   )
   const months =
     l.remaining_term_unit === 'months' ? l.remaining_term : l.remaining_term * MONTHS_PER_YEAR
-  // A loan with no installment is never paid, but it is still owed, so a sale
-  // of its asset settles the balance as it stands.
-  const scheduled = l.installment_amount > 0
+  // An amortizing loan with no installment is never paid, but it is still owed,
+  // so a sale of its asset settles the balance as it stands.
+  const amortizing = (l.repayment_type ?? 'amortizing') === 'amortizing'
+  const scheduled = !amortizing || l.installment_amount > 0
+  const rate = installmentPeriodRate(l)
   return {
     assetId,
     balance: new Decimal(l.outstanding_balance),
-    monthlyRate: DECIMAL_1.plus(installmentPeriodRate(l)).pow(periodsPerMonth).minus(DECIMAL_1),
-    monthlyPayment: new Decimal(l.installment_amount).mul(periodsPerMonth),
+    // Interest paid as it falls due does not compound over the months.
+    monthlyRate:
+      l.repayment_type === 'interest_only'
+        ? rate.mul(periodsPerMonth)
+        : DECIMAL_1.plus(rate).pow(periodsPerMonth).minus(DECIMAL_1),
+    monthlyPayment: nextInstallment(l).mul(periodsPerMonth),
     // Without a usable term the installments run until they cover the balance.
     monthsLeft: !scheduled ? 0 : months > 0 ? months : Infinity,
   }
 }
 
 const owes = (loan: Loan): boolean => loan.balance.greaterThan(0) && loan.monthsLeft > 0
+
+/** Whether the loan takes cash in some month to come. */
+const drains = (loan: Loan): boolean =>
+  owes(loan) && (loan.monthlyPayment.greaterThan(0) || Number.isFinite(loan.monthsLeft))
 
 /** One month of the loan's schedule, on the terms the projection amortizes with; returns what it cost. */
 function payMonth(loan: Loan): Decimal {
@@ -269,7 +280,7 @@ export function runwayYearsOf(inputs: RunwayInputs, settings: RunwaySettings): n
   /** A month's property tax on the assets not sold yet. */
   const monthlyTax = () =>
     taxes.reduce((sum, t) => (soldIds.has(t.assetId) ? sum : sum.plus(t.monthly)), DECIMAL_0)
-  if (monthlyExpenses.isZero() && taxes.length === 0 && !loans.some(owes)) return undefined
+  if (monthlyExpenses.isZero() && taxes.length === 0 && !loans.some(drains)) return undefined
 
   const investmentTax = new Decimal(settings.investment_tax_rate).div(DECIMAL_100)
   const tangibleTax = new Decimal(settings.tangible_asset_tax_rate).div(DECIMAL_100)

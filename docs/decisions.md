@@ -10,6 +10,23 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 A loan is repaid in installments, interest only, or all at the end
+
+**Context.** Every loan was repaid in installments. An interest-only loan had to
+be entered with its interest worked out by hand as the installment, and nothing
+said that the whole balance falls due at the end (#373).
+
+**Decision.** A loan has a repayment type: installments, interest only or all at
+the end. The last two have no installment to enter and an optional term, and owe
+the balance at the end of the term, at a pay-off or at the sale of the asset.
+Interest on a loan repaid at the end is added monthly, with no frequency to
+choose. The form says when the balance falls due.
+
+**Why.** Loans from family, bridging loans and interest-only mortgages work this
+way. Leaving them out for now, and one choice between installments and all at the
+end, were weighed. The monthly interest keeps the compounding setting removed
+the same day from coming back.
+
 ## 2026-12-29 A loan has a rate and no interest type
 
 **Context.** A liability asked for an interest type, Simple or Compound, and a

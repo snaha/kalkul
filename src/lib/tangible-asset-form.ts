@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 
 import { payOffBeforeStart, payOffWithinPlan } from '$lib/liability-form'
+import { hasInstallment, storedRepayment } from '$lib/loan-pair'
 import { type PlanRange, timingWithinPlan } from '$lib/plan-range'
 import {
   type CashFlowEnd,
@@ -9,6 +10,7 @@ import {
   type LiabilityPayOff,
   type ProfileTangibleAsset,
   type RemainingTermUnit,
+  type RepaymentType,
   type TangibleAssetStatus,
   type ValueOverTime,
   timingComplete,
@@ -42,13 +44,15 @@ export function seededDownPayment(
 
 /**
  * Whether the plan dialog may save the asset: it has a value, and a financed
- * one a balance owed and a term or an installment. Without them it would be
- * stored as worth, or owing, 0, or with a loan the engine never repays.
+ * one a balance owed and, on an amortizing loan, a term or an installment.
+ * Without them it would be stored as worth, or owing, 0, or with installments
+ * the engine never pays.
  */
 export function tangibleAssetComplete(asset: {
   value: number | undefined
   status: TangibleAssetStatus
   outstanding_balance: number | undefined
+  repayment_type?: RepaymentType
   installment_amount: number | undefined
   remaining_term: number | undefined
 }): boolean {
@@ -56,7 +60,9 @@ export function tangibleAssetComplete(asset: {
   if (asset.status !== 'financed') return true
   return (
     (asset.outstanding_balance ?? 0) > 0 &&
-    ((asset.installment_amount ?? 0) > 0 || (asset.remaining_term ?? 0) > 0)
+    (!hasInstallment(asset) ||
+      (asset.installment_amount ?? 0) > 0 ||
+      (asset.remaining_term ?? 0) > 0)
   )
 }
 
@@ -170,6 +176,7 @@ export interface TangibleAssetUI {
   balance_date: string | undefined
   installment_frequency: Frequency
   annual_rate: number | undefined
+  repayment_type: RepaymentType
   installment_amount: number | undefined
   remaining_term: number | undefined
   remaining_term_unit: RemainingTermUnit
@@ -207,7 +214,9 @@ export function toStoredTangibleAsset(
     balance_date: a.status === 'financed' ? a.balance_date : undefined,
     installment_frequency: a.status === 'financed' ? a.installment_frequency : undefined,
     annual_rate: a.status === 'financed' ? (a.annual_rate ?? 0) : undefined,
-    installment_amount: a.status === 'financed' ? (a.installment_amount ?? 0) : undefined,
+    ...(a.status === 'financed'
+      ? storedRepayment(a)
+      : { repayment_type: undefined, installment_amount: undefined }),
     remaining_term: a.status === 'financed' ? (a.remaining_term ?? 0) : undefined,
     remaining_term_unit: a.remaining_term_unit,
     ...storedLoanStart({

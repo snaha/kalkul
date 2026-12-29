@@ -23,6 +23,7 @@ const base: TangibleAssetUI = {
   balance_date: undefined,
   installment_frequency: 'monthly',
   annual_rate: undefined,
+  repayment_type: 'amortizing',
   installment_amount: undefined,
   remaining_term: undefined,
   remaining_term_unit: 'years',

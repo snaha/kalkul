@@ -6,6 +6,7 @@
   import { resolve } from '$app/paths'
 
   import ExpensesEditor from '$lib/components/expenses-editor.svelte'
+  import { nextInstallment } from '$lib/plan-projection'
   import routes from '$lib/routes'
   import { getFrequencyShortLabel } from '$lib/select-options'
   import { appStore } from '$lib/stores/app.svelte'
@@ -16,20 +17,20 @@
   // financed assets / liabilities that own them — listed read-only here.
   const installments = $derived([
     ...(appStore.profile.tangible_assets ?? [])
-      .filter((a) => a.status === 'financed' && (a.installment_amount ?? 0) > 0)
+      .filter((a) => a.status === 'financed' && nextInstallment(a).greaterThan(0))
       .map((a) => ({
         id: a.id,
         label: a.name,
-        amount: a.installment_amount ?? 0,
+        amount: nextInstallment(a).toNumber(),
         frequency: a.installment_frequency ?? 'monthly',
         href: routes.FINANCIAL_DATA_TANGIBLE_ASSETS,
       })),
     ...(appStore.profile.liabilities ?? [])
-      .filter((l) => l.installment_amount > 0)
+      .filter((l) => nextInstallment(l).greaterThan(0))
       .map((l) => ({
         id: l.id,
         label: l.name,
-        amount: l.installment_amount,
+        amount: nextInstallment(l).toNumber(),
         frequency: l.installment_frequency,
         href: routes.FINANCIAL_DATA_LIABILITIES,
       })),

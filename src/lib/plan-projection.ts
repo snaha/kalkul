@@ -393,6 +393,42 @@ export function installmentPeriodRate(
     .div(INSTALLMENT_PERIODS_PER_YEAR[loan.installment_frequency])
 }
 
+/**
+ * What one installment of a loan pays before the last one settles the rest: the
+ * period's interest on an interest-only loan, nothing on an accruing one.
+ */
+export function scheduledInstallment(
+  loan: Pick<ProfileLiability, 'repayment_type' | 'installment_amount'>,
+  interest: Decimal,
+): Decimal {
+  if (loan.repayment_type === 'interest_only') return interest
+  if (loan.repayment_type === 'accruing') return DECIMAL_0
+  return new Decimal(loan.installment_amount)
+}
+
+/** The next installment of a liability or of a financed asset's loan. */
+export function nextInstallment(
+  loan: Partial<
+    Pick<
+      ProfileLiability,
+      | 'outstanding_balance'
+      | 'annual_rate'
+      | 'installment_frequency'
+      | 'repayment_type'
+      | 'installment_amount'
+    >
+  >,
+): Decimal {
+  const rate = installmentPeriodRate({
+    annual_rate: loan.annual_rate ?? 0,
+    installment_frequency: loan.installment_frequency ?? 'monthly',
+  })
+  return scheduledInstallment(
+    { repayment_type: loan.repayment_type, installment_amount: loan.installment_amount ?? 0 },
+    rate.mul(loan.outstanding_balance ?? 0),
+  )
+}
+
 /** The raw terms a loan's installment/term derivation needs. */
 export interface LoanTerms {
   outstanding_balance: number
@@ -508,7 +544,6 @@ function simulateLiability(
 ): LiabilitySchedule {
   const periodsPerYear = INSTALLMENT_PERIODS_PER_YEAR[liability.installment_frequency]
   const installmentPeriodInterestRate = installmentPeriodRate(liability)
-  const installmentAmount = new Decimal(liability.installment_amount)
 
   let balance = new Decimal(liability.outstanding_balance)
   // A loan without a term has no scheduled end: it is paid until nothing is
@@ -542,7 +577,9 @@ function simulateLiability(
         const grossDue = balance.plus(interest)
         // The final whole period pays whatever is owed.
         const isLastPeriod = periodsRemaining <= 1 + WHOLE_PERIOD_TOLERANCE
-        const payment = isLastPeriod ? grossDue : Decimal.min(installmentAmount, grossDue)
+        const payment = isLastPeriod
+          ? grossDue
+          : Decimal.min(scheduledInstallment(liability, interest), grossDue)
         balance = Decimal.max(grossDue.minus(payment), DECIMAL_0)
         paid = paid.plus(payment)
         periodsRemaining -= 1
@@ -596,6 +633,7 @@ export function financingToLiability(asset: ProfileTangibleAsset): ProfileLiabil
     outstanding_balance: asset.outstanding_balance,
     installment_frequency: asset.installment_frequency,
     annual_rate: asset.annual_rate,
+    repayment_type: asset.repayment_type,
     installment_amount: asset.installment_amount,
     remaining_term: asset.remaining_term,
     remaining_term_unit: asset.remaining_term_unit,
@@ -2122,7 +2160,7 @@ function runPlanProjection(
         closing.status === 'financed'
           ? sum.plus(
               annualizedAmount(
-                new Decimal(closing.installment_amount ?? 0),
+                nextInstallment(closing),
                 closing.installment_frequency ?? 'monthly',
               ),
             )
