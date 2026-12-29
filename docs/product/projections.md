@@ -268,14 +268,13 @@ installments and the last one settles whatever is left. Without one (stored as
 `remaining_term: 0`), the loan has no scheduled end: each period adds the
 interest and takes the installment off, until nothing is owed, and the last
 installment is only what is left. If the installment does not cover the
-interest, the debt grows for as long as the projection runs. With no
-installment at all nothing is paid and the whole interest is added each
-period; at 0% such a loan stays at the balance entered.
+interest, the debt grows for as long as the projection runs. A loan repaid in
+installments needs an installment when it has no term (`loans.md`, "A loan is
+repaid in one of three ways"). One repaid at the end pays nothing and adds the whole interest
+every month; at 0% it stays at the balance entered.
 
 Interest that is not paid joins what is owed at the end of its installment
-period and earns interest from then on. How fast
-an unpaid loan grows therefore depends on its installment frequency: 1,000 at
-10% owes 1,100 after a year on a yearly cadence and 1,104.71 on a monthly one.
+period and earns interest from then on.
 
 A loan that is never paid down is repaid by giving it an end: a planned
 pay-off date in a plan, which settles what is owed then, interest included, or
@@ -285,9 +284,7 @@ A loan with any term left, however short, is not a loan without one. Carried
 forward to today, it keeps that term until a payment settles it.
 
 The same holds for the loan behind a financed asset, and for the balances
-carried forward to today on the dashboard. The runway is the exception: a loan
-with no installment is not paid there and its balance does not move
-(`runway.md`).
+carried forward to today on the dashboard, and in the runway (`runway.md`).
 
 ### The left sidebar lists what the plan is made of
 
@@ -449,7 +446,7 @@ neither a term nor an installment). For an imported item:
 
 A dialog cannot be saved while a value it needs is missing: an amount for an income, expense or
 transfer, a value for a tangible asset, and a balance owed for a liability or a financed asset. A
-financed asset also needs a term or an installment, since a loan with neither is never repaid; one
+loan repaid in installments also needs an installment or a term (`loans.md`). A financed asset
 added in the plan whose down payment covers the whole price says so beside the down payment. An
 investment may be saved empty, to be fed by transfers, and cash may be 0.
 
@@ -1253,10 +1250,9 @@ rather than papering over it.
     400 a year they end at 1,000, 600, 200 and then nothing: the third
     installment is the 200 that is left. At 10% interest with 60 a year, the
     interest of 100 is more than the installment, and 2026 to 2028 end at 1,040,
-    1,084 and 1,132. At 10% with no installment they end at 1,100, 1,210 and
-    1,331; with a pay-off in January 2028, that month takes 1,331 out of cash
-    and nothing is owed afterwards. The same unpaid loan with its frequency set
-    to monthly owes 1,104.71 at the end of 2025.
+    1,084 and 1,132. With neither an installment nor a term it cannot be saved.
+    Repaid all at the end instead, with no term, it owes 1,104.71 after twelve
+    months at 10%, and grows until a pay-off.
     In financial data, 1,000 at 0% as of 15 January with 250 a month and no
     term owes 500 on 20 March, with 500 paid out of cash, and nothing from 15
     May on.
@@ -1305,11 +1301,6 @@ rather than papering over it.
 
 ## Open questions
 
-- Unpaid interest on a loan joins the balance every installment period, so how
-  fast an unpaid loan grows depends on its installment frequency: 1,000 at 10%
-  owes 1,104.71 after a year on a monthly cadence and 1,100 on a yearly one.
-  Whether the frequency of installments that are never paid should matter at
-  all is not decided.
 - The Figma frame for the right sidebar's Fees and taxes group also has an
   "<asset> sales tax" row, the tax on a tangible asset's sale. A tangible asset
   has no sales tax today: a sale puts its whole value into cash. The row comes

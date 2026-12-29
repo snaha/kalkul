@@ -39,14 +39,15 @@
   } from '$lib/plan-items'
   import { loanRepayment, planLoanLinks } from '$lib/plan-projection'
   import { planRangeOf, planYearOptions } from '$lib/plan-range'
-  import type {
-    CashFlowStart,
-    Frequency,
-    LiabilityPayOff,
-    ProfileLiability,
-    RemainingTermUnit,
-    RepaymentType,
-    RepaysPrincipal,
+  import {
+    type CashFlowStart,
+    type Frequency,
+    type LiabilityPayOff,
+    type ProfileLiability,
+    type RemainingTermUnit,
+    type RepaymentType,
+    type RepaysPrincipal,
+    hasRepaymentTerms,
   } from '$lib/schemas'
   import {
     getFrequencyItems,
@@ -307,7 +308,9 @@
 
   const canSave = $derived(
     // A principal that follows may read nothing owed yet, while the dates are set up.
-    (follows || (form.outstanding_balance ?? 0) > 0) && liabilityTimingValid(range, form, imported),
+    (follows || (form.outstanding_balance ?? 0) > 0) &&
+      hasRepaymentTerms(form) &&
+      liabilityTimingValid(range, form, imported),
   )
 
   function close(): void {

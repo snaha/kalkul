@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js'
 
 import { payOffBeforeStart, payOffWithinPlan } from '$lib/liability-form'
-import { hasInstallment, storedRepayment } from '$lib/loan-pair'
+import { storedRepayment } from '$lib/loan-pair'
 import { type PlanRange, timingWithinPlan } from '$lib/plan-range'
 import {
   type CashFlowEnd,
@@ -13,6 +13,7 @@ import {
   type RepaymentType,
   type TangibleAssetStatus,
   type ValueOverTime,
+  hasRepaymentTerms,
   timingComplete,
 } from '$lib/schemas'
 import { storedLoanStart } from '$lib/utils'
@@ -58,12 +59,7 @@ export function tangibleAssetComplete(asset: {
 }): boolean {
   if ((asset.value ?? 0) <= 0) return false
   if (asset.status !== 'financed') return true
-  return (
-    (asset.outstanding_balance ?? 0) > 0 &&
-    (!hasInstallment(asset) ||
-      (asset.installment_amount ?? 0) > 0 ||
-      (asset.remaining_term ?? 0) > 0)
-  )
+  return (asset.outstanding_balance ?? 0) > 0 && hasRepaymentTerms(asset)
 }
 
 /** When an asset is bought and sold, as the plan's asset dialog holds it. */

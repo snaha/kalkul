@@ -24,6 +24,8 @@ import {
   type ProfileTangibleAsset,
   profileLiabilitySchema,
   profileTangibleAssetSchema,
+  repairStoredData,
+  storedDataSchema,
 } from '$lib/schemas'
 import { tangibleAssetComplete } from '$lib/tangible-asset-form'
 
@@ -303,5 +305,75 @@ describe('the repayment type in the schema', () => {
       profileTangibleAssetSchema.safeParse(financed(yearly)),
     ])
       expect(result.error?.issues.map((i) => i.path)).toEqual([['installment_frequency']])
+  })
+})
+
+describe('the terms a loan repaid in installments needs', () => {
+  const amortizing: ProfileLiability = {
+    ...interestOnly,
+    repayment_type: undefined,
+    installment_amount: 500,
+    remaining_term: 3,
+  }
+  const accepted = (loan: Partial<ProfileLiability>) => [
+    profileLiabilitySchema.safeParse({ ...amortizing, ...loan }).success,
+    profileTangibleAssetSchema.safeParse(financed({ ...amortizing, ...loan })).success,
+  ]
+  const neither = { installment_amount: 0, remaining_term: 0 }
+
+  it('are an installment or a term', () => {
+    expect(accepted({})).toEqual([true, true])
+    expect(accepted({ installment_amount: 0 })).toEqual([true, true])
+    expect(accepted({ remaining_term: 0 })).toEqual([true, true])
+    expect(accepted(neither)).toEqual([false, false])
+  })
+
+  it('are reported on the installment', () => {
+    const { error } = profileLiabilitySchema.safeParse({ ...amortizing, ...neither })
+    expect(error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [['installment_amount'], 'Enter an installment or a term'],
+    ])
+  })
+
+  it('are not asked for on the other types, or once nothing is owed', () => {
+    expect(accepted({ ...neither, repayment_type: 'interest_only' })).toEqual([true, true])
+    expect(accepted({ ...neither, repayment_type: 'accruing' })).toEqual([true, true])
+    expect(accepted({ ...neither, outstanding_balance: 0 })).toEqual([true, true])
+  })
+
+  it('are asked for on a loan whose principal follows what it repays', () => {
+    const repaying = { ...amortizing, outstanding_balance: 0, repays_ids: ['l2'] }
+    expect(profileLiabilitySchema.safeParse(repaying).success).toBe(true)
+    expect(profileLiabilitySchema.safeParse({ ...repaying, ...neither }).success).toBe(false)
+  })
+
+  it('are not asked for on an asset owned in full', () => {
+    const asset = { ...financed({ ...amortizing, ...neither }), status: 'fully_owned' }
+    expect(profileTangibleAssetSchema.safeParse(asset).success).toBe(true)
+  })
+
+  it('missing in stored data make the loan one repaid at the end', () => {
+    const stored = { ...amortizing, ...neither, installment_frequency: 'yearly' as const }
+    const data = () => ({ liabilities: [{ ...stored }], tangible_assets: [financed(stored)] })
+    const profile = profileWith(data())
+    const copy = snapshotFinancialData(profile)
+    const plan = {
+      id: 'plan-1',
+      name: 'Test plan',
+      start_date: '2025-01-01',
+      end_date: '2030-01-01',
+      inflation_rate: 0,
+      ...copy,
+      ...data(),
+      base: { ...copy, ...data() },
+    }
+    const parsed = storedDataSchema.parse(
+      repairStoredData({ lastUpdated: 1, profile, portfolios: [plan] }),
+    )
+    const atTheEnd = { repayment_type: 'accruing', installment_frequency: 'monthly' }
+    for (const owner of [parsed.profile, parsed.portfolios[0], parsed.portfolios[0].base]) {
+      expect(owner.liabilities?.[0]).toMatchObject(atTheEnd)
+      expect(owner.tangible_assets?.[0]).toMatchObject(atTheEnd)
+    }
   })
 })

@@ -10,6 +10,25 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 A loan repaid in installments needs an installment or a term
+
+**Context.** A projection's liability could be saved with neither. It was never
+paid and its interest kept adding up. Only a financed asset's dialog refused it
+(2026-11-19). "All at the end" without a term, added on 2026-12-29, describes that
+loan.
+
+**Decision.** A loan repaid in installments that is still owed needs an
+installment or a term, for liabilities and financed assets, in financial data, in
+a projection and through the MCP tools. A stored loan with neither becomes one
+repaid at the end. This narrows "A loan without a term is paid until nothing is
+owed" (2026-11-19): the term stays optional once there is an installment.
+The runway loses its exception for a loan with no installment: one with a term is
+paid when the term ends, as in a projection.
+
+**Why.** One way to say a loan is not being repaid instead of two. What is given
+up: a loan known only by its balance cannot be saved until one more figure is
+entered.
+
 ## 2026-12-29 Paying a loan off is not in the year's cash flow
 
 **Context.** What a pay-off or a sale settled was listed under Liability

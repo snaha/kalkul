@@ -869,6 +869,7 @@
     "pay_off_before_purchase": "Pay-off is before the purchase",
     "required_when_financed": "Required when asset is financed",
     "required_when_pay_off_at_specific_date": "Required when pay-off is at a specific date",
+    "installment_or_term": "Enter an installment or a term",
     "accruing_is_monthly": "An accruing loan adds its interest monthly",
     "required_with_loan_start": "A loan start needs both a year and a month",
     "required_for_one_time_transfer": "Required for a one-time transfer",

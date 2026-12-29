@@ -64,7 +64,11 @@ amount first borrowed or the day the loan began.
 financed asset:
 
 - **Installments** (`amortizing`, the default when nothing is stored): each
-  installment pays the interest and part of the balance.
+  installment pays the interest and part of the balance. While it is owed, such a
+  loan needs an installment or a term, in financial data and in a projection: one
+  with neither would never be repaid, which is what "All at the end" without a
+  term says. A card in Financial data says "Enter an installment or a term" and
+  is not saved until it has one; a projection's dialog cannot be saved.
 - **Interest only** (`interest_only`): each installment pays exactly the
   period's interest, and the balance does not move.
 - **All at the end** (`accruing`): nothing is paid, and the interest is added to
@@ -423,8 +427,6 @@ Behaviour no decision backs yet:
   figure; whether it stays is not decided.
 - **The same field has two labels.** Principal or Outstanding balance, and
   Term on an imported asset against Remaining term on an imported liability.
-- **A plan's liability can be saved with neither an installment nor a term.**
-  A financed asset cannot.
 - **An AI client's `update_profile` stores a loan's installment and term as
   given**, agreeing or not. Whether it should derive one from the other is not
   decided.

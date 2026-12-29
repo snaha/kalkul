@@ -164,10 +164,6 @@ function loanOf(l: ProfileLiability, assetIds: string[]): Loan | undefined {
   )
   const months =
     l.remaining_term_unit === 'months' ? l.remaining_term : l.remaining_term * MONTHS_PER_YEAR
-  // An amortizing loan with no installment is never paid, but it is still owed,
-  // so a sale of its asset settles the balance as it stands.
-  const amortizing = (l.repayment_type ?? 'amortizing') === 'amortizing'
-  const scheduled = !amortizing || l.installment_amount > 0
   const rate = installmentPeriodRate(l)
   return {
     assetIds,
@@ -179,7 +175,7 @@ function loanOf(l: ProfileLiability, assetIds: string[]): Loan | undefined {
         : DECIMAL_1.plus(rate).pow(periodsPerMonth).minus(DECIMAL_1),
     monthlyPayment: nextInstallment(l).mul(periodsPerMonth),
     // Without a usable term the installments run until they cover the balance.
-    monthsLeft: !scheduled ? 0 : months > 0 ? months : Infinity,
+    monthsLeft: months > 0 ? months : Infinity,
   }
 }
 

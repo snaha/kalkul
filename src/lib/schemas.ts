@@ -215,6 +215,15 @@ function repairZeroMonths(item: unknown): void {
   }
 }
 
+/** A loan stored with neither an installment nor a term is one repaid at the end. */
+function repairRepaymentTerms(loan: unknown): void {
+  if (!isRecord(loan) || loan.installment_amount !== 0 || loan.remaining_term !== 0) return
+  if (loan.repayment_type !== undefined && loan.repayment_type !== 'amortizing') return
+  if (loan.outstanding_balance === 0 && loan.repays_ids === undefined) return
+  loan.repayment_type = 'accruing'
+  loan.installment_frequency = 'monthly'
+}
+
 /**
  * Brings raw parsed JSON up to what the schema and the app now expect, in
  * place, before validation. Run at every ingest point (a localStorage read, a
@@ -222,7 +231,7 @@ function repairZeroMonths(item: unknown): void {
  * make `loadData()` fall back to the empty default profile and overwrite the
  * user's entire dataset on the next persist.
  *
- * Seven repairs today. Data persisted before the same-year month-order rule
+ * Eight repairs today. Data persisted before the same-year month-order rule
  * existed may hold a cash flow whose start month is after its end month, which
  * `storedDataSchema` now rejects; the two months are swapped, so both
  * user-entered values survive and the flow spans the range the user visibly
@@ -233,7 +242,8 @@ function repairZeroMonths(item: unknown): void {
  * the schema required both (#305), is dropped. An entry fee's old payment type
  * becomes a percentage, and a property tax stored as a rate becomes the yearly
  * amount it came to. A start of 'now', which moved with the calendar, starts
- * with the projection. And a plan without a `base` gets its copy of financial
+ * with the projection. A loan with neither an installment nor a term is repaid
+ * at the end. And a plan without a `base` gets its copy of financial
  * data (`materializePlans`).
  */
 export function repairStoredData(data: unknown, today = new Date()): unknown {
@@ -273,6 +283,8 @@ export function repairStoredData(data: unknown, today = new Date()): unknown {
     for (const i of Array.isArray(owner.investments) ? owner.investments : [])
       if (isRecord(i) && ['ongoing', 'upfront', 'forty-sixty'].includes(String(i.entry_fee_type)))
         i.entry_fee_type = 'percentage'
+    for (const loans of [owner.liabilities, owner.tangible_assets])
+      if (Array.isArray(loans)) loans.forEach(repairRepaymentTerms)
     // Property tax was a percentage of the asset's value before it became a
     // yearly amount: keep what that rate came to.
     if (!Array.isArray(owner.tangible_assets)) continue
@@ -686,6 +698,31 @@ function refineRepaymentType(
   })
 }
 
+/**
+ * Whether a loan says how it is paid down: one repaid in installments needs an
+ * installment or a term, the other types neither.
+ */
+export function hasRepaymentTerms(loan: {
+  repayment_type?: z.infer<typeof repaymentTypeSchema>
+  installment_amount?: number
+  remaining_term?: number
+}): boolean {
+  if (loan.repayment_type === 'interest_only' || loan.repayment_type === 'accruing') return true
+  return (loan.installment_amount ?? 0) > 0 || (loan.remaining_term ?? 0) > 0
+}
+
+function refineRepaymentTerms(
+  ctx: z.RefinementCtx,
+  loan: Parameters<typeof hasRepaymentTerms>[0],
+): void {
+  if (hasRepaymentTerms(loan)) return
+  ctx.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: ['installment_amount'],
+    message: get(_)('validation.installment_or_term'),
+  })
+}
+
 /** A pay-off at a specific date names its year and its month. */
 function refinePayOff(
   ctx: z.RefinementCtx,
@@ -802,6 +839,12 @@ export const profileTangibleAssetSchema = z
           path: ['remaining_term'],
           message: get(_)('validation.required_when_financed'),
         })
+      if (
+        (obj.outstanding_balance ?? 0) > 0 &&
+        obj.installment_amount !== undefined &&
+        obj.remaining_term !== undefined
+      )
+        refineRepaymentTerms(ctx, obj)
     }
   })
 
@@ -865,6 +908,9 @@ export const profileLiabilitySchema = z
     refineTakenOut(ctx, obj.taken_out_year, obj.taken_out_month)
     refineRepaymentType(ctx, obj.repayment_type, obj.installment_frequency)
     refinePayOff(ctx, obj.pay_off, obj.pay_off_year, obj.pay_off_month)
+    // The balance of a loan that repays others may not be read.
+    if (obj.outstanding_balance > 0 || (obj.repays_ids ?? []).length > 0)
+      refineRepaymentTerms(ctx, obj)
   })
 
 // --- Snapshots ---

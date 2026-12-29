@@ -53,17 +53,34 @@ describe('getRunwayYears', () => {
     expect(getRunwayYears({ ...BASE, cash_amount: 100 })).toBeUndefined()
     expect(getRunwayYears({ ...BASE, cash_amount: 100, expenses: [expense(0)] })).toBeUndefined()
     expect(getRunwayYears({ ...BASE, expenses: [expense(1_000)] })).toBe(0)
-    // A loan with no installment is nothing to pay either.
+    // A loan repaid at the end with no term is nothing to pay either.
     const unpaid: ProfileLiability = {
       id: 'l',
       name: 'Loan',
       outstanding_balance: 5_000,
       installment_frequency: 'monthly',
       annual_rate: 0,
+      repayment_type: 'accruing',
       installment_amount: 0,
       remaining_term: 0,
     }
     expect(getRunwayYears({ ...BASE, cash_amount: 100, liabilities: [unpaid] })).toBeUndefined()
+  })
+
+  test('pays a loan with a term and no installment when the term ends', () => {
+    const loan: ProfileLiability = {
+      id: 'l',
+      name: 'Loan',
+      outstanding_balance: 5_000,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 0,
+      remaining_term: 3,
+      remaining_term_unit: 'months',
+    }
+    // 6,000 left after two months, against 6,000 in the third.
+    const profile = { ...BASE, cash_amount: 8_000, liabilities: [loan] }
+    expect(getRunwayYears({ ...profile, expenses: [expense(1_000)] })).toBeCloseTo(3 / 12, 6)
   })
 
   test('credits the covered share of the month it runs out in', () => {
@@ -332,7 +349,7 @@ describe('getRunwayYears', () => {
     expect(getRunwayYears(profile, FLAT)).toBeCloseTo(5, 6)
   })
 
-  test('a loan with no installment is never paid but still settled by a sale', () => {
+  test('a loan repaid at the end with no term is settled by a sale', () => {
     const profile: Profile = {
       ...BASE,
       tangible_assets: [
@@ -343,7 +360,8 @@ describe('getRunwayYears', () => {
           status: 'financed',
           outstanding_balance: 90_000,
           installment_frequency: 'monthly',
-          annual_rate: 5,
+          annual_rate: 0,
+          repayment_type: 'accruing',
           installment_amount: 0,
           remaining_term: 0,
         },
