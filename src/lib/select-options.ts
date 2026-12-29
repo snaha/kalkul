@@ -5,6 +5,7 @@ import {
   type LiabilityPayOff,
   type RemainingTermUnit,
   type RepaymentType,
+  type RepaysPrincipal,
   type TangibleAssetStatus,
   type ValueOverTime,
   feeTypeSchema,
@@ -12,6 +13,7 @@ import {
   liabilityPayOffSchema,
   remainingTermUnitSchema,
   repaymentTypeSchema,
+  repaysPrincipalSchema,
   tangibleAssetStatusSchema,
   valueOverTimeSchema,
 } from '$lib/schemas'
@@ -56,6 +58,14 @@ export function getRepaymentTypeItems($_: Translator): SelectFieldItem<Repayment
     accruing: $_('page.plan.repaymentAccruing'),
   } satisfies Record<RepaymentType, string>
   return repaymentTypeSchema.options.map((value) => ({ value, label: labels[value] }))
+}
+
+export function getRepaysPrincipalItems($_: Translator): SelectFieldItem<RepaysPrincipal>[] {
+  const labels = {
+    what_is_owed: $_('page.plan.repaysPrincipalOwed'),
+    specific_amount: $_('page.plan.repaysPrincipalSpecific'),
+  } satisfies Record<RepaysPrincipal, string>
+  return repaysPrincipalSchema.options.map((value) => ({ value, label: labels[value] }))
 }
 
 /** "m" for monthly, "3m" for every 3 months: the unit after "EUR/". */

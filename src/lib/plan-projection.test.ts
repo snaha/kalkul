@@ -4,7 +4,9 @@ import { getFiPercent } from './financial-totals'
 import { snapshotFinancialData } from './plan-base'
 import {
   installmentAmountForLoan,
+  loanRepayment,
   openingHoldingIds,
+  planLoanLinks,
   projectPlan,
   summarizeCashFlow,
   termYearsForLoan,
@@ -7233,5 +7235,454 @@ describe('a loan without a term', () => {
     )
     expect(result.map((r) => r.totalInstallments)).toEqual([0, 0, 1270.5, 0, 0, 0])
     expect(result.map((r) => r.liabilities)).toEqual([1000, 1100, 0, 0, 0, 0])
+  })
+})
+
+describe('a loan that repays another', () => {
+  // docs/product/projections.md, "A loan may repay another loan". The mortgage
+  // of examples 36 and 37: 50,000 owed at 0%, repaid at 500 a month.
+  const house: ProfileTangibleAsset = {
+    id: 'house',
+    name: 'House',
+    value: 100_000,
+    status: 'financed',
+    outstanding_balance: 50_000,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 500,
+    remaining_term: 100,
+    remaining_term_unit: 'months',
+  }
+  const plan = makePlan({ start_date: '2025-01-01', end_date: '2028-01-01' })
+  // Its principal follows what the house owes; the installment is kept.
+  const newLoan: ProfileLiability = {
+    id: 'new',
+    name: 'New mortgage',
+    outstanding_balance: 0,
+    installment_frequency: 'monthly',
+    annual_rate: 0,
+    installment_amount: 400,
+    remaining_term: 0,
+    start: 'at_specific_date',
+    start_year: 2026,
+    start_month: 1,
+    repays_id: 'house',
+    repays_keeps: 'installment',
+  }
+  const salary: Income = {
+    id: 'pay',
+    name: 'Salary',
+    amount: 500,
+    schedule: 'recurring',
+    frequency: 'monthly',
+    start: 'immediately',
+    end: 'never',
+    change_over_time: 'none',
+  }
+  const profile = makeProfile({ cash_amount: 400, tangible_assets: [house], incomes: [salary] })
+  const run = (edits: PlanEdits, from: Profile = profile) =>
+    projectPlan(planFrom(from, { ...plan, ...edits }), from)
+  const debt = (r: ReturnType<typeof run>) => r.years.map((y) => Math.round(y.liabilities))
+  const cash = (r: ReturnType<typeof run>) => r.years.map((y) => Math.round(y.cash))
+  const installments = (r: ReturnType<typeof run>, year: number) =>
+    Object.fromEntries(
+      r.years
+        .find((y) => y.year === year)!
+        .installmentsByItem.map((i) => [i.name, Math.round(i.value)]),
+    )
+
+  it('pays the old loan off in its start month and borrows what is owed then', () => {
+    // January 2026: 43,500 is owed after thirteen installments. No pay-off is
+    // stored on the house and no principal on the new loan.
+    const r = run({ liabilities: [newLoan] })
+    expect(r.error).toBeUndefined()
+    expect(cash(r)).toEqual([400, 1100, 2300, 3500])
+    expect(debt(r)).toEqual([44_000, 38_700, 33_900, 29_100])
+    expect(r.years[1].liabilitiesByItem.map((i) => [i.name, Math.round(i.value)])).toEqual([
+      ['New mortgage', 38_700],
+      ['House', 0],
+    ])
+  })
+
+  it('repays in the month it starts, not in January of that year', () => {
+    // Seventeen installments by May 2026 leave 41,500; eight of 400 follow.
+    const r = run({ liabilities: [{ ...newLoan, start_month: 5 }] })
+    expect(r.error).toBeUndefined()
+    expect(debt(r)[1]).toBe(38_300)
+  })
+
+  it('borrows the interest since the last anniversary of a yearly loan', () => {
+    // Worked example 40: taken out in September 2021, 1,040 is owed in January 2025.
+    const family: ProfileLiability = {
+      id: 'family',
+      name: 'Family loan',
+      outstanding_balance: 1_000,
+      installment_frequency: 'yearly',
+      annual_rate: 12,
+      installment_amount: 120,
+      remaining_term: 20,
+      taken_out_year: 2021,
+      taken_out_month: 9,
+    }
+    const from = makeProfile({ cash_amount: 400, liabilities: [family], incomes: [salary] })
+    const repaying = { ...newLoan, start_year: 2025, repays_id: 'family' }
+    const edited = planFrom(from, { ...plan, liabilities: [family, repaying] })
+    expect(loanRepayment(repaying, edited, from)).toMatchObject({ owed: 1_040, principal: 1_040 })
+  })
+
+  it('lists only what cash paid under installments', () => {
+    const r = run({ liabilities: [newLoan] })
+    expect(installments(r, 2026)).toEqual({ 'New mortgage': 4800, House: 500 })
+    expect(Math.round(r.years[1].totalInstallments)).toBe(5300)
+  })
+
+  it('follows the month it starts in', () => {
+    // January 2027: 25 installments leave 37,500.
+    const r = run({ liabilities: [{ ...newLoan, start_year: 2027 }] })
+    expect(debt(r)).toEqual([44_000, 38_000, 32_700, 27_900])
+  })
+
+  it('follows an edit of the old loan', () => {
+    const r = run({
+      tangible_assets: [{ ...house, outstanding_balance: 60_000 }],
+      liabilities: [newLoan],
+    })
+    expect(r.error).toBeUndefined()
+    expect(debt(r)).toEqual([54_000, 48_700, 43_900, 39_100])
+    expect(cash(r)).toEqual([400, 1100, 2300, 3500])
+  })
+
+  it('keeps the term and lets the installment follow', () => {
+    // 43,500 over 10 years at 0% is 362.50 a month.
+    const r = run({
+      liabilities: [{ ...newLoan, repays_keeps: 'term', remaining_term: 10 }],
+    })
+    expect(debt(r)).toEqual([44_000, 39_150, 34_800, 30_450])
+    expect(installments(r, 2027)).toEqual({ 'New mortgage': 4350 })
+  })
+
+  it('borrows a specific amount: less is an extra repayment from cash', () => {
+    const smaller: ProfileLiability = {
+      ...newLoan,
+      repays_principal: 'specific_amount',
+      outstanding_balance: 33_500,
+      remaining_term: 20,
+    }
+    const r = run({ liabilities: [smaller] }, { ...profile, cash_amount: 10_400 })
+    expect(r.error).toBeUndefined()
+    expect(cash(r)).toEqual([10_400, 1100, 2300, 3500])
+    expect(debt(r)[1]).toBe(28_700)
+    // The 10,000 cash paid is listed; the 33,500 the new loan covered is not.
+    expect(installments(r, 2026)).toEqual({ 'New mortgage': 4800, House: 10_500 })
+
+    const short = run({ liabilities: [smaller] })
+    expect(short.error).toEqual({
+      year: 2026,
+      month: 1,
+      sourceId: 'cash',
+      item: { id: 'tangible-asset-financing-house', name: 'House', assetId: 'house' },
+    })
+  })
+
+  it('borrows a specific amount: more is left in cash', () => {
+    const larger: ProfileLiability = {
+      ...newLoan,
+      repays_principal: 'specific_amount',
+      outstanding_balance: 50_000,
+      remaining_term: 125,
+      remaining_term_unit: 'months',
+    }
+    const r = run({ liabilities: [larger] })
+    expect(cash(r)).toEqual([400, 7600, 8800, 10_000])
+    expect(debt(r)[1]).toBe(45_200)
+    expect(installments(r, 2026)).toEqual({ 'New mortgage': 4800, House: 500 })
+  })
+
+  it('is not taken out when nothing is owed', () => {
+    // Sold in December 2025: the sale settles the loan.
+    const sold: ProfileTangibleAsset = {
+      ...house,
+      sale: 'at_specific_date',
+      sale_year: 2025,
+      sale_month: 12,
+    }
+    const r = run({ tangible_assets: [sold], liabilities: [newLoan] })
+    expect(r.error).toBeUndefined()
+    expect(debt(r)).toEqual([0, 0, 0, 0])
+    // 400 + 100,000 - 44,000, then 500 a month.
+    expect(cash(r)).toEqual([56_400, 62_400, 68_400, 74_400])
+
+    // A loan the plan does not have, and one with a typed amount, alike.
+    const lost = run({
+      liabilities: [
+        {
+          ...newLoan,
+          repays_id: 'gone',
+          repays_principal: 'specific_amount',
+          outstanding_balance: 9000,
+          remaining_term: 20,
+        },
+      ],
+    })
+    expect(debt(lost)).toEqual([44_000, 38_000, 32_000, 26_000])
+    expect(cash(lost)).toEqual([400, 400, 400, 400])
+  })
+
+  it('stays secured by the asset: off the investable net worth, in the FI outflows', () => {
+    const rich = makeProfile({
+      cash_amount: 5000,
+      tangible_assets: [house],
+      investments: [{ id: 'etf', name: 'ETF', balance: 300_000, apy: 0 }],
+      incomes: [{ ...salary, amount: 2000 }],
+      expenses: [{ ...salary, id: 'living', name: 'Living', amount: 1000 }],
+    })
+    const r = run({ liabilities: [newLoan] }, rich)
+    // Cash and the ETF, with the new mortgage left out as the old one was;
+    // its installments are outflows as the old one's were: 12,000 + 4,800.
+    expect(Math.round(r.years[1].cash)).toBe(17_700)
+    expect(Math.round(r.years[1].investableNetWorth)).toBe(317_700)
+    expect(r.years[1].fiPercent).toBeCloseTo((317_700 * 4) / 16_800, 6)
+    // The year before, on the old mortgage of 500 a month: 311,000 over 18,000.
+    expect(r.years[0].fiPercent).toBeCloseTo((311_000 * 4) / 18_000, 6)
+  })
+
+  it('is settled by the sale of the asset its loan was behind', () => {
+    const sold: ProfileTangibleAsset = {
+      ...house,
+      sale: 'at_specific_date',
+      sale_year: 2027,
+      sale_month: 12,
+    }
+    const r = run({ tangible_assets: [sold], liabilities: [newLoan] })
+    expect(r.error).toBeUndefined()
+    // December 2027 pays its 400 and the 33,900 left from the 100,000, and
+    // nothing is paid after it.
+    expect(debt(r)).toEqual([44_000, 38_700, 0, 0])
+    expect(cash(r)).toEqual([400, 1100, 68_400, 74_400])
+  })
+
+  it('chains: a loan repays the loan that repaid the mortgage', () => {
+    // January 2027: the new mortgage owes 43,500 less thirteen times 400.
+    const third: ProfileLiability = {
+      ...newLoan,
+      id: 'third',
+      name: 'Third',
+      start_year: 2027,
+      installment_amount: 300,
+      repays_id: 'new',
+    }
+    const r = run({ liabilities: [newLoan, third] })
+    expect(r.error).toBeUndefined()
+    expect(debt(r)).toEqual([44_000, 38_700, 34_700, 31_100])
+    expect(installments(r, 2027)).toEqual({ 'New mortgage': 400, Third: 3600 })
+    // Listed the other way round, it resolves the same.
+    expect(debt(run({ liabilities: [third, newLoan] }))).toEqual([44_000, 38_700, 34_700, 31_100])
+  })
+
+  it('refinances an interest-only loan in the month its balance falls due', () => {
+    // The thirteenth installment, 250, is in January 2026, with the 50,000.
+    const due: ProfileTangibleAsset = {
+      ...house,
+      annual_rate: 6,
+      repayment_type: 'interest_only',
+      installment_amount: 0,
+      remaining_term: 13,
+    }
+    const r = run({ tangible_assets: [due], liabilities: [newLoan] })
+    expect(r.error).toBeUndefined()
+    expect(installments(r, 2026)).toEqual({ 'New mortgage': 4800, House: 250 })
+    expect(cash(r).slice(0, 2)).toEqual([3400, 4350])
+    expect(debt(r).slice(0, 2)).toEqual([50_000, 45_200])
+  })
+
+  it('repays an accruing loan with the interest added to it', () => {
+    // 10,000 x 1.01^13 = 11,380.93 in January 2026.
+    const bridge: ProfileLiability = {
+      ...newLoan,
+      id: 'bridge',
+      name: 'Bridge',
+      outstanding_balance: 10_000,
+      annual_rate: 12,
+      repayment_type: 'accruing',
+      installment_amount: 0,
+      start: 'immediately',
+      start_year: undefined,
+      start_month: undefined,
+      repays_id: undefined,
+      repays_keeps: undefined,
+    }
+    const from = makeProfile({ cash_amount: 400, liabilities: [bridge], incomes: [salary] })
+    const repaying = { ...newLoan, repays_id: 'bridge' }
+    const edited = planFrom(from, { ...plan, liabilities: [bridge, repaying] })
+    expect(loanRepayment(repaying, edited, from)).toMatchObject({ owed: 11_380.93 })
+  })
+
+  it('may be interest only itself, and is still secured', () => {
+    const rich = makeProfile({
+      cash_amount: 5000,
+      tangible_assets: [house],
+      incomes: [{ ...salary, amount: 2000 }],
+      expenses: [{ ...salary, id: 'living', name: 'Living', amount: 1000 }],
+    })
+    const interestOnly: ProfileLiability = {
+      ...newLoan,
+      annual_rate: 6,
+      repayment_type: 'interest_only',
+      installment_amount: 0,
+      repays_keeps: undefined,
+    }
+    const r = run({ liabilities: [interestOnly] }, rich)
+    // 43,500 at 6% is 217.50 a month.
+    expect(debt(r)).toEqual([44_000, 43_500, 43_500, 43_500])
+    expect(installments(r, 2027)).toEqual({ 'New mortgage': 2610 })
+    // 5,000 + 6,000 in 2025, then 12,000 less the 500 and the 2,610.
+    expect(Math.round(r.years[1].investableNetWorth)).toBe(19_890)
+    expect(r.years[1].fiPercent).toBeCloseTo((19_890 * 4) / (12_000 + 2610), 6)
+  })
+
+  it('is read on a loan the plan takes on only', () => {
+    const existing: ProfileLiability = {
+      id: 'old',
+      name: 'Old debt',
+      outstanding_balance: 1200,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 100,
+      remaining_term: 1,
+      repays_id: 'house',
+    }
+    const from = makeProfile({
+      cash_amount: 100_000,
+      tangible_assets: [house],
+      liabilities: [existing],
+    })
+    const r = run({}, from)
+    expect(debt(r)).toEqual([44_000, 38_000, 32_000, 26_000])
+  })
+
+  it('lets the first loan listed repay a loan two name, and takes neither of a circle', () => {
+    const second: ProfileLiability = { ...newLoan, id: 'second', name: 'Second' }
+    const twice = run({ liabilities: [newLoan, second] })
+    expect(twice.years[1].liabilitiesByItem.map((i) => Math.round(i.value))).toEqual([38_700, 0, 0])
+
+    const a: ProfileLiability = { ...newLoan, id: 'a', repays_id: 'b' }
+    const b: ProfileLiability = { ...newLoan, id: 'b', start_year: 2027, repays_id: 'a' }
+    const circle = run({ liabilities: [a, b] })
+    expect(debt(circle)).toEqual([44_000, 38_000, 32_000, 26_000])
+    expect(cash(circle)).toEqual([400, 400, 400, 400])
+  })
+
+  it('is not taken out for a purchase the plan could not afford', () => {
+    // A flat the plan buys in June 2025 with 50,000 down, and has no cash for.
+    const flat: ProfileTangibleAsset = {
+      ...house,
+      id: 'flat',
+      name: 'Flat',
+      down_payment: 50_000,
+      purchase: 'at_specific_date',
+      purchase_year: 2025,
+      purchase_month: 6,
+    }
+    const empty = makeProfile({ incomes: [salary] })
+    const years = project(
+      { ...plan, tangible_assets: [flat], liabilities: [{ ...newLoan, repays_id: 'flat' }] },
+      empty,
+    )
+    expect(years.map((y) => Math.round(y.liabilities))).toEqual([0, 0, 0, 0])
+    expect(years.map((y) => Math.round(y.cash))).toEqual([6000, 12_000, 18_000, 24_000])
+  })
+})
+
+describe('what a loan that repays another borrows, for its dialog', () => {
+  const house: ProfileTangibleAsset = {
+    id: 'house',
+    name: 'House',
+    value: 100_000,
+    status: 'financed',
+    outstanding_balance: 50_000,
+    installment_frequency: 'monthly',
+    annual_rate: 5,
+    installment_amount: 500,
+    remaining_term: 130,
+    remaining_term_unit: 'months',
+  }
+  const profile = makeProfile({ cash_amount: 1000, tangible_assets: [house] })
+  const plan = planFrom(profile, makePlan({ start_date: '2025-01-01', end_date: '2030-01-01' }))
+  const fixation: ProfileLiability = {
+    id: 'fix2',
+    name: 'Fixation 2',
+    outstanding_balance: 0,
+    installment_frequency: 'monthly',
+    annual_rate: 4,
+    installment_amount: 0,
+    remaining_term: 20,
+    start: 'at_specific_date',
+    start_year: 2026,
+    start_month: 1,
+    repays_id: 'house',
+  }
+
+  it('gives what is owed, the month and the terms that follow', () => {
+    const preview = loanRepayment(fixation, plan, profile)
+    expect(preview).toEqual({
+      year: 2026,
+      month: 1,
+      owed: 46_112.08,
+      principal: 46_112.08,
+      installment_amount: 279.43,
+      remaining_term: 20,
+      remaining_term_unit: 'years',
+    })
+    // The installment kept, the term follows.
+    expect(
+      loanRepayment(
+        { ...fixation, repays_keeps: 'installment', installment_amount: 500 },
+        plan,
+        profile,
+      ),
+    ).toMatchObject({ principal: 46_112.08, installment_amount: 500, remaining_term: 9.2 })
+  })
+
+  it('follows down a chain of fixations', () => {
+    // Fixation 3 repays fixation 2 in January 2029, after its 37th installment.
+    const third: ProfileLiability = {
+      ...fixation,
+      id: 'fix3',
+      name: 'Fixation 3',
+      start_year: 2029,
+      repays_id: 'fix2',
+    }
+    const chained = (second: ProfileLiability) =>
+      loanRepayment(third, { ...plan, liabilities: [second] }, profile)
+    expect(chained(fixation)).toMatchObject({ year: 2029, month: 1, owed: 41_170.05 })
+    // At 6% fixation 2 pays 330.36 a month, and owes more by then.
+    expect(chained({ ...fixation, annual_rate: 6 })).toMatchObject({ owed: 42_066.92 })
+  })
+
+  it('is undefined for a loan that repays nothing', () => {
+    expect(loanRepayment({ ...fixation, repays_id: undefined }, plan, profile)).toBeUndefined()
+  })
+
+  it('reads zero owed when the loan would not be taken out', () => {
+    expect(loanRepayment({ ...fixation, repays_id: 'gone' }, plan, profile)).toMatchObject({
+      owed: 0,
+      principal: 0,
+    })
+  })
+
+  it('names the loan each loan is repaid by, and the terms a loan runs on', () => {
+    const links = planLoanLinks({ ...plan, liabilities: [fixation] }, profile)
+    expect(links.repaidBy.get('house')).toEqual({
+      id: 'fix2',
+      name: 'Fixation 2',
+      year: 2026,
+      month: 1,
+    })
+    expect(links.repaidBy.get('fix2')).toBeUndefined()
+    expect(links.terms.get('fix2')).toMatchObject({
+      outstanding_balance: 46_112.08,
+      installment_amount: 279.43,
+      remaining_term: 20,
+    })
   })
 })

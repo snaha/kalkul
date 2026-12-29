@@ -10,6 +10,31 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 A loan may repay another loan
+
+**Context.** A refinancing was a pay-off and a new loan with no workflow ("A
+change to a loan is a pay-off and a new loan"): the user typed as the new
+principal what the old loan would still owe. Nothing showed that figure, and
+once typed it did not follow an edit of the old loan. A refixed mortgage also
+became a standalone loan: no sale settled it, its balance came off the
+investable net worth and its installments left the FI outflows.
+
+**Decision.** A liability a projection takes on may name one loan it repays.
+That loan is paid off in its start month, and it borrows what is owed then, or
+an amount typed in its place: less is an extra repayment from cash, more stays
+in cash. It stays secured by the asset the old loan was behind, and may be
+repaid in turn. What it covers of the pay-off is not listed as an installment.
+One that finds nothing owed is not taken out. Deleting a repaid loan asks
+whether the loan that repays it goes too or stays as an ordinary loan. This
+replaces "no workflow"; a loan still has no dated changes, and a fee for
+refinancing stays undecided.
+
+**Why.** A projection is for asking what happens if the next fixation is 6% and
+not 4%, and an amount typed once is wrong after every such edit, with no error.
+Showing what will be owed and leaving the rest manual was weighed: it is less to
+build, but the amount still goes stale and the new loan is not the house's.
+Repaying several loans with one was left out to keep loans simple.
+
 ## 2026-12-29 A loan is repaid in installments, interest only, or all at the end
 
 **Context.** Every loan was repaid in installments. An interest-only loan had to
