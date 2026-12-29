@@ -13,7 +13,7 @@ import type { PortfolioStore } from '$lib/stores/portfolio.svelte'
 
 import {
   isImportedPlanItem,
-  loansRepaying,
+  loanRepaying,
   removePlanItem,
   saveEditedPlanItem,
   upsertPlanItem,
@@ -298,7 +298,7 @@ describe('removing a loan another loan repays', () => {
     start: 'at_specific_date',
     start_year: 2026,
     start_month: 1,
-    repays_id: 'house',
+    repays_ids: ['house'],
     repays_keeps: 'installment',
   }
   const third: ProfileLiability = {
@@ -306,16 +306,16 @@ describe('removing a loan another loan repays', () => {
     id: 'third',
     name: 'Third',
     start_year: 2027,
-    repays_id: 'second',
+    repays_ids: ['second'],
   }
   const profile: Profile = { name: 'Test', email: 'test@example.com' }
   const data = { ...emptyPlanData(), tangible_assets: [house] }
   const planned = () =>
     makePlan({ ...data, liabilities: [second, third], base: data, end_date: '2030-01-01' })
 
-  it('lists the loans that name it', () => {
-    expect(loansRepaying(planned(), 'house')).toEqual([second])
-    expect(loansRepaying(planned(), 'third')).toEqual([])
+  it('finds the loan that names it', () => {
+    expect(loanRepaying(planned(), 'house')).toEqual(second)
+    expect(loanRepaying(planned(), 'third')).toBeUndefined()
   })
 
   it('removes them too, down the chain', () => {
@@ -353,6 +353,18 @@ describe('removing a loan another loan repays', () => {
     expect(plan.liabilities).toEqual([
       expect.objectContaining({ id: 'third', secured_by: ['house'] }),
     ])
+  })
+
+  it('keeps a loan that still repays another as it is', () => {
+    const car: ProfileLiability = { ...second, id: 'car', name: 'Car', repays_ids: undefined }
+    const both: ProfileLiability = {
+      ...second,
+      repays_ids: ['house', 'car'],
+      secured_by: ['house'],
+    }
+    const plan = makePlan({ ...data, liabilities: [car, both], base: data })
+    removePlanItem('tangible_assets', 'house', plan, { then: 'keep', profile })
+    expect(plan.liabilities[1]).toEqual({ ...both, repays_ids: ['car'], secured_by: [] })
   })
 
   it('removes the middle of a chain and the loan after it', () => {

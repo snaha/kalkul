@@ -169,8 +169,8 @@ read. Saving the dialog drops such a start (`storedLiabilityStart` in
 A loan has one rate, one installment and one term. Nothing changes them from a
 date. What a lender calls a new fixation, an extra repayment, a new installment
 or a refinancing is modelled the way the lender books it: the old loan is paid
-off and a new one is taken out. The new loan says which loan it repays, and the
-month and the amount follow from that (see "A loan may repay another loan").
+off and a new one is taken out. The new loan says which loans it repays, and the
+month and the amount follow from that (see "A loan may repay other loans").
 
 - A longer term with nothing else changed is not a new loan: the term is
   edited.
@@ -186,24 +186,24 @@ month and the amount follow from that (see "A loan may repay another loan").
   Liability installments and can be what the projection stops at (see "The
   projection stops at its first error").
 
-### A loan may repay another loan
+### A loan may repay other loans
 
-| UI label                   | Field                                 | Meaning                                                                                    |
-| -------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Repays                     | `repays_id`                           | The loan this one pays off in the month it starts: a liability, or a financed asset's loan |
-| Principal: What is owed    | `repays_principal` absent             | It borrows what that loan owes then; `outstanding_balance` is not read                     |
-| Principal: Specific amount | `repays_principal: 'specific_amount'` | It borrows `outstanding_balance`                                                           |
-| Installment ⇄ Term         | `repays_keeps`                        | Which of the two stays as entered while the principal follows: `term` or `installment`     |
+| UI label                   | Field                                 | Meaning                                                                                     |
+| -------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Repays                     | `repays_ids`                          | The loans this one pays off in the month it starts: liabilities, and financed assets' loans |
+| Principal: What is owed    | `repays_principal` absent             | It borrows what those loans owe then; `outstanding_balance` is not read                     |
+| Principal: Specific amount | `repays_principal: 'specific_amount'` | It borrows `outstanding_balance`                                                            |
+| Installment ⇄ Term         | `repays_keeps`                        | Which of the two stays as entered while the principal follows: `term` or `installment`      |
 
-- Only a liability added in a projection repays another loan. Debt the plan was
+- Only a liability added in a projection repays other loans. Debt the plan was
   created with never does, and financial data rejects the fields: the change
   happens in a month of a plan.
-- The loan named is paid off in the new loan's start month, after that
+- Each loan named is paid off in the new loan's start month, after that
   month's installment. It needs no Pay-off of its own: its dialog reads "Paid
   off in January 2026 by New mortgage." in place of the Pay-off row. A Pay-off
   or a sale dated earlier still comes first.
-- The new loan borrows what that loan owes then, so the amount is never
-  typed and follows every later edit: of the old loan's balance, rate or
+- The new loan borrows what those loans owe then, so the amount is never
+  typed and follows every later edit: of an old loan's balance, rate or
   installment, and of the new loan's start. Of Installment ⇄ Term, the side the
   user edited last is kept and the other follows from the principal, the
   installment in whole cents. A new loan that is interest only or repaid at the
@@ -214,7 +214,7 @@ month and the amount follow from that (see "A loan may repay another loan").
 - With "Specific amount" it borrows the amount typed. Less than what is owed
   is an extra repayment: cash pays the rest. More is a top-up: the rest stays
   in cash.
-- The principal is paid into cash before the old loan is paid off that same
+- The principal is paid into cash before the old loans are paid off that same
   month, so the change itself needs no cash. Cash is still checked for the
   whole pay-off, so an extra repayment the plan cannot afford stops the
   projection at the old loan.
@@ -224,26 +224,29 @@ month and the amount follow from that (see "A loan may repay another loan").
   new loan's principal is not income.
 - The month of the change still pays the old loan's last installment, and the
   new loan's first when it is paid monthly or weekly.
-- A loan repays one other loan. Merging two loans is a new loan that repays one,
-  and a pay-off of the other.
-- A loan that repays another may be repaid in turn, so a mortgage refixed every
+- One loan may repay several, as a consolidation. It borrows what they owe
+  together, and a typed amount pays them in the order they were picked. One
+  that owes nothing by then adds nothing.
+- A loan that repays others may be repaid in turn, so a mortgage refixed every
   few years is a chain, and an edit of one fixation carries down it.
-- A loan is repaid by one loan: the first liability listed that names it. The
-  dialog does not offer a loan that another one already repays, nor one that
-  repays the loan being edited.
+- A loan is repaid by one loan at most. The dialog does not offer a loan that
+  another one already repays, nor one that repays the loan being edited, and a
+  projection in which two loans repay the same one is rejected.
 - A loan that finds nothing owed in its start month is not taken out: it
-  borrows nothing and stays listed at 0. That is so when the loan it names
+  borrows nothing and stays listed at 0. That is so when every loan it names
   was sold with its asset or paid off earlier, starts later than it does,
   belongs to a purchase the plan could not afford, is gone from the
   projection, or names it back. Its dialog says so under Principal.
-- The new loan is secured by what secured the loan it repays, and so is the
-  loan that repays it in turn. "Secured by" shows it, and picking something
-  else, or nothing, releases the rest (`loans.md`, "What secures a loan").
-- Deleting the new loan needs no question: the loan it repaid runs its term
+- The new loan is secured by everything that secured the loans it repays, and so
+  is the loan that repays it in turn. "Secured by" shows it, and picking
+  something else, or nothing, releases the rest (`loans.md`, "What secures a
+  loan").
+- Deleting the new loan needs no question: the loans it repaid run their terms
   again. Deleting a loan that another repays asks what becomes of that one.
-  "Delete all" removes it too, and the loans that repay it in turn. "Delete
-  this one only" keeps it as an ordinary loan of what it borrowed, on the terms
-  it ran on and secured by the assets that are left.
+  "Delete all" removes it too, and the loan that repays it in turn. "Delete
+  this one only" keeps it. One that still repays other loans goes on following
+  them. One with none left becomes an ordinary loan of what it borrowed, on the
+  terms it ran on and secured by the assets that are left.
 - A Pay-off date and a new liability with a typed principal, with no Repays,
   still work as two unrelated items. Nothing then keeps the amount or the
   month right.
@@ -454,13 +457,13 @@ plan, cannot be saved. A loan that
 another loan repays shows that loan and its month in place of the row, and its section starts open.
 
 A liability added in the plan has a Repays row under its name once the projection has another loan:
-a select of the other liabilities and the financed assets. With a
+a select of the other liabilities and the financed assets that takes several. With a
 loan picked, the Principal row is a select, "What is owed" or "Specific amount", beside the amount,
-which cannot be edited while it follows; under it the dialog says what is owed, on which loan and
+which cannot be edited while it follows; under it the dialog says what is owed, on which loans and
 in which month, or that nothing is owed and the loan is not taken out. Such a loan can be saved
 while nothing is owed. Deleting a liability or a financed asset that another loan repays opens a
 question in place of the confirmation: "Delete all", "Delete this one only" or "Cancel" (see "A loan
-may repay another loan").
+may repay other loans").
 
 Balances and values are as of the projection's start. A field that is not
 shown keeps whatever the item stores, except the Start of an imported
@@ -1285,6 +1288,13 @@ rather than papering over it.
     deleted from the projection: "Delete all" removes New mortgage as well;
     "Delete this one only" leaves it as an ordinary loan of 43,500 at 400 a
     month from January 2026, whose principal is paid into cash.
+50. **A consolidation.** The house of example 37, a car loan of 5,000 at 0%
+    repaid at 100 a month, 1,000 of cash and a salary of 600 a month. A new
+    loan at 600 a month repays both in January 2026: it borrows 47,200, 43,500
+    for the house and 3,700 for the car, and is secured by the house. 2026 ends
+    with 400 of cash and 40,000 owed, and lists 500 for House, 100 for Car and
+    7,200 for the new loan. With a typed 45,000 and 3,200 of cash, House picked
+    first, cash pays the 2,200 left on the car: 2026 lists 2,300 for Car.
 
 ## Open questions
 
@@ -1389,10 +1399,7 @@ rather than papering over it.
   the settlement of a loan by a sale are listed under Liability installments
   in the year's cash flow. Only what a repaying loan covers is left out. FI %
   does not count a pay-off (`financial-independence.md`).
-- A loan that two liabilities name is repaid by the first one listed, and the
-  other is not taken out. The dialog prevents it; an MCP tool can still write
-  it. Whether the second should be rejected instead is not decided.
-- A loan that repays another can be saved while nothing is owed.
+- A loan that repays others can be saved while nothing is owed.
 - The Pay-off row of a financed asset has no Figma frame.
 - A yearly installment on the loan's anniversary was decided on 2026-12-18 for
   the MVP and may be revoked later (`docs/decisions.md`).
@@ -1414,7 +1421,7 @@ rather than papering over it.
   of November 2026 pays nothing until November 2027. Whether the field
   refuses a month after today is not decided.
 - The Loan start field has no Figma frame.
-- The Repays row, the Principal row of a loan that repays another, the line a
+- The Repays row, the Principal row of a loan that repays others, the line a
   repaid loan shows in place of its Pay-off row, and the question asked when a
   repaid loan is deleted have no Figma frame.
 
@@ -1484,12 +1491,13 @@ rather than papering over it.
   and `getOpeningProfile` the balances a projection opens with. The Loan
   start field is `src/lib/components/loan-start-field.svelte`.
 - `resolvePlanLoans` in `src/lib/plan-projection.ts` works out every loan of
-  a plan before the months run: which loan repays which, what each borrows
+  a plan before the months run: which loans a loan repays, what each borrows
   and when each is settled. `loanRepayment` and `planLoanLinks` give the
-  dialogs the same figures. `loansRepaying` and `removePlanItem` in
+  dialogs the same figures. `loanRepaying` and `removePlanItem` in
   `src/lib/plan-items.ts` hold what deleting a repaid loan does;
   `liability-edit-dialog.svelte` and `repaid-loan-delete-dialog.svelte` under
   `src/routes/(app)/plan/[id]/` hold the Repays row and the question.
+  `planLiabilitiesSchema` in `src/lib/schemas.ts` rejects a loan repaid twice.
 - The engine is `src/lib/plan-projection.ts`; the MCP tools in
   `src/lib/mcp/tools.ts` expose the same helpers, and their descriptions state
   the same rules. Keep them in sync with this doc.

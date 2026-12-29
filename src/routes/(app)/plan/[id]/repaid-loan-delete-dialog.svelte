@@ -3,16 +3,17 @@
 
   import { Button } from '$lib/components/ui/button'
   import * as Dialog from '$lib/components/ui/dialog'
+  import type { ProfileLiability } from '$lib/schemas'
 
   interface Props {
     open: boolean
     /** The loan being deleted. */
     name: string
-    /** The loans that repay it. */
-    repaying: { name: string }[]
-    /** Delete it together with the loans that repay it. */
+    /** The loan that repays it. */
+    repaying: ProfileLiability | undefined
+    /** Delete it together with the loan that repays it. */
     onRemove: () => void
-    /** Delete it alone: the loans that repaid it stay as ordinary loans. */
+    /** Delete it alone: the loan that repays it stays. */
     onKeep: () => void
   }
 
@@ -20,14 +21,17 @@
 </script>
 
 <!-- No Figma frame. Deleting a loan another loan repays asks what becomes of
-     that loan (docs/product/projections.md, "A loan may repay another loan"). -->
+     that loan (docs/product/projections.md, "A loan may repay other loans"). -->
 <Dialog.Root bind:open>
   <Dialog.Content class="sm:max-w-md">
     <Dialog.Header>
       <Dialog.Title>{$_('page.plan.deleteRepaidLoanTitle', { values: { name } })}</Dialog.Title>
       <Dialog.Description>
         {$_('page.plan.deleteRepaidLoanDescription', {
-          values: { count: repaying.length, names: repaying.map((l) => l.name).join(', ') },
+          values: {
+            name: repaying?.name ?? '',
+            others: (repaying?.repays_ids?.length ?? 0) > 1 ? 'yes' : 'no',
+          },
         })}
       </Dialog.Description>
     </Dialog.Header>

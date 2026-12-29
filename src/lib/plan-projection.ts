@@ -714,8 +714,8 @@ function tangibleToTemporal(asset: ProfileTangibleAsset, imported: boolean): Cas
 /** A loan of a plan as the projection runs it. */
 interface PlanLoan {
   /**
-   * The loan's terms. For one whose principal follows what the loan it repays
-   * owes, the principal and the installment or the term are worked out here.
+   * The loan's terms. For one whose principal follows what the loans it
+   * repays owe, the principal and the installment or the term are worked out here.
    */
   liability: ProfileLiability
   /** The asset, for the loan behind a financed one. */
@@ -726,18 +726,12 @@ interface PlanLoan {
    * The sale of the last one settles it.
    */
   securities: string[]
-  /**
-   * The asset whose purchase the loan depends on: its own, or the one behind
-   * the loan it repays. A purchase the plan could not afford means the loan was
-   * never taken out.
-   */
-  purchaseId?: string
   firstAt: number
   settleAt: number | undefined
   schedule: LiabilitySchedule
   /** Paid into cash in `firstAt`: the principal of a loan the plan takes on. */
   borrowed: Decimal
-  /** What the loan it repays owes in `firstAt`, after that month's installment. */
+  /** What the loans it repays owe in `firstAt`, after that month's installments. */
   owed: Decimal
   /** The loan that repays this one, in `settleAt`. */
   repaidBy?: ProfileLiability
@@ -750,6 +744,8 @@ interface LoanContext {
   planEndsAt: number
   birth: Birth | undefined
   windowOf: (assetId: string) => PlannedWindow
+  /** The purchases the plan could not afford: their loans are never taken out. */
+  abandonedAssetIds: ReadonlySet<string>
 }
 
 function roundToCents(value: number): number {
@@ -779,16 +775,15 @@ function withPrincipal(liability: ProfileLiability, principal: Decimal): Profile
  * Every loan of a plan with its schedule: the liabilities in their order, and
  * the loan behind each financed asset in theirs.
  *
- * A loan the plan takes on may repay another (`repays_id`): that one is settled
- * in the new loan's first month, after that month's installment, and the new
- * loan borrows what it owes then, or its own amount. A loan is repaid by the
- * first liability listed that names it. A loan that finds nothing owed is never
- * taken out: the loan it names is gone, sold with its asset, paid off earlier,
- * or names it back.
+ * A loan the plan takes on may repay others (`repays_ids`): each is settled in
+ * the new loan's first month, after that month's installment, and the new loan
+ * borrows what they owe then, or its own amount. A loan that finds nothing owed
+ * is never taken out: the loans it names are gone, sold with their asset, paid
+ * off earlier, or name it back.
  */
 function resolvePlanLoans(
   plan: Portfolio,
-  { planStartsAt, planEndsAt, birth, windowOf }: LoanContext,
+  { planStartsAt, planEndsAt, birth, windowOf, abandonedAssetIds }: LoanContext,
 ): { standalone: PlanLoan[]; financed: PlanLoan[] } {
   interface Node {
     key: string
@@ -846,11 +841,11 @@ function resolvePlanLoans(
 
   const nodes = new Map<string, Node>()
   for (const node of [...financedNodes, ...standaloneNodes]) nodes.set(node.key, node)
+  const repaysOf = ({ planTaken, liability }: Node): string[] =>
+    planTaken ? (liability.repays_ids ?? []) : []
   const claimantOf = new Map<string, Node>()
-  for (const node of standaloneNodes) {
-    const key = node.planTaken ? node.liability.repays_id : undefined
-    if (key !== undefined && key !== node.key && !claimantOf.has(key)) claimantOf.set(key, node)
-  }
+  for (const node of standaloneNodes)
+    for (const key of repaysOf(node)) if (key !== node.key) claimantOf.set(key, node)
 
   const resolved = new Map<string, PlanLoan>()
   const resolving = new Set<string>()
@@ -864,26 +859,37 @@ function resolvePlanLoans(
 
     let liability = node.liability
     let securities =
-      node.assetId === undefined ? securingAssets(liability, plan.tangible_assets) : [node.assetId]
-    let purchaseId = node.assetId
-    let taken = true
+      node.assetId === undefined
+        ? securingAssets(liability, plan.tangible_assets).filter((id) => !abandonedAssetIds.has(id))
+        : [node.assetId]
+    let taken = node.assetId === undefined || !abandonedAssetIds.has(node.assetId)
     let borrowed = DECIMAL_0
     let owed = DECIMAL_0
-    const repays = node.planTaken ? liability.repays_id : undefined
-    if (repays !== undefined) {
-      const target = claimantOf.get(repays) === node ? nodes.get(repays) : undefined
-      const repaid = target && resolve(target)
-      if (liability.secured_by === undefined) securities = repaid?.securities ?? []
-      purchaseId = repaid?.purchaseId
-      if (repaid?.settleAt === node.firstAt) owed = repaid.schedule.settled
-      taken = owed.greaterThan(0)
-      if (repaid !== undefined && taken) {
+    const repays = new Set(repaysOf(node))
+    if (repays.size > 0) {
+      const repaid = [...repays].flatMap((key) => {
+        const target = claimantOf.get(key) === node ? nodes.get(key) : undefined
+        const loan = target && resolve(target)
+        return loan === undefined ? [] : [loan]
+      })
+      if (liability.secured_by === undefined)
+        securities = [...new Set(repaid.flatMap((loan) => loan.securities))]
+      const owing = repaid.filter(
+        (loan) => loan.settleAt === node.firstAt && loan.schedule.settled.greaterThan(0),
+      )
+      owed = owing.reduce((sum, loan) => sum.plus(loan.schedule.settled), DECIMAL_0)
+      taken = owing.length > 0
+      if (taken) {
         const typed = liability.repays_principal === 'specific_amount'
         borrowed = typed ? new Decimal(liability.outstanding_balance) : owed
         if (!typed) liability = withPrincipal(liability, owed)
-        // Cash pays what the new loan does not cover.
-        repaid.repaidBy = node.liability
-        repaid.covered = Decimal.min(borrowed, owed)
+        // It pays them in the order it names them. Cash pays the rest.
+        let left = borrowed
+        for (const loan of owing) {
+          loan.repaidBy = node.liability
+          loan.covered = Decimal.min(left, loan.schedule.settled)
+          left = left.minus(loan.covered)
+        }
       }
     } else if (node.planTaken) {
       // New money, whereas a liability the plan was created with is debt the
@@ -917,7 +923,6 @@ function resolvePlanLoans(
       liability,
       assetId: node.assetId,
       securities,
-      purchaseId,
       firstAt: node.firstAt,
       settleAt,
       schedule: simulateLiability(
@@ -1786,6 +1791,7 @@ function planLoans(plan: Portfolio, profile: Profile): ReturnType<typeof resolve
     planEndsAt: monthIndex(Math.max(yearOf(plan.end_date), yearOf(plan.start_date)), 12),
     birth,
     windowOf: (assetId) => windows.get(assetId) ?? emptyWindow,
+    abandonedAssetIds: new Set(),
   })
 }
 
@@ -1800,10 +1806,10 @@ function shownTerms(liability: ProfileLiability): ProfileLiability {
 }
 
 export interface LoanRepayment {
-  /** The month the loan it repays is paid off in: its own first month. */
+  /** The month the loans it repays are paid off in: its own first month. */
   year: number
   month: number
-  /** What that loan owes then, after that month's installment. 0: it is not taken out. */
+  /** What they owe then, after that month's installments. 0: it is not taken out. */
   owed: number
   /** What it borrows, and the terms it then runs on. */
   principal: number
@@ -1825,7 +1831,7 @@ export function loanRepayment(
   plan: Portfolio,
   profile: Profile,
 ): LoanRepayment | undefined {
-  if (liability.repays_id === undefined) return undefined
+  if (!liability.repays_ids?.length) return undefined
   const stored = plan.liabilities.some((l) => l.id === liability.id)
   const liabilities = stored
     ? plan.liabilities.map((l) => (l.id === liability.id ? liability : l))
@@ -1871,7 +1877,7 @@ export function planLoanLinks(plan: Portfolio, profile: Profile): PlanLoanLinks 
         name: loan.repaidBy.name,
         ...monthOf(loan.settleAt),
       })
-    if (loan.assetId === undefined && loan.liability.repays_id !== undefined)
+    if (loan.assetId === undefined && loan.liability.repays_ids?.length)
       links.terms.set(loan.liability.id, {
         ...shownTerms(loan.liability),
         secured_by: loan.securities,
@@ -1889,10 +1895,17 @@ interface TransferTotals extends TransferLegs {
   depositedReal: Decimal
 }
 
+/**
+ * A planned purchase the plan could not afford never happens: the asset is not
+ * acquired and its loan is not taken out. When the run meets one, it starts
+ * over with that asset in `abandonedAssetIds`, so that a loan repaying several
+ * borrows only for the others.
+ */
 function runPlanProjection(
   plan: Portfolio,
   profile: Profile,
   stopAtFirstError: boolean,
+  abandonedAssetIds: ReadonlySet<string> = new Set(),
 ): PlanProjection & { transfers: Map<string, TransferTotals> } {
   const startYear = yearOf(plan.start_date)
   const planStart = planStartOf(plan)
@@ -1923,6 +1936,7 @@ function runPlanProjection(
     planEndsAt,
     birth,
     windowOf: (assetId) => assetWindows.get(assetId) ?? emptyWindow,
+    abandonedAssetIds,
   })
   // The month each loan the plan takes on pays its principal into cash (#322).
   // A start before the plan pays in at plan start.
@@ -1933,14 +1947,6 @@ function runPlanProjection(
     if (loan.borrowed.isZero()) continue
     borrowedByMonth.set(loan.firstAt, [...(borrowedByMonth.get(loan.firstAt) ?? []), loan])
   }
-
-  // A planned purchase the plan could not afford never happens: the asset is
-  // not acquired, so its financing must not run either. Recorded once and
-  // honoured for every following month — the buy is a one-time transfer, so it
-  // is never retried.
-  const abandonedAssetIds = new Set<string>()
-  const neverTaken = ({ purchaseId }: PlanLoan) =>
-    purchaseId !== undefined && abandonedAssetIds.has(purchaseId)
 
   // Every plan has a cash balance and every flow runs through it (#331): it
   // opens at the plan's own cash (copied from the profile at creation), and
@@ -2140,10 +2146,7 @@ function runPlanProjection(
         addTo(incomeReal, item.id, amount.div(priceLevel))
         cashNominal = cashNominal.plus(amount)
       }
-      // A loan that repays the loan of a purchase the plan could not afford
-      // is not taken out either.
       for (const loan of borrowedByMonth.get(at) ?? []) {
-        if (neverTaken(loan)) continue
         cashNominal = cashNominal.plus(loan.borrowed)
       }
 
@@ -2219,8 +2222,14 @@ function runPlanProjection(
             break years
           }
           if (plannedStartFor !== undefined) {
+            if (!abandonedAssetIds.has(plannedStartFor))
+              return runPlanProjection(
+                plan,
+                profile,
+                stopAtFirstError,
+                new Set([...abandonedAssetIds, plannedStartFor]),
+              )
             insufficientAssetIds.add(plannedStartFor)
-            abandonedAssetIds.add(plannedStartFor)
           } else {
             insufficientTransferIds.add(transfer.id)
           }
@@ -2294,7 +2303,6 @@ function runPlanProjection(
       // listed as an installment: only what cash itself paid is.
       for (const loan of [...standaloneLoans, ...financedLoans]) {
         const { liability, assetId, schedule } = loan
-        if (neverTaken(loan)) continue
         const paid = schedule.paidByMonth.get(at)
         if (paid === undefined) continue
         const listed = at === loan.settleAt ? paid.minus(loan.covered) : paid
@@ -2349,15 +2357,13 @@ function runPlanProjection(
     const isSecured = ({ securities }: PlanLoan) =>
       securities.some((id) => {
         const window = assetWindows.get(id) ?? emptyWindow
-        return (
-          !abandonedAssetIds.has(id) && window.startsAt <= closesAt && window.exitsAt > closesAt
-        )
+        return window.startsAt <= closesAt && window.exitsAt > closesAt
       })
-    const owedOn = (loans: PlanLoan[]) =>
-      loans.reduce<Decimal>((sum, loan) => sum.plus(outstandingAt(loan.schedule)), DECIMAL_0)
-    const takenLoans = [...standaloneLoans, ...financedLoans].filter((loan) => !neverTaken(loan))
-    const liabilitiesOutstandingNominal = owedOn(takenLoans)
-    const unsecuredOutstandingNominal = owedOn(takenLoans.filter((loan) => !isSecured(loan)))
+    const owedOn = (some: PlanLoan[]) =>
+      some.reduce<Decimal>((sum, loan) => sum.plus(outstandingAt(loan.schedule)), DECIMAL_0)
+    const loans = [...standaloneLoans, ...financedLoans]
+    const liabilitiesOutstandingNominal = owedOn(loans)
+    const unsecuredOutstandingNominal = owedOn(loans.filter((loan) => !isSecured(loan)))
 
     // A carried shortfall is not a balance: the year shows cash at 0.
     const cashHeldNominal = Decimal.max(cashNominal, DECIMAL_0)
@@ -2399,9 +2405,7 @@ function runPlanProjection(
         id: loan.liability.id,
         name: loan.liability.name,
         ...(loan.assetId && { assetId: loan.assetId }),
-        value: neverTaken(loan)
-          ? 0
-          : clampNonNeg(outstandingAt(loan.schedule).div(deflationFactor)),
+        value: clampNonNeg(outstandingAt(loan.schedule).div(deflationFactor)),
       })),
     ]
 
@@ -2436,7 +2440,6 @@ function runPlanProjection(
       remaining_term_unit: 'years' as const,
     })
     const closingStandalone = standaloneLoans
-      .filter((loan) => !neverTaken(loan))
       .map((loan) => ({
         secured: isSecured(loan),
         liability: {

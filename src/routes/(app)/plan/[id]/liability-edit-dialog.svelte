@@ -10,6 +10,7 @@
   import HelpTooltip from '$lib/components/help-tooltip.svelte'
   import InterestInstallment from '$lib/components/interest-installment.svelte'
   import LoanStartField from '$lib/components/loan-start-field.svelte'
+  import MultiSelectField from '$lib/components/multi-select-field.svelte'
   import RepaymentTypeField from '$lib/components/repayment-type-field.svelte'
   import SecuredByField from '$lib/components/secured-by-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
@@ -32,7 +33,7 @@
   import { nowStart } from '$lib/now-start'
   import {
     isImportedPlanItem,
-    loansRepaying,
+    loanRepaying,
     removePlanItem,
     saveEditedPlanItem,
   } from '$lib/plan-items'
@@ -104,9 +105,9 @@
     // Debt the user already carries only: the month it was taken out.
     taken_out_year: number | undefined
     taken_out_month: number | undefined
-    // A loan the plan takes on only: the loan it pays off when it starts.
-    repays_id: string | undefined
-    // Undefined on a loan that repays another: what secures that one.
+    // A loan the plan takes on only: the loans it pays off when it starts.
+    repays_ids: string[]
+    // Undefined on a loan that repays others: what secures those.
     secured_by: string[] | undefined
     repays_principal: RepaysPrincipal
   }
@@ -135,7 +136,7 @@
       pay_off_month: undefined,
       taken_out_year: undefined,
       taken_out_month: undefined,
-      repays_id: undefined,
+      repays_ids: [],
       secured_by: undefined,
       repays_principal: 'what_is_owed',
     }
@@ -162,7 +163,7 @@
     f.pay_off_month = src.pay_off_month
     f.taken_out_year = src.taken_out_year
     f.taken_out_month = src.taken_out_month
-    f.repays_id = src.repays_id
+    f.repays_ids = src.repays_ids ?? []
     f.secured_by = src.secured_by
     f.repays_principal = src.repays_principal ?? 'what_is_owed'
     return f
@@ -187,12 +188,12 @@
       // already carries says when it was taken out.
       ...(imported ? storedLoanStart(f) : {}),
       secured_by:
-        f.repays_id === undefined && f.secured_by?.length === 0 ? undefined : f.secured_by,
+        f.repays_ids.length === 0 && f.secured_by?.length === 0 ? undefined : f.secured_by,
       // While the principal follows what is owed, the side of Installment ⇄
       // Term the user last edited is the one the loan keeps.
-      ...(!imported && f.repays_id !== undefined
+      ...(!imported && f.repays_ids.length > 0
         ? {
-            repays_id: f.repays_id,
+            repays_ids: f.repays_ids,
             repays_principal:
               f.repays_principal === 'specific_amount' ? f.repays_principal : undefined,
             repays_keeps:
@@ -202,7 +203,7 @@
                   ? ('installment' as const)
                   : ('term' as const),
           }
-        : { repays_id: undefined, repays_principal: undefined, repays_keeps: undefined }),
+        : { repays_ids: undefined, repays_principal: undefined, repays_keeps: undefined }),
     }
   }
 
@@ -256,20 +257,20 @@
   const payOffBeforePlan = $derived(!payOffWithinPlan(range, form))
   const payOffBeforeLoanStart = $derived(payOffBeforeStart(range, form, imported))
 
-  const NO_LOAN = 'none'
   // The loans this one may repay: every other loan of the plan, a financed
   // asset standing for the loan behind it. One that another loan already
   // repays, or that repays this one, cannot be picked.
   let repaysItems = $derived.by(() => {
-    const taken = (id: string) =>
-      plan.liabilities.some((l) => l.id !== form.id && l.repays_id === id)
-    const repaysThis = (id: string, seen: string[] = []): boolean => {
-      const next = plan.liabilities.find((l) => l.id === id)?.repays_id
-      if (next === undefined || seen.includes(id)) return false
-      return next === form.id || repaysThis(next, [...seen, id])
+    const taken = (id: string) => {
+      const by = loanRepaying(plan, id)
+      return by !== undefined && by.id !== form.id
     }
+    const repaysThis = (id: string, seen: string[] = []): boolean =>
+      !seen.includes(id) &&
+      (plan.liabilities.find((l) => l.id === id)?.repays_ids ?? []).some(
+        (next) => next === form.id || repaysThis(next, [...seen, id]),
+      )
     return [
-      { value: NO_LOAN, label: $_('page.plan.repaysNone') },
       ...plan.liabilities
         .filter((l) => l.id !== form.id)
         .map((l) => ({ value: l.id, label: l.name, disabled: taken(l.id) || repaysThis(l.id) })),
@@ -279,9 +280,9 @@
     ]
   })
   let repaysPrincipalItems = $derived(getRepaysPrincipalItems($_))
-  const repays = $derived(!imported && form.repays_id !== undefined)
+  const repays = $derived(!imported && form.repays_ids.length > 0)
   const follows = $derived(repays && form.repays_principal === 'what_is_owed')
-  // What the loan it repays owes in the month it starts, as the projection
+  // What the loans it repays owe in the month it starts, as the projection
   // will work it out once this is saved.
   const repayment = $derived(
     repays
@@ -319,11 +320,11 @@
   }
 
   // Deleting a loan another loan repays asks what becomes of that loan.
-  let repaying = $derived(loansRepaying(plan, form.id))
+  let repaying = $derived(loanRepaying(plan, form.id))
   let deleteChoiceOpen = $state(false)
 
   function remove(): void {
-    if (repaying.length > 0) {
+    if (repaying) {
       deleteChoiceOpen = true
       return
     }
@@ -448,30 +449,26 @@
       />
     </div>
 
-    {#if repaysItems.length > 1}
-      <!-- No Figma frame: the loan this one pays off in the month it starts. -->
-      <div class="flex items-end gap-2">
-        <div class="flex min-w-0 flex-1 flex-col gap-2">
-          <Label for="{uid}-repays">{$_('page.plan.repays')}</Label>
-          <SelectField
-            id="{uid}-repays"
-            value={form.repays_id ?? NO_LOAN}
-            items={repaysItems}
-            onValueChange={(v) => {
-              form.repays_id = v === NO_LOAN ? undefined : v
-              form.secured_by = undefined
-            }}
-          />
-        </div>
-        <p class="flex min-h-8 flex-1 items-center text-xs text-muted-foreground">
-          {$_('page.plan.repaysDescription')}
-        </p>
-      </div>
+    {#if repaysItems.length > 0}
+      <!-- No Figma frame: the loans this one pays off in the month it starts. -->
+      <MultiSelectField
+        id="{uid}-repays"
+        label={$_('page.plan.repays')}
+        placeholder={$_('page.plan.repaysNone')}
+        description={$_('page.plan.repaysDescription')}
+        items={repaysItems}
+        value={form.repays_ids}
+        onValueChange={(v) => {
+          // What secures it starts over when it begins or stops repaying loans.
+          if (v.length === 0 || form.repays_ids.length === 0) form.secured_by = undefined
+          form.repays_ids = v
+        }}
+      />
     {/if}
 
     <!-- Principal -->
     {#if repays}
-      <!-- No Figma frame: what is owed on the loan it repays, or a typed
+      <!-- No Figma frame: what is owed on the loans it repays, or a typed
            amount: less leaves cash to pay the rest, more is left in cash. -->
       <div class="flex flex-col gap-2">
         <div class="flex items-end gap-2">
@@ -502,18 +499,21 @@
           </div>
         </div>
         {#if repayment}
-          {@const name = repaysItems.find((item) => item.value === form.repays_id)?.label ?? ''}
+          {@const names = repaysItems
+            .filter((item) => form.repays_ids.includes(item.value))
+            .map((item) => item.label)
+            .join(', ')}
           <p class={['text-xs', repayment.owed > 0 ? 'text-muted-foreground' : 'text-destructive']}>
             {repayment.owed > 0
               ? $_('page.plan.repaysOwed', {
                   values: {
                     amount: appStore.formatCurrencyCode(repayment.owed),
-                    name,
+                    names,
                     month: monthLabel(repayment),
                   },
                 })
               : $_('page.plan.repaysNothingOwed', {
-                  values: { name, month: monthLabel(repayment) },
+                  values: { names, month: monthLabel(repayment) },
                 })}
           </p>
         {/if}

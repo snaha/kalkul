@@ -18,15 +18,16 @@ not release one.
 
 **Decision.** A liability has "Secured by": any number of tangible assets. It is
 secured while one of them is held, and the sale of the last one pays it off. A
-loan that repays another is secured by the same assets until the user picks
-others or none. The loan of a financed asset stays secured by that asset only.
+loan that repays others is secured by the assets of all of them until the user
+picks others or none. The loan of a financed asset stays secured by that asset
+only.
 
 **Why.** Adding or releasing a security is a common reason to refinance. One
 asset or none was weighed: it is simpler, but cannot describe a loan secured by
 two properties. Paying the loan off at the first sale was not chosen, since a
 pay-off date already says that.
 
-## 2026-12-29 A loan may repay another loan
+## 2026-12-29 A loan may repay other loans
 
 **Context.** A refinancing was a pay-off and a new loan with no workflow ("A
 change to a loan is a pay-off and a new loan"): the user typed as the new
@@ -35,20 +36,23 @@ once typed it did not follow an edit of the old loan. A refixed mortgage also
 became a standalone loan: no sale settled it, its balance came off the
 investable net worth and its installments left the FI outflows.
 
-**Decision.** A liability a projection takes on may name one loan it repays.
-That loan is paid off in its start month, and it borrows what is owed then, or
-an amount typed in its place: less is an extra repayment from cash, more stays
-in cash. It may be repaid in turn. What it covers of the pay-off is not listed as an installment.
-One that finds nothing owed is not taken out. Deleting a repaid loan asks
-whether the loan that repays it goes too or stays as an ordinary loan. This
-replaces "no workflow"; a loan still has no dated changes, and a fee for
-refinancing stays undecided.
+**Decision.** A liability a projection takes on may name the loans it repays,
+one or several. They are paid off in its start month, and it borrows what is
+owed then, or an amount typed in its place: less is an extra repayment from
+cash, more stays in cash. A loan is repaid by one loan at most: two that repay
+the same one are rejected. It may be repaid in turn. What a new loan covers of a
+pay-off is not listed as an installment. One that finds nothing owed is not
+taken out. Deleting a repaid loan asks whether the loan that repays it goes too
+or stays as an ordinary loan. This replaces "no workflow"; a loan still has no
+dated changes, and a fee for refinancing stays undecided.
 
 **Why.** A projection is for asking what happens if the next fixation is 6% and
 not 4%, and an amount typed once is wrong after every such edit, with no error.
 Showing what will be owed and leaving the rest manual was weighed: it is less to
 build, but the amount still goes stale and the new loan is not the house's.
-Repaying several loans with one was left out to keep loans simple.
+Repaying one loan only was weighed to keep loans simple, but consolidating
+several into one is common. Splitting one loan among several new ones is not,
+and is left out.
 
 ## 2026-12-29 A loan is repaid in installments, interest only, or all at the end
 

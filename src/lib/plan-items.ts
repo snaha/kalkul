@@ -42,19 +42,19 @@ export function upsertPlanItem<K extends PlanListKey>(
 }
 
 /**
- * The liabilities of a plan that name the loan with this id as the one they repay:
- * a liability's id, or a financed asset's for the loan behind it.
+ * The liability of a plan that repays the loan with this id: a liability's id,
+ * or a financed asset's for the loan behind it.
  */
-export function loansRepaying(plan: Portfolio, id: string): ProfileLiability[] {
-  return plan.liabilities.filter((l) => l.id !== id && l.repays_id === id)
+export function loanRepaying(plan: Portfolio, id: string): ProfileLiability | undefined {
+  return plan.liabilities.find((l) => l.id !== id && l.repays_ids?.includes(id))
 }
 
-/** What becomes of the loans that repay a loan removed from a plan. */
-export interface RepayingLoans {
+/** What becomes of the loan that repays a loan removed from a plan. */
+export interface RepayingLoan {
   /**
-   * 'remove': they go with it, and so do the loans that repay them. 'keep':
-   * they stay as ordinary loans of what they borrowed, on the terms they ran
-   * on.
+   * 'remove': it goes too, and so does the loan that repays it in turn.
+   * 'keep': it stays, repaying the other loans it names, or with none left as
+   * an ordinary loan of what it borrowed, on the terms it ran on.
    */
   then: 'remove' | 'keep'
   /** For the birth date a loan timed by an age is resolved with. */
@@ -63,18 +63,18 @@ export interface RepayingLoans {
 
 /**
  * The plan no longer has the item. A removed liability or financed asset may
- * be a loan others repay: `repaying` says what becomes of those. Without it
- * they are left naming a loan the plan does not have, and are never taken out.
+ * be a loan another repays: `repaying` says what becomes of that one. Without
+ * it that one is left naming a loan the plan does not have.
  */
 export function removePlanItem(
   key: PlanListKey,
   id: string,
   plan: PortfolioStore,
-  repaying?: RepayingLoans,
+  repaying?: RepayingLoan,
 ): void {
   const next = list(plan, key).filter((it) => it.id !== id)
   const loanGone = key === 'liabilities' || key === 'tangible_assets'
-  if (!loanGone || repaying === undefined || loansRepaying(plan, id).length === 0) {
+  if (!loanGone || repaying === undefined || loanRepaying(plan, id) === undefined) {
     plan.update({ [key]: next } as Partial<Omit<Portfolio, 'id'>>)
     return
   }
@@ -85,20 +85,28 @@ export function removePlanItem(
     for (let before = 0; before !== gone.size;) {
       before = gone.size
       for (const l of liabilities)
-        if (l.repays_id !== undefined && gone.has(l.repays_id)) gone.add(l.id)
+        if (l.repays_ids?.some((repaid) => gone.has(repaid))) gone.add(l.id)
     }
     kept = liabilities.filter((l) => !gone.has(l.id))
   } else {
-    // The terms each ran on while the removed loan was still there.
+    // The terms it ran on while the removed loan was still there.
     const { terms } = planLoanLinks(plan, repaying.profile)
+    const withoutRemoved = (ids: string[] | undefined) => ids?.filter((other) => other !== id)
     kept = liabilities.map((l) => {
-      if (l.repays_id !== id) return l
+      if (!l.repays_ids?.includes(id)) return l
+      const repays_ids = withoutRemoved(l.repays_ids)
+      if (repays_ids?.length)
+        return {
+          ...l,
+          repays_ids,
+          ...(l.secured_by && { secured_by: withoutRemoved(l.secured_by) }),
+        }
       const ordinary = { ...(terms.get(l.id) ?? l) }
-      delete ordinary.repays_id
+      delete ordinary.repays_ids
       delete ordinary.repays_principal
       delete ordinary.repays_keeps
-      const securities = (ordinary.secured_by ?? []).filter((asset) => asset !== id)
-      if (securities.length > 0) ordinary.secured_by = securities
+      const securities = withoutRemoved(ordinary.secured_by)
+      if (securities?.length) ordinary.secured_by = securities
       else delete ordinary.secured_by
       return ordinary
     })

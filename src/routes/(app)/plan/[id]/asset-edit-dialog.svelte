@@ -10,7 +10,7 @@
   import { rederiveLoanPair, storedRepayment } from '$lib/loan-pair'
   import {
     isImportedPlanItem,
-    loansRepaying,
+    loanRepaying,
     removePlanItem,
     saveEditedPlanItem,
   } from '$lib/plan-items'
@@ -381,11 +381,11 @@
   })
 
   // Deleting an asset whose loan another loan repays asks what becomes of that loan.
-  let repaying = $derived(kind === 'investment' ? [] : loansRepaying(plan, form.id))
+  let repaying = $derived(kind === 'investment' ? undefined : loanRepaying(plan, form.id))
   let deleteChoiceOpen = $state(false)
 
   function remove() {
-    if (repaying.length > 0) {
+    if (repaying) {
       deleteChoiceOpen = true
       return
     }

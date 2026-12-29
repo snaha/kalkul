@@ -148,7 +148,7 @@ describe('what secures a refinancing', () => {
     start: 'at_specific_date',
     start_year: 2026,
     start_month: 1,
-    repays_id: 'old',
+    repays_ids: ['old'],
     repays_keeps: 'installment',
   }
   const tangible_assets = [flat, soldIn(cottage, 2026, 6)]

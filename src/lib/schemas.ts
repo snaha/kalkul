@@ -837,15 +837,15 @@ export const profileLiabilitySchema = z
     taken_out_month: z.number().int().min(1).max(12).optional(),
     // What secures the loan: ids of tangible assets (docs/product/loans.md,
     // "What secures a loan"). Absent means nothing, or on a loan that repays
-    // another, what secures that one.
+    // others, what secures those.
     secured_by: z.array(z.string()).optional(),
-    // The loan this one repays: the id of a liability of the same plan, or of a
-    // financed tangible asset for the loan behind it. It is paid off in this
-    // loan's start month (docs/product/projections.md, "A loan may repay another
-    // loan"). Planned, so only a loan a projection takes on carries it;
+    // The loans this one repays: ids of liabilities of the same plan, and of
+    // financed tangible assets for the loans behind them. They are paid off in
+    // this loan's start month (docs/product/projections.md, "A loan may repay
+    // other loans"). Planned, so only a loan a projection takes on carries it;
     // `profileSchema` rejects it in financial data.
-    repays_id: z.string().optional(),
-    // What this loan borrows while it repays another: what that one owes then
+    repays_ids: z.array(z.string()).optional(),
+    // What this loan borrows while it repays others: what they owe then
     // (absent), with `outstanding_balance` not read, or `outstanding_balance`.
     repays_principal: repaysPrincipalSchema.optional(),
     // Which of the term and the installment stays as stored while the
@@ -1140,13 +1140,29 @@ export const profileFieldsSchema = z.object({
   snapshots: z.array(snapshotSchema).overwrite(normalizeSnapshots).optional(),
 })
 
+// A loan is repaid by one loan at most (docs/product/projections.md, "A loan
+// may repay other loans").
+const planLiabilitiesSchema = z.array(profileLiabilitySchema).superRefine((liabilities, ctx) => {
+  const repaid = new Set<string>()
+  liabilities.forEach(({ repays_ids }, index) => {
+    const ids = new Set(repays_ids)
+    if ([...ids].some((id) => repaid.has(id)))
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'repays_ids'],
+        message: get(_)('validation.loan_repaid_by_one_loan'),
+      })
+    ids.forEach((id) => repaid.add(id))
+  })
+})
+
 // The financial data a plan holds: the cash it opens with and the items it
 // projects. Same shape for the plan's own data and for its `base`.
 const planDataShape = {
   cash_amount: z.number(),
   investments: z.array(profileInvestmentSchema),
   tangible_assets: z.array(profileTangibleAssetSchema),
-  liabilities: z.array(profileLiabilitySchema),
+  liabilities: planLiabilitiesSchema,
   incomes: z.array(incomeSchema),
   expenses: z.array(expenseSchema),
   transfers: z.array(transferSchema),
@@ -1210,8 +1226,8 @@ export const profileSchema = profileFieldsSchema.superRefine((profile, ctx) => {
     })
   }
   ;(profile.liabilities ?? []).forEach((liability, index) => {
-    // Repaying another loan happens in a month of a plan.
-    for (const field of ['repays_id', 'repays_principal', 'repays_keeps'] as const)
+    // Repaying other loans happens in a month of a plan.
+    for (const field of ['repays_ids', 'repays_principal', 'repays_keeps'] as const)
       if (liability[field] !== undefined) {
         ctx.addIssue({
           code: 'custom',

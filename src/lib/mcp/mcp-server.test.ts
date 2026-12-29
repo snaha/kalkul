@@ -195,7 +195,7 @@ describe('createKalkulMcpServer', () => {
       installment_amount: 100,
       remaining_term: 5,
     }
-    const next = { ...loan, id: 'next', name: 'Next', outstanding_balance: 0, repays_id: 'old' }
+    const next = { ...loan, id: 'next', name: 'Next', outstanding_balance: 0, repays_ids: ['old'] }
     const put = async () => {
       for (const item of [loan, next])
         await call('upsert_plan_item', { portfolio_id: 'p1', list: 'liabilities', item })
@@ -216,6 +216,25 @@ describe('createKalkulMcpServer', () => {
       repaying_loans: 'remove',
     })
     expect(appStore.portfolios[0]?.liabilities).toEqual([])
+  })
+
+  it('upsert_plan_item rejects a second loan that repays the same loan', async () => {
+    const loan = {
+      id: 'old',
+      name: 'Old',
+      outstanding_balance: 1200,
+      installment_frequency: 'monthly',
+      annual_rate: 0,
+      installment_amount: 100,
+      remaining_term: 5,
+    }
+    const put = (item: object) =>
+      call('upsert_plan_item', { portfolio_id: 'p1', list: 'liabilities', item })
+    await put(loan)
+    await put({ ...loan, id: 'next', repays_ids: ['old'] })
+    const rejected = await put({ ...loan, id: 'other', repays_ids: ['old'] })
+    expect(rejected.isError).toBe(true)
+    expect(appStore.portfolios[0]?.liabilities.map((l) => l.id)).toEqual(['old', 'next'])
   })
 
   it('get_projection returns yearly rows and no error for a plan that pays for itself', async () => {

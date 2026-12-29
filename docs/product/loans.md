@@ -165,9 +165,9 @@ A loan has one rate for its whole term; a new rate is a pay-off and a new loan
 - An asset sold before the loan starts does not secure it, nor does a purchase
   the projection could not afford. An asset removed from the list no longer
   secures anything, and its removal pays nothing off.
-- A loan that repays another is secured by what secured that one, until the
-  user picks something else, which may be nothing (`projections.md`, "A loan
-  may repay another loan").
+- A loan that repays others is secured by everything that secured those, until
+  the user picks something else, which may be nothing (`projections.md`, "A loan
+  may repay other loans").
 
 ### When a loan runs in a projection
 

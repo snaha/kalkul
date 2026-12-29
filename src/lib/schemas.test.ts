@@ -1421,10 +1421,10 @@ describe('profileSchema: financial data has no planned timing', () => {
   it('rejects a loan that repays another: that happens in a month of a plan', () => {
     const result = profileSchema.safeParse({
       ...base,
-      liabilities: [{ ...yearlyLoan, repays_id: 'other', repays_keeps: 'installment' }],
+      liabilities: [{ ...yearlyLoan, repays_ids: ['other'], repays_keeps: 'installment' }],
     })
-    expect(result.error?.issues.map((i) => i.path)).toEqual([['liabilities', 0, 'repays_id']])
-    expect(profileLiabilitySchema.safeParse({ ...yearlyLoan, repays_id: 'other' }).success).toBe(
+    expect(result.error?.issues.map((i) => i.path)).toEqual([['liabilities', 0, 'repays_ids']])
+    expect(profileLiabilitySchema.safeParse({ ...yearlyLoan, repays_ids: ['other'] }).success).toBe(
       true,
     )
   })
