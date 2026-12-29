@@ -7632,6 +7632,7 @@ describe('what a loan that repays another borrows, for its dialog', () => {
       installment_amount: 279.43,
       remaining_term: 20,
       remaining_term_unit: 'years',
+      secured_by: ['house'],
     })
     // The installment kept, the term follows.
     expect(

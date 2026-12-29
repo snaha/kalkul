@@ -347,6 +347,14 @@ describe('removing a loan another loan repays', () => {
     ])
   })
 
+  it('keeps what secures a loan whose repaid loan is removed', () => {
+    const plan = planned()
+    removePlanItem('liabilities', 'second', plan, { then: 'keep', profile })
+    expect(plan.liabilities).toEqual([
+      expect.objectContaining({ id: 'third', secured_by: ['house'] }),
+    ])
+  })
+
   it('removes the middle of a chain and the loan after it', () => {
     const plan = planned()
     removePlanItem('liabilities', 'second', plan, { then: 'remove', profile })

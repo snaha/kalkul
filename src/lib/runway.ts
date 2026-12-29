@@ -6,6 +6,7 @@ import {
   getAnnualExpensesTotal,
   getAnnualIncomeTotal,
 } from '$lib/financial-totals'
+import { securingAssets } from '$lib/loan-security'
 import {
   INSTALLMENT_PERIODS_PER_YEAR,
   effectiveInvestmentApy,
@@ -146,8 +147,8 @@ function tangibleAnnualRate(asset: ProfileTangibleAsset): Decimal {
 }
 
 interface Loan {
-  /** The financed asset this loan belongs to; selling it settles the loan. */
-  assetId?: string
+  /** The assets that secure the loan; selling the last one settles it. */
+  assetIds: string[]
   balance: Decimal
   /** Interest for one month, from the loan's own per-installment rate. */
   monthlyRate: Decimal
@@ -156,7 +157,7 @@ interface Loan {
   monthsLeft: number
 }
 
-function loanOf(l: ProfileLiability, assetId?: string): Loan | undefined {
+function loanOf(l: ProfileLiability, assetIds: string[]): Loan | undefined {
   if (!(l.outstanding_balance > 0)) return undefined
   const periodsPerMonth = new Decimal(INSTALLMENT_PERIODS_PER_YEAR[l.installment_frequency]).div(
     DECIMAL_12,
@@ -169,7 +170,7 @@ function loanOf(l: ProfileLiability, assetId?: string): Loan | undefined {
   const scheduled = !amortizing || l.installment_amount > 0
   const rate = installmentPeriodRate(l)
   return {
-    assetId,
+    assetIds,
     balance: new Decimal(l.outstanding_balance),
     // Interest paid as it falls due does not compound over the months.
     monthlyRate:
@@ -217,7 +218,7 @@ export interface RunwayInputs {
   annualIncome: Decimal.Value
   investments: ProfileInvestment[]
   tangibleAssets: ProfileTangibleAsset[]
-  /** Loans not secured by an asset; a financed asset carries its own. */
+  /** The liabilities; a financed asset carries its own loan. */
   liabilities: ProfileLiability[]
   /** A year's property tax per asset, paid until the drawdown sells the asset. */
   propertyTax: { assetId: string; annual: Decimal.Value }[]
@@ -250,8 +251,8 @@ export function getRunwayYears(
  *
  * A month-by-month drawdown. Expenses, property tax and loan installments come out of cash,
  * then out of investments, then out of tangible assets, as far as `settings`
- * allows. Loans run on their own schedule for their remaining term; selling a
- * financed asset settles what is still owed on it. Growth, where switched on,
+ * allows. Loans run on their own schedule for their remaining term; selling the
+ * last asset that secures one settles what is still owed on it. Growth, where switched on,
  * runs at each item's own rate, and tax takes a share of the growth accrued
  * since the start only: the opening balance is the only cost basis there is. Nothing
  * else moves, so amounts are nominal and flat. `Infinity` means the money
@@ -265,12 +266,12 @@ export function runwayYearsOf(inputs: RunwayInputs, settings: RunwaySettings): n
   const monthlyExpenses = new Decimal(inputs.annualExpenses).div(DECIMAL_12)
   const loans: Loan[] = []
   for (const l of inputs.liabilities) {
-    const loan = loanOf(l)
+    const loan = loanOf(l, securingAssets(l, inputs.tangibleAssets))
     if (loan) loans.push(loan)
   }
   for (const a of inputs.tangibleAssets) {
     const financing = financingToLiability(a)
-    const loan = financing && loanOf(financing, a.id)
+    const loan = financing && loanOf(financing, [a.id])
     if (loan) loans.push(loan)
   }
   const taxes = inputs.propertyTax
@@ -334,14 +335,18 @@ export function runwayYearsOf(inputs: RunwayInputs, settings: RunwaySettings): n
     for (const t of tangibles) {
       if (!cash.lessThan(0)) break
       if (t.sold) continue
-      const loan = loans.find((l) => l.assetId === t.id)
+      // The loans no other asset is left to secure.
+      const settled = loans.filter(
+        ({ assetIds }) =>
+          assetIds.includes(t.id) && assetIds.every((id) => id === t.id || soldIds.has(id)),
+      )
       const tax = tangibleTax.mul(Decimal.max(t.value.minus(t.basis), DECIMAL_0))
-      const proceeds = t.value.minus(tax).minus(loan?.balance ?? DECIMAL_0)
+      const proceeds = settled.reduce((sum, l) => sum.minus(l.balance), t.value.minus(tax))
       if (proceeds.lessThanOrEqualTo(0)) continue
       cash = cash.plus(proceeds)
       t.sold = true
       soldIds.add(t.id)
-      if (loan) settle(loan)
+      settled.forEach(settle)
     }
 
     if (cash.lessThan(0)) {

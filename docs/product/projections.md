@@ -236,16 +236,14 @@ month and the amount follow from that (see "A loan may repay another loan").
   was sold with its asset or paid off earlier, starts later than it does,
   belongs to a purchase the plan could not afford, is gone from the
   projection, or names it back. Its dialog says so under Principal.
-- A loan that repays the loan behind an asset stays secured by that asset, and
-  so does the loan that repays it in turn: a sale of the asset settles it from
-  the proceeds, its balance does not come off the investable net worth
-  (`net-worth.md`) and its installments are FI outflows
-  (`financial-independence.md`), as the loan it repaid.
+- The new loan is secured by what secured the loan it repays, and so is the
+  loan that repays it in turn. "Secured by" shows it, and picking something
+  else, or nothing, releases the rest (`loans.md`, "What secures a loan").
 - Deleting the new loan needs no question: the loan it repaid runs its term
   again. Deleting a loan that another repays asks what becomes of that one.
   "Delete all" removes it too, and the loans that repay it in turn. "Delete
   this one only" keeps it as an ordinary loan of what it borrowed, on the terms
-  it ran on.
+  it ran on and secured by the assets that are left.
 - A Pay-off date and a new liability with a typed principal, with no Repays,
   still work as two unrelated items. Nothing then keeps the amount or the
   month right.
@@ -1395,9 +1393,6 @@ rather than papering over it.
   other is not taken out. The dialog prevents it; an MCP tool can still write
   it. Whether the second should be rejected instead is not decided.
 - A loan that repays another can be saved while nothing is owed.
-- The runway of a projection year takes a loan that repaid a mortgage as a
-  liability: its installments are paid, but selling the asset in the drawdown
-  does not settle it (`runway.md`).
 - The Pay-off row of a financed asset has no Figma frame.
 - A yearly installment on the loan's anniversary was decided on 2026-12-18 for
   the MVP and may be revoked later (`docs/decisions.md`).

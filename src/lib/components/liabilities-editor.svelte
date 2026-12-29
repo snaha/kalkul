@@ -11,6 +11,7 @@
   import InterestInstallment from '$lib/components/interest-installment.svelte'
   import LoanStartField from '$lib/components/loan-start-field.svelte'
   import RepaymentTypeField from '$lib/components/repayment-type-field.svelte'
+  import SecuredByField from '$lib/components/secured-by-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Button } from '$lib/components/ui/button'
@@ -44,6 +45,7 @@
     // The month the loan was taken out, asked for when it is paid yearly.
     taken_out_year: number | undefined
     taken_out_month: number | undefined
+    secured_by: string[]
     editing: boolean
     // UI-only: which of Installment amount / Remaining term is kept while the
     // other is derived.
@@ -67,6 +69,7 @@
       remaining_term_unit: l.remaining_term_unit ?? 'years',
       taken_out_year: l.taken_out_year,
       taken_out_month: l.taken_out_month,
+      secured_by: l.secured_by ?? [],
       editing: false,
       derivedFrom: openingAnchor(l),
     }),
@@ -83,6 +86,7 @@
       remaining_term_unit: 'years',
       taken_out_year: undefined,
       taken_out_month: undefined,
+      secured_by: [],
       editing: true,
       derivedFrom: 'term',
     }),
@@ -102,6 +106,7 @@
       remaining_term: l.remaining_term ?? 0,
       remaining_term_unit: l.remaining_term_unit,
       ...storedLoanStart(l),
+      secured_by: l.secured_by.length > 0 ? l.secured_by : undefined,
     }),
     // has_liabilities belongs to the Get started checkbox, not to this list:
     // re-deriving it here unchecked the box (and dropped the step from the
@@ -119,6 +124,8 @@
   onDestroy(editor.flushSave)
 
   let currencyLabel = $derived(appStore.profile.currencyOrDefault)
+
+  let assets = $derived(appStore.profile.tangible_assets ?? [])
 
   let frequencyItems = $derived(getFrequencyItems($_))
 
@@ -288,6 +295,15 @@
                 liability.taken_out_year = undefined
                 liability.taken_out_month = undefined
               }}
+            />
+          {/if}
+
+          {#if assets.length > 0}
+            <SecuredByField
+              id="securedBy-{liability.id}"
+              value={liability.secured_by}
+              {assets}
+              onValueChange={(v) => (liability.secured_by = v)}
             />
           {/if}
         {/snippet}

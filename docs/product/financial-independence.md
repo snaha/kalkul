@@ -21,8 +21,8 @@ four are one calculation.
   that is 25 times the outflows.
 - The outflows are a yearly level, not what a year happened to pay: the
   recurring expenses at their yearly rate, a year's property tax on the
-  tangible assets, and the installments of loans secured by an asset (the
-  financing of a tangible asset) while they are still owed. A one-time expense
+  tangible assets, and the installments of loans secured by an asset (`loans.md`,
+  "What secures a loan") while they are still owed. A one-time expense
   is an event and is not counted.
 - The installments of a loan not secured by an asset are not outflows. Its
   balance already comes off the investable net worth, so counting the
@@ -43,9 +43,6 @@ four are one calculation.
   1,000,000 of cash and an expense of 1,000 a month starting in January 2027,
   the dashboard reads FI 333 % while the projection's 2025 and 2026 read a
   dash.
-- In a projection, a loan that repaid a secured loan is secured by the same
-  asset (`projections.md`, "A loan may repay another loan"): its installments
-  are outflows while it is owed, and its balance is not subtracted.
 - The withdrawal rate is above 0 and at most 100. The schema rejects anything
   else and the dialog disables Apply.
 - The rate is a flat optional field on the profile, the shape the runway

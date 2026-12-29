@@ -18,8 +18,8 @@ instead of repeating them:
 
 ## Two kinds of loan
 
-- **A liability** is a standalone loan: a car loan, a student loan, money owed
-  to family. It is an item of its own in `liabilities`.
+- **A liability** is a loan of its own: a car loan, a student loan, money owed
+  to family. It is an item in `liabilities`, and assets may secure it.
 - **The financing of a tangible asset** is the loan secured by the asset: a
   mortgage on a house. It is not an item. It is a set of fields on the asset,
   present while the asset's status is Financed. The engine runs it as a
@@ -40,6 +40,7 @@ paid the same way. A rule below holds for both unless it names one.
 | Installment      | Installment amount                  | `installment_amount`                               | What is paid each period                                                  |
 | Term             | Remaining term, Term                | `remaining_term`, `remaining_term_unit`            | How long the loan still runs, in years or months                          |
 | Repayment        | Repayment                           | `repayment_type`                                   | How the loan is repaid: in installments, interest only or all at the end  |
+| Security         | Secured by                          | `secured_by`                                       | The tangible assets that secure a liability                               |
 | Start            | Start                               | `start`, `start_year`, `start_month`, `start_age`  | When a projection takes a liability on                                    |
 | Pay-off          | Pay-off                             | `pay_off`, `pay_off_year`, `pay_off_month`         | When a projection settles a loan in one go                                |
 | Down payment     | Down payment                        | `down_payment`                                     | The cash paid when a projection buys a financed asset                     |
@@ -147,6 +148,26 @@ A loan has one rate for its whole term; a new rate is a pay-off and a new loan
   after a projection takes the loan on, and in the month of the Loan start for
   existing debt. Existing debt without a Loan start pays in every twelfth month
   (`projections.md`, "A yearly installment falls on the loan's anniversary").
+
+### What secures a loan
+
+- The loan of a financed asset is secured by that asset, always and only.
+- A liability is secured by the tangible assets picked in "Secured by", in
+  financial data and in a projection: none, one or several, financed or not.
+  The field is shown once there is a tangible asset.
+- A liability is secured while at least one of its assets is held. Its balance
+  then does not come off the investable net worth (`net-worth.md`) and its
+  installments are FI outflows (`financial-independence.md`). With none, it is
+  the reverse.
+- In a projection, and in the runway's drawdown, the sale of the last of its
+  assets pays the liability off. The sale of an earlier one changes nothing. A
+  lender that wants the money back sooner is entered as a pay-off.
+- An asset sold before the loan starts does not secure it, nor does a purchase
+  the projection could not afford. An asset removed from the list no longer
+  secures anything, and its removal pays nothing off.
+- A loan that repays another is secured by what secured that one, until the
+  user picks something else, which may be nothing (`projections.md`, "A loan
+  may repay another loan").
 
 ### When a loan runs in a projection
 
@@ -357,6 +378,25 @@ These use loans of their own, in projections from January 2025.
 23. **In the runway.** 5,000 in cash against 500 a month of expenses and the
     first loan without a term lasts 5 months.
 
+### What secures a loan
+
+A flat worth 100,000 and a cottage worth 50,000, both fully owned, 10,000 of
+cash, and a liability of 30,000 at 0%, 250 a month, secured by both. The
+projection starts in January 2025.
+
+24. **On the dashboard.** The investable net worth is 10,000 and the outflows
+    3,000 a year. With nothing securing the loan they are −20,000 and 0.
+25. **One asset sold, then the other.** The cottage is sold in June 2026: the
+    loan runs on, and 2026 ends with 54,000 of cash and 24,000 owed. The flat
+    sold in December 2027 pays off the remaining 21,000: cash ends at 130,000.
+26. **A refinancing releases an asset.** A new loan repays the 26,750 owed in
+    January 2026 and is secured by the cottage only. The cottage's sale in June
+    2026 pays off the 25,250 left, and cash ends the year at 30,000. Secured by
+    both, as by default, it still owes 23,750 at the end of 2026.
+27. **In the runway.** With 1,000 of cash, nothing paid on the loan, 1,000 a
+    month of expenses and asset sales on, the money lasts 121 months: 151,000
+    less the 30,000.
+
 ## Open questions
 
 A decision an open pull request makes. It rewrites its rule here when it lands:
@@ -406,6 +446,9 @@ The questions about a loan's date and about debts in a snapshot are in
 - Interest and the calculated side: `installmentPeriodRate`,
   `installmentAmountForLoan` and `termYearsForLoan` in
   `src/lib/plan-projection.ts`.
+- Security: `securingAssets` in `src/lib/loan-security.ts`, and
+  `resolvePlanLoans` in `src/lib/plan-projection.ts`. The field is
+  `src/lib/components/secured-by-field.svelte`.
 - The schedule, existing debt, purchase and sale: `simulateLiability`,
   `financingToLiability` and the month loop of `projectPlan` in
   `src/lib/plan-projection.ts`.
@@ -420,4 +463,5 @@ The questions about a loan's date and about debts in a snapshot are in
 - The worked examples are tests: 1 to 7 in `src/lib/loan-pair.test.ts`, 8 to
   17 in `src/lib/plan-projection.test.ts`, 18 in
   `src/lib/current-values.test.ts`, 19 in `src/lib/financial-totals.test.ts` and
-  20 to 23 in `src/lib/loan-repayment.test.ts`.
+  20 to 23 in `src/lib/loan-repayment.test.ts` and 24 to 27 in
+  `src/lib/loan-security.test.ts`.

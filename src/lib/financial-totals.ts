@@ -2,6 +2,7 @@ import Decimal from 'decimal.js'
 
 import { DECIMAL_0 } from '$lib/@snaha/kalkul-maths'
 import { CATEGORY_COLORS } from '$lib/chart-colors'
+import { securingAssets } from '$lib/loan-security'
 import { annualizedAmount, fiPercentOf, nextInstallment } from '$lib/plan-projection'
 import {
   DEFAULT_FI_WITHDRAWAL_RATE,
@@ -31,9 +32,11 @@ export function getTangibleAssetsTotal(profile: Profile): number {
   return (profile.tangible_assets ?? []).reduce((sum, a) => sum + a.value, 0)
 }
 
-function getStandaloneLiabilitiesTotal(profile: Profile): number {
-  return (profile.liabilities ?? []).reduce((sum, l) => sum + l.outstanding_balance, 0)
-}
+const isSecured = (profile: Profile) => (liability: ProfileLiability) =>
+  securingAssets(liability, profile.tangible_assets).length > 0
+
+const owedOn = (liabilities: ProfileLiability[]): number =>
+  liabilities.reduce((sum, l) => sum + l.outstanding_balance, 0)
 
 export function getFinancedAssetsDebtTotal(profile: Profile): number {
   return (profile.tangible_assets ?? [])
@@ -42,7 +45,7 @@ export function getFinancedAssetsDebtTotal(profile: Profile): number {
 }
 
 export function getLiabilitiesTotal(profile: Profile): number {
-  return getStandaloneLiabilitiesTotal(profile) + getFinancedAssetsDebtTotal(profile)
+  return owedOn(profile.liabilities ?? []) + getFinancedAssetsDebtTotal(profile)
 }
 
 export function getTotalAssets(profile: Profile): number {
@@ -167,21 +170,26 @@ export function getSavingsRate(profile: Profile): SavingsRate | undefined {
 // installment was never cleared out would otherwise drain phantom money from
 // the savings rate, FI % and runway.
 export function getAnnualDebtServiceTotal(profile: Profile): number {
-  return (profile.liabilities ?? [])
-    .filter((l) => (l.outstanding_balance ?? 0) > 0)
-    .reduce<Decimal>((sum, l) => sum.plus(annualizedInstallment(l)), DECIMAL_0)
-    .plus(getSecuredDebtServiceTotal(profile))
-    .toNumber()
+  return debtServiceOf([...(profile.liabilities ?? []), ...financedAssetsOf(profile)]).toNumber()
 }
 
 const annualizedInstallment = (loan: ProfileLiability | ProfileTangibleAsset) =>
   annualizedAmount(nextInstallment(loan), loan.installment_frequency ?? 'monthly')
 
-/** Annualized installments of the loans behind financed assets still owing. */
+const financedAssetsOf = (profile: Profile) =>
+  (profile.tangible_assets ?? []).filter((a) => a.status === 'financed')
+
+const debtServiceOf = (loans: (ProfileLiability | ProfileTangibleAsset)[]): Decimal =>
+  loans
+    .filter((loan) => (loan.outstanding_balance ?? 0) > 0)
+    .reduce<Decimal>((sum, loan) => sum.plus(annualizedInstallment(loan)), DECIMAL_0)
+
+/** Annualized installments of the loans an asset secures, still owing. */
 function getSecuredDebtServiceTotal(profile: Profile): Decimal {
-  return (profile.tangible_assets ?? [])
-    .filter((a) => a.status === 'financed' && (a.outstanding_balance ?? 0) > 0)
-    .reduce<Decimal>((sum, a) => sum.plus(annualizedInstallment(a)), DECIMAL_0)
+  return debtServiceOf([
+    ...(profile.liabilities ?? []).filter(isSecured(profile)),
+    ...financedAssetsOf(profile),
+  ])
 }
 
 /** A year's property tax on one asset. */
@@ -198,10 +206,10 @@ export function getAnnualPropertyTaxTotal(profile: Profile): number {
 
 export function getInvestableNetWorth(profile: Profile): number {
   // Financed-asset debt (e.g. the home mortgage) is excluded along with the
-  // asset that secures it — only standalone liabilities reduce investable wealth.
+  // asset that secures it — only liabilities no asset secures reduce investable wealth.
   return new Decimal(getCashTotal(profile))
     .plus(getInvestmentsTotal(profile))
-    .minus(getStandaloneLiabilitiesTotal(profile))
+    .minus(owedOn((profile.liabilities ?? []).filter((l) => !isSecured(profile)(l))))
     .toNumber()
 }
 

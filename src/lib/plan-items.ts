@@ -97,6 +97,9 @@ export function removePlanItem(
       delete ordinary.repays_id
       delete ordinary.repays_principal
       delete ordinary.repays_keeps
+      const securities = (ordinary.secured_by ?? []).filter((asset) => asset !== id)
+      if (securities.length > 0) ordinary.secured_by = securities
+      else delete ordinary.secured_by
       return ordinary
     })
   }

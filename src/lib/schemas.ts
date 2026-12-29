@@ -835,6 +835,10 @@ export const profileLiabilitySchema = z
     // the user already carries; a loan a projection takes on starts at `start`.
     taken_out_year: z.number().int().optional(),
     taken_out_month: z.number().int().min(1).max(12).optional(),
+    // What secures the loan: ids of tangible assets (docs/product/loans.md,
+    // "What secures a loan"). Absent means nothing, or on a loan that repays
+    // another, what secures that one.
+    secured_by: z.array(z.string()).optional(),
     // The loan this one repays: the id of a liability of the same plan, or of a
     // financed tangible asset for the loan behind it. It is paid off in this
     // loan's start month (docs/product/projections.md, "A loan may repay another

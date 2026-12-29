@@ -11,6 +11,7 @@
   import InterestInstallment from '$lib/components/interest-installment.svelte'
   import LoanStartField from '$lib/components/loan-start-field.svelte'
   import RepaymentTypeField from '$lib/components/repayment-type-field.svelte'
+  import SecuredByField from '$lib/components/secured-by-field.svelte'
   import SelectField from '$lib/components/select-field.svelte'
   import SuffixedInput from '$lib/components/suffixed-input.svelte'
   import { Input } from '$lib/components/ui/input'
@@ -105,6 +106,8 @@
     taken_out_month: number | undefined
     // A loan the plan takes on only: the loan it pays off when it starts.
     repays_id: string | undefined
+    // Undefined on a loan that repays another: what secures that one.
+    secured_by: string[] | undefined
     repays_principal: RepaysPrincipal
   }
 
@@ -133,6 +136,7 @@
       taken_out_year: undefined,
       taken_out_month: undefined,
       repays_id: undefined,
+      secured_by: undefined,
       repays_principal: 'what_is_owed',
     }
   }
@@ -159,6 +163,7 @@
     f.taken_out_year = src.taken_out_year
     f.taken_out_month = src.taken_out_month
     f.repays_id = src.repays_id
+    f.secured_by = src.secured_by
     f.repays_principal = src.repays_principal ?? 'what_is_owed'
     return f
   }
@@ -181,6 +186,8 @@
       // A loan the plan takes on runs from its start; only debt the user
       // already carries says when it was taken out.
       ...(imported ? storedLoanStart(f) : {}),
+      secured_by:
+        f.repays_id === undefined && f.secured_by?.length === 0 ? undefined : f.secured_by,
       // While the principal follows what is owed, the side of Installment ⇄
       // Term the user last edited is the one the loan keeps.
       ...(!imported && f.repays_id !== undefined
@@ -452,6 +459,7 @@
             items={repaysItems}
             onValueChange={(v) => {
               form.repays_id = v === NO_LOAN ? undefined : v
+              form.secured_by = undefined
             }}
           />
         </div>
@@ -649,6 +657,15 @@
         form.taken_out_year = undefined
         form.taken_out_month = undefined
       }}
+    />
+  {/if}
+
+  {#if plan.tangible_assets.length > 0}
+    <SecuredByField
+      id="{uid}-securedBy"
+      value={form.secured_by ?? repayment?.secured_by ?? []}
+      assets={plan.tangible_assets}
+      onValueChange={(v) => (form.secured_by = v)}
     />
   {/if}
 

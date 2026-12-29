@@ -10,6 +10,22 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 A liability says which assets secure it
+
+**Context.** Only the loan of a financed asset was secured, by that asset alone.
+A loan secured by two properties could not be entered, and a refinancing could
+not release one.
+
+**Decision.** A liability has "Secured by": any number of tangible assets. It is
+secured while one of them is held, and the sale of the last one pays it off. A
+loan that repays another is secured by the same assets until the user picks
+others or none. The loan of a financed asset stays secured by that asset only.
+
+**Why.** Adding or releasing a security is a common reason to refinance. One
+asset or none was weighed: it is simpler, but cannot describe a loan secured by
+two properties. Paying the loan off at the first sale was not chosen, since a
+pay-off date already says that.
+
 ## 2026-12-29 A loan may repay another loan
 
 **Context.** A refinancing was a pay-off and a new loan with no workflow ("A
@@ -22,8 +38,7 @@ investable net worth and its installments left the FI outflows.
 **Decision.** A liability a projection takes on may name one loan it repays.
 That loan is paid off in its start month, and it borrows what is owed then, or
 an amount typed in its place: less is an extra repayment from cash, more stays
-in cash. It stays secured by the asset the old loan was behind, and may be
-repaid in turn. What it covers of the pay-off is not listed as an installment.
+in cash. It may be repaid in turn. What it covers of the pay-off is not listed as an installment.
 One that finds nothing owed is not taken out. Deleting a repaid loan asks
 whether the loan that repays it goes too or stays as an ordinary loan. This
 replaces "no workflow"; a loan still has no dated changes, and a fee for

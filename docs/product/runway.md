@@ -37,7 +37,9 @@ History and the per-year runway of a projection. All are one calculation.
   as it stands.
 - Selling a financed asset nets the asset's value less what the loan still
   owes at that point, settles the loan and ends its installments. An asset
-  worth less than its loan is not sold.
+  worth less than its loan is not sold. A liability secured by assets is settled
+  the same way by the sale of the last of them (`loans.md`, "What secures a
+  loan").
 - Investments grow by their effective APY (after TER), applied
   monthly, only when "Include investment growth" is on. Tangible assets follow
   their own value-over-time rate, appreciation or depreciation, only when
