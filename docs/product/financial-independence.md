@@ -7,13 +7,13 @@ four are one calculation.
 
 ## Vocabulary
 
-| UI label                           | Field / code                                 | Meaning                                                           |
-| ---------------------------------- | -------------------------------------------- | ----------------------------------------------------------------- |
-| Living cost (annually)             | `getAnnualOutflowsTotal`                     | The yearly outflow level, defined under Rules                     |
-| Investable net worth               | `getInvestableNetWorth`                      | Cash plus investments minus loans not secured by an asset         |
-| Withdrawal rate                    | `Profile.fi_withdrawal_rate`                 | Percent of the portfolio drawn a year; absent means 4%            |
-| Your financial independence number | `getFiNumber`                                | Living cost × 100 / withdrawal rate                               |
-| Financial independence             | `getFiPercent`, `YearlyProjection.fiPercent` | Investable net worth as a percent of the FI number, never below 0 |
+| UI label                           | Field / code                                 | Meaning                                                                            |
+| ---------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Living cost (annually)             | `getAnnualOutflowsTotal`                     | The yearly outflow level, defined under Rules                                      |
+| Investable net worth               | `getInvestableNetWorth`                      | Cash plus investments minus loans not secured by an asset or repaid all at the end |
+| Withdrawal rate                    | `Profile.fi_withdrawal_rate`                 | Percent of the portfolio drawn a year; absent means 4%                             |
+| Your financial independence number | `getFiNumber`                                | Living cost × 100 / withdrawal rate                                                |
+| Financial independence             | `getFiPercent`, `YearlyProjection.fiPercent` | Investable net worth as a percent of the FI number, never below 0                  |
 
 ## Rules
 
@@ -29,7 +29,9 @@ four are one calculation.
   installments as well would count the loan twice.
 - FI% is the investable net worth over the FI number, as a percentage, clamped at 0. It is undefined, shown as a dash, when outflows are zero, and on a History row or chart point whose expenses were never recorded.
 - The investable net worth is defined in `net-worth.md`. A loan secured by a
-  tangible asset (a mortgage) is not subtracted from it; a standalone loan is.
+  tangible asset (a mortgage) is not subtracted from it; a standalone loan is,
+  and so is a secured loan repaid all at the end, which has no installments.
+  Every loan counts once, by its installments or by its balance.
 - A projection year reads what the dashboard would read as the year closes:
   the year's closing balances over the outflow level then. The level is the
   recurring expenses still running in December, each at its yearly rate, so

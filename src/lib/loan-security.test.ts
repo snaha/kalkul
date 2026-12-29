@@ -77,6 +77,41 @@ describe('a liability secured by assets, on the dashboard', () => {
     expect(getAnnualOutflowsTotal(profileWith(loan))).toBe(3000)
   })
 
+  it('comes off the investable net worth when it is repaid at the end', () => {
+    const accruing = { ...loan, repayment_type: 'accruing' as const, installment_amount: 0 }
+    expect(getInvestableNetWorth(profileWith(accruing))).toBe(-20_000)
+    expect(getAnnualOutflowsTotal(profileWith(accruing))).toBe(0)
+    const financed: Profile = {
+      ...profileWith(loan),
+      liabilities: [],
+      tangible_assets: [
+        {
+          ...flat,
+          status: 'financed',
+          outstanding_balance: 30_000,
+          installment_frequency: 'monthly',
+          annual_rate: 0,
+          repayment_type: 'accruing',
+          installment_amount: 0,
+          remaining_term: 0,
+        },
+      ],
+    }
+    expect(getInvestableNetWorth(financed)).toBe(-20_000)
+    expect(getAnnualOutflowsTotal(financed)).toBe(0)
+  })
+
+  it('keeps an interest-only loan in the outflows', () => {
+    const interestOnly = {
+      ...loan,
+      annual_rate: 6,
+      repayment_type: 'interest_only' as const,
+      installment_amount: 0,
+    }
+    expect(getInvestableNetWorth(profileWith(interestOnly))).toBe(10_000)
+    expect(getAnnualOutflowsTotal(profileWith(interestOnly))).toBe(1800)
+  })
+
   it('is a standalone loan when the assets named are gone', () => {
     const gone = profileWith({ ...loan, secured_by: ['gone'] })
     expect(getInvestableNetWorth(gone)).toBe(-20_000)
@@ -115,6 +150,24 @@ describe('a liability secured by assets, in a projection', () => {
     expect(r.owed).toEqual([27_000, 24_000, 21_000, 18_000])
     expect(r.cash).toEqual([7000, 54_000, 51_000, 48_000])
     expect(r.investable).toEqual(r.cash)
+  })
+
+  it('comes off the investable net worth every year when it is repaid at the end', () => {
+    const accruing = {
+      ...loan,
+      annual_rate: 12,
+      repayment_type: 'accruing' as const,
+      installment_amount: 0,
+      remaining_term: 0,
+    }
+    const profile = profileWith(accruing)
+    const expenses: Profile['expenses'] = [
+      { id: 'e', name: 'Living', amount: 1000, schedule: 'recurring', frequency: 'yearly' },
+    ]
+    const r = run({}, { ...profile, cash_amount: 100_000, expenses })
+    expect(r.investable).toEqual(r.cash.map((cash, i) => cash - r.owed[i]))
+    // 99,000 of cash less the 33,805 owed, over 25,000.
+    expect(r.years[0].fiPercent).toBeCloseTo(260.78, 2)
   })
 
   it('is settled by the sale of the last one', () => {

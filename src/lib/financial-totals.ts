@@ -2,7 +2,7 @@ import Decimal from 'decimal.js'
 
 import { DECIMAL_0 } from '$lib/@snaha/kalkul-maths'
 import { CATEGORY_COLORS } from '$lib/chart-colors'
-import { securingAssets } from '$lib/loan-security'
+import { countsByBalance, securingAssets } from '$lib/loan-security'
 import { annualizedAmount, fiPercentOf, nextInstallment } from '$lib/plan-projection'
 import {
   DEFAULT_FI_WITHDRAWAL_RATE,
@@ -35,13 +35,11 @@ export function getTangibleAssetsTotal(profile: Profile): number {
 const isSecured = (profile: Profile) => (liability: ProfileLiability) =>
   securingAssets(liability, profile.tangible_assets).length > 0
 
-const owedOn = (liabilities: ProfileLiability[]): number =>
-  liabilities.reduce((sum, l) => sum + l.outstanding_balance, 0)
+const owedOn = (loans: (ProfileLiability | ProfileTangibleAsset)[]): number =>
+  loans.reduce((sum, l) => sum + (l.outstanding_balance ?? 0), 0)
 
 export function getFinancedAssetsDebtTotal(profile: Profile): number {
-  return (profile.tangible_assets ?? [])
-    .filter((a) => a.status === 'financed')
-    .reduce((sum, a) => sum + (a.outstanding_balance ?? 0), 0)
+  return owedOn(financedAssetsOf(profile))
 }
 
 export function getLiabilitiesTotal(profile: Profile): number {
@@ -205,19 +203,21 @@ export function getAnnualPropertyTaxTotal(profile: Profile): number {
 }
 
 export function getInvestableNetWorth(profile: Profile): number {
-  // Financed-asset debt (e.g. the home mortgage) is excluded along with the
-  // asset that secures it — only liabilities no asset secures reduce investable wealth.
+  const secured = isSecured(profile)
+  const byBalance = [
+    ...(profile.liabilities ?? []).filter((l) => countsByBalance(l, secured(l))),
+    ...financedAssetsOf(profile).filter((a) => countsByBalance(a, true)),
+  ]
   return new Decimal(getCashTotal(profile))
     .plus(getInvestmentsTotal(profile))
-    .minus(owedOn((profile.liabilities ?? []).filter((l) => !isSecured(profile)(l))))
+    .minus(owedOn(byBalance))
     .toNumber()
 }
 
 /**
  * The yearly outflow level FI % is measured against: recurring expenses,
- * property tax and the installments of loans secured by an asset. A loan not
- * secured by an asset is left out, since its balance already comes off the
- * investable net worth (docs/product/financial-independence.md).
+ * property tax and the installments of loans secured by an asset. A loan whose
+ * balance comes off the investable net worth is left out (docs/product/financial-independence.md).
  */
 export function getAnnualOutflowsTotal(profile: Profile): number {
   return new Decimal(getAnnualExpensesTotal(profile))

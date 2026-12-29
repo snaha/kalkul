@@ -668,6 +668,7 @@
       id="{uid}-securedBy"
       value={form.secured_by ?? repayment?.secured_by ?? []}
       assets={plan.tangible_assets}
+      repaymentType={form.repayment_type}
       onValueChange={(v) => (form.secured_by = v)}
     />
   {/if}

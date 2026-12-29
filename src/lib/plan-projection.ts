@@ -3,7 +3,7 @@ import Decimal from 'decimal.js'
 import { DECIMAL_0, DECIMAL_1 } from '$lib/@snaha/kalkul-maths'
 // `runway.ts` imports this module's loan helpers in turn; both sides only call
 // each other inside functions, so the cycle is safe.
-import { securingAssets } from '$lib/loan-security'
+import { countsByBalance, securingAssets } from '$lib/loan-security'
 import { type RunwayInputs, runwaySettingsOf, runwayYearsOf } from '$lib/runway'
 import { DEFAULT_FI_WITHDRAWAL_RATE } from '$lib/schemas'
 import type {
@@ -730,9 +730,9 @@ interface PlanLoan {
   /** The asset, for the loan behind a financed one. */
   assetId?: string
   /**
-   * The assets the loan is secured by. While one is held, its balance does not
-   * come off the investable net worth and its installments are FI outflows.
-   * The sale of the last one settles it.
+   * The assets the loan is secured by. While one is held, its installments are
+   * FI outflows and its balance stays off the investable net worth, unless it
+   * is repaid at the end. The sale of the last one settles it.
    */
   securities: string[]
   firstAt: number
@@ -2376,7 +2376,9 @@ function runPlanProjection(
       some.reduce<Decimal>((sum, loan) => sum.plus(outstandingAt(loan.schedule)), DECIMAL_0)
     const loans = [...standaloneLoans, ...financedLoans]
     const liabilitiesOutstandingNominal = owedOn(loans)
-    const unsecuredOutstandingNominal = owedOn(loans.filter((loan) => !isSecured(loan)))
+    const owedByBalanceNominal = owedOn(
+      loans.filter((loan) => countsByBalance(loan.liability, isSecured(loan))),
+    )
 
     // A carried shortfall is not a balance: the year shows cash at 0.
     const cashHeldNominal = Decimal.max(cashNominal, DECIMAL_0)
@@ -2472,9 +2474,7 @@ function runPlanProjection(
         ? [{ ...asset, value, ...loan }]
         : [{ ...asset, value, status: 'fully_owned' }]
     })
-    const investableNominal = cashHeldNominal
-      .plus(investmentsNominal)
-      .minus(unsecuredOutstandingNominal)
+    const investableNominal = cashHeldNominal.plus(investmentsNominal).minus(owedByBalanceNominal)
     const closingPropertyTax = closingAssets.map((closing) => ({
       assetId: closing.id,
       annual: new Decimal(closing.property_tax ?? 0),

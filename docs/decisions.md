@@ -10,6 +10,18 @@ A PR that makes or changes a decision adds the entry in the same PR. Decisions
 made in a review thread or a meeting are added the same day by whoever made
 them.
 
+## 2026-12-29 A secured loan repaid at the end comes off the investable net worth
+
+**Context.** A secured loan counts towards FI % by its installments and an
+unsecured one by its balance. A secured loan repaid all at the end has no
+installments and its balance was left out too, so it counted only once repaid.
+
+**Decision.** Its balance comes off the investable net worth, on the dashboard and
+in every year of a projection, for liabilities and financed assets.
+
+**Why.** Every loan then counts exactly once. What is given up: the investable net
+worth and FI % drop for such a loan even when its asset could cover it.
+
 ## 2026-12-29 A debt typed in a snapshot stays in History, and the dialog says so
 
 **Context.** A debt corrected in the snapshot dialog changes that record and never

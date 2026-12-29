@@ -303,6 +303,7 @@
               id="securedBy-{liability.id}"
               value={liability.secured_by}
               {assets}
+              repaymentType={liability.repayment_type}
               onValueChange={(v) => (liability.secured_by = v)}
             />
           {/if}

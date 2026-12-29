@@ -5,14 +5,14 @@ counts, and where each is used.
 
 ## Vocabulary
 
-| UI label             | Field / code                                                   | Meaning                                                     |
-| -------------------- | -------------------------------------------------------------- | ----------------------------------------------------------- |
-| Net worth            | `getNetWorth`, `snapshotNetWorth`, `YearlyProjection.netWorth` | Cash, investments and tangible assets minus every liability |
-| Investable net worth | `getInvestableNetWorth`, `YearlyProjection.investableNetWorth` | Cash plus investments minus loans not secured by an asset   |
+| UI label             | Field / code                                                   | Meaning                                                                            |
+| -------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Net worth            | `getNetWorth`, `snapshotNetWorth`, `YearlyProjection.netWorth` | Cash, investments and tangible assets minus every liability                        |
+| Investable net worth | `getInvestableNetWorth`, `YearlyProjection.investableNetWorth` | Cash plus investments minus loans not secured by an asset or repaid all at the end |
 
 Investable net worth is the part of net worth that can be invested or drawn
-on: cash plus investments minus loans not secured by an asset. It has one
-name, in the FI dialog, in a projection's right sidebar and in the code. A
+on: cash plus investments minus loans not secured by an asset or repaid all at the
+end. It has one name, in the FI dialog, in a projection's right sidebar and in the code. A
 loan secured by an asset is the financing of a tangible asset, such as a
 mortgage, or a liability that a tangible asset still held secures (`loans.md`,
 "What secures a loan"). A standalone loan is any other liability.
@@ -25,7 +25,10 @@ mortgage, or a liability that a tangible asset still held secures (`loans.md`,
   financial data overview, History, and every year of a projection.
 - Investable net worth is cash plus investments minus standalone loans.
   Tangible assets stay out, and so does the loan secured by one: a mortgage
-  leaves with the house it financed.
+  leaves with the house it financed, and counts by its installments instead
+  (`financial-independence.md`).
+- A secured loan repaid all at the end (`loans.md`) has no installments to count,
+  so its balance is subtracted like a standalone loan's.
 - Investable net worth is what financial independence is measured on: the
   FI % on the dashboard, in History and in every year of a projection is the
   investable net worth over the FI number (`financial-independence.md`).
@@ -44,6 +47,8 @@ mortgage, or a liability that a tangible asset still held secures (`loans.md`,
    500,000 − 50,000 = 450,000.
 2. The same household with the house fully owned: net worth 5,450,000,
    investable net worth 450,000.
+3. The first household with the mortgage repaid all at the end: net worth is
+   unchanged, investable net worth 500,000 − 50,000 − 3,000,000 = −2,550,000.
 
 ## Open questions
 

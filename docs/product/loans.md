@@ -164,6 +164,8 @@ A loan has one rate for its whole term; a new rate is a pay-off and a new loan
   then does not come off the investable net worth (`net-worth.md`) and its
   installments are FI outflows (`financial-independence.md`). With none, it is
   the reverse.
+- A loan repaid all at the end has no installments, so its balance comes off the
+  investable net worth even when secured, the loan of a financed asset included.
 - In a projection, and in the runway's drawdown, the sale of the last of its
   assets pays the liability off. The sale of an earlier one changes nothing. A
   lender that wants the money back sooner is entered as a pay-off.
@@ -254,16 +256,14 @@ as of today (`getCurrentProfile`):
 
 ### On the dashboard
 
-- Net worth subtracts every loan. Investable net worth subtracts liabilities
-  only; the loan of a financed asset stays out with the asset
-  (`net-worth.md`).
+- Net worth subtracts every loan. Investable net worth subtracts the liabilities
+  no asset secures and every loan repaid all at the end (`net-worth.md`).
 - Every installment is an outflow in the savings rate and the runway. FI %
   counts only those of loans secured by an asset (`financial-independence.md`,
   `runway.md`). A loan with a balance of 0 costs nothing, whatever installment
   it still states.
-- The runway pays no loan whose installment is 0: its balance is still owed,
-  but nothing leaves cash for it (`runway.md`). The projection pays such a
-  loan in its last period.
+- The runway pays a loan with a term and an installment of 0 when the term ends,
+  as the projection does (`runway.md`).
 
 ## Worked examples
 
@@ -394,7 +394,8 @@ cash, and a liability of 30,000 at 0%, 250 a month, secured by both. The
 projection starts in January 2025.
 
 24. **On the dashboard.** The investable net worth is 10,000 and the outflows
-    3,000 a year. With nothing securing the loan they are −20,000 and 0.
+    3,000 a year. With nothing securing the loan they are −20,000 and 0, and so
+    they are for the secured loan repaid all at the end.
 25. **One asset sold, then the other.** The cottage is sold in June 2026: the
     loan runs on, and 2026 ends with 54,000 of cash and 24,000 owed. The flat
     sold in December 2027 pays off the remaining 21,000: cash ends at 130,000.
@@ -415,10 +416,6 @@ A decision an open pull request makes. It rewrites its rule here when it lands:
 
 Behaviour no decision backs yet:
 
-- **A secured loan repaid at the end does not show in FI %.** It has no
-  installments, so it adds nothing to the outflows, and the loan of an asset is
-  not taken off the investable net worth. Its growing balance therefore counts
-  only when it is repaid.
 - **A loan that changes how it is repaid**, such as a building loan that is
   interest only first, is a pay-off and a new loan. Whether it gets a way of its
   own is not decided.
